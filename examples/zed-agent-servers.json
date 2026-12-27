@@ -1,0 +1,13 @@
+{
+  "agent_servers": {
+    "freebuff-bridge": {
+      "type": "custom",
+      "command": "/absolute/path/to/freebuff-bridge",
+      "args": ["acp"],
+      "env": {
+        "FREEBUFF_BIN": "/absolute/path/to/freebuff",
+        "FREEBUFF_BRIDGE_WORKSPACE": "/absolute/path/to/workspace"
+      }
+    }
+  }
+}
