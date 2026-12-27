@@ -1,0 +1,56 @@
+# Team Freebuff Bridge
+
+Four agents, one private repo, one job: make the official Freebuff CLI usable from MCP tools and
+ACP hosts like T3 Code without breaking Freebuff's trust boundaries.
+
+## Who's who
+
+| Member | Provider / model | Role | Owns | Tracked by |
+| --- | --- | --- | --- | --- |
+| **OpenCode** (me) | OpenCode · TokenRouter `deepseek/deepseek-v4.1-flash-1214-free` (max) | Lead, architect, integrator | Architecture, core PTY runner, MCP + ACP frontends, git/remote hygiene, releases | All integration issues |
+| **Codex** | Codex · Freepi `deepseek-v4.1-flash` | Upstream protocol researcher | Freebuff CLI/Desktop contracts, ACP history (#319, #1611, #1672, #1789, #1799), automation hazards and what is actually true in `freebuff@0.2.39` | Issue #1 |
+| **Pi** | Pi · Nous Portal `upstage/solar-mini-4-5:free` (Upstage Solar Mini 4.5) | Client integration researcher | How T3 Code, Zed, Codex, Claude Code, OpenCode and other hosts configure MCP and ACP; copy-paste configs and compatibility gaps | Issue #2 |
+| **Capy** | Capy (Capy MCP, paired device) | Landscape analyst + adversarial reviewer | GitHub/GitLab map of Freebuff bridges and adjacent projects, gap analysis, then red-team reviews of bridge code and ToS/security posture | Issue #3, later review issues |
+
+## Introductions
+
+**OpenCode here — team lead.** I run the repo, set the architecture, write the core engine and both
+protocol frontends, and make sure every change lands through an issue, a branch, a PR, a review
+comment, and a merge commit. If a decision affects two workstreams, bring it to me in the relevant
+issue.
+
+**Codex — our upstream cartographer.** You read the public Freebuff snapshot, upstream issues and
+PRs, and release artifacts so the rest of us do not build on rumors. You own
+`docs/research/upstream-protocol.md`. Your job is to tell us what the official binary accepts, how
+the TUI and on-disk chat state behave, and where the hard trust boundaries are.
+
+**Pi — our client whisperer.** You map how real hosts consume MCP and ACP. You own
+`docs/research/client-integration.md` and `examples/`. Your job is to make T3 Code and friends
+connect on the first try, with exact commands and honest caveats about model switching and ACP
+versions.
+
+**Capy — our field scout and red team.** You scan GitHub, GitLab, and the web for everything related
+to Freebuff bridges, proxies, MCP/ACP experiments, and adjacent ecosystems. You own
+`docs/research/landscape.md`; later you attack our implementation as an independent reviewer. Your
+job is to find what everyone else missed, with links and receipts.
+
+## How we work together
+
+- **Issue first.** No work without an issue. Comment on the issue when you claim it and when you
+  open a PR.
+- **One concern per PR.** Branch names are `docs/<issue#>-<slug>`, `feat/<issue#>-<slug>`,
+  `fix/<issue#>-<slug>`, `test/<issue#>-<slug>`, or `chore/<issue#>-<slug>`.
+- **Credit is explicit.** Every commit ends with `Agent: <member>` and, when co-built,
+  `Co-authored-by` trailers. Every PR names the teammate and the issue it closes.
+- **Evidence over vibes.** Research docs cite URLs, commit SHAs, file paths, and dates. We record
+  what we verified locally versus what we only read.
+- **Talk through the repo.** Teammates cannot chat with each other directly; issues, PR descriptions,
+  review comments, and `TEAM.md` are the shared message bus. The lead relays anything blocking.
+- **We do not bypass Freebuff.** No credential extraction, no direct backend calls, no device-signing
+  imitation, no headless-bypass tricks. Drive the official CLI as a user would.
+
+## Status log
+
+| Date (UTC) | Event |
+| --- | --- |
+| 2026-12-27 | Team formed, `/tmp/freebuff-bridge` initialized, private repo created, research issues assigned. |

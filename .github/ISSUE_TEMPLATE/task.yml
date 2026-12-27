@@ -1,0 +1,40 @@
+name: Task
+description: Research, docs, feature, fix, or test task for Team Freebuff Bridge
+title: "[area] "
+labels: []
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What outcome are we buying with this issue?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in and out of scope?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: Owner
+      placeholder: OpenCode / Codex / Pi / Capy
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence / links
+      description: Primary sources, prior art, or constraints.
+    validations:
+      required: false
