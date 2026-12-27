@@ -1,0 +1,13 @@
+# ~/.codex/config.toml  (or a trusted .codex/config.toml)
+# Pre-alpha placeholder paths. Use absolute paths; do not put secrets in this file.
+
+[mcp_servers.freebuff-bridge]
+command = "/absolute/path/to/freebuff-bridge/bin/freebuff-bridge"
+args = ["mcp"]
+cwd = "/absolute/path/to/workspace"
+startup_timeout_sec = 10
+tool_timeout_sec = 60
+
+[mcp_servers.freebuff-bridge.env]
+FREEBUFF_BIN = "/absolute/path/to/freebuff-bridge/bin/freebuff-bridge"
+FREEBUFF_BRIDGE_WORKSPACE = "/absolute/path/to/workspace"
