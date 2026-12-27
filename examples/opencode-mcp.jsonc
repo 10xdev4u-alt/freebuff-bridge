@@ -5,9 +5,9 @@
     "servers": {
       "freebuff-bridge": {
         "type": "local",
-        "command": ["/absolute/path/to/freebuff-bridge/bin/freebuff-bridge", "mcp"],
+        "command": ["/absolute/path/to/freebuff-bridge", "mcp"],
         "environment": {
-          "FREEBUFF_BIN": "/absolute/path/to/freebuff-bridge/bin/freebuff-bridge",
+          "FREEBUFF_BIN": "/absolute/path/to/freebuff",
           "FREEBUFF_BRIDGE_WORKSPACE": "/absolute/path/to/workspace"
         }
       }

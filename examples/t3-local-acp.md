@@ -7,12 +7,11 @@ T3 Code runs the `freebuff-bridge` process as an ACP agent over stdio. T3 does *
 1. T3 Code: **Settings → Providers → Add provider → Set up manually → Run a local command**.
 2. Display name: `Freebuff Bridge (pre-alpha)`.
 3. Command (absolute path; replace `<PATH>`):
-   `<PATH>/freebuff-bridge/bin/freebuff-bridge`
+   `<PATH>/freebuff-bridge`
 4. Arguments, one per row:
    - `acp`
-   - `--stdio`
 5. Environment variables (instance-level), if needed:
-   - `FREEBUFF_BIN=<PATH>/freebuff-bridge/bin/freebuff-bridge`
+   - `FREEBUFF_BIN=<PATH>/freebuff`
    - `FREEBUFF_BRIDGE_WORKSPACE=/absolute/path/to/workspace`
 6. Save, then start a thread and select the provider. T3 negotiates ACP v2 preview and falls back to v1 automatically.
 
@@ -28,7 +27,7 @@ Smoke check outside T3 (if the CLI supports it):
 ```sh
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
-  | <PATH>/freebuff-bridge/bin/freebuff-bridge acp --stdio
+  | <PATH>/freebuff-bridge acp
 ```
 
 Expect a JSON-RPC response with `protocolVersion` and `capabilities`/`agentCapabilities`. If the process exits immediately, check stderr and the binary path.

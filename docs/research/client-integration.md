@@ -126,13 +126,15 @@ startup_timeout_sec = 10
 tool_timeout_sec = 60
 
 [mcp_servers.freebuff-bridge.env]
-FREEBUFF_BIN = "/absolute/path/to/freebuff-bridge"
+FREEBUFF_BIN = "/absolute/path/to/freebuff"
 FREEBUFF_BRIDGE_WORKSPACE = "/absolute/path/to/workspace"
 ```
 
 - `command` is required for stdio; `args`, `env`, `env_vars`, `cwd`, `startup_timeout_sec`, `tool_timeout_sec`, `enabled`, `enabled_tools`, `disabled_tools`, and `default_tools_approval_mode` are supported per the config reference. `env_vars` forwards parent variables; secrets should use `env_vars`/`bearer_token_env_var` rather than literals where supported.
 - Codex does not expand variables inside `config.toml`; name them (`env_vars`, `bearer_token_env_var`, `env_http_headers`) instead.
 - `codex mcp add <name> -- <command> [args...]` and `codex mcp add --env KEY=value ...` are supported; `codex mcp list/get/remove` manage entries. Prefer editing the file for reviewable changes.
+
+In these examples `command` is the bridge (`freebuff-bridge`); `FREEBUFF_BIN` points to the official Freebuff CLI (`freebuff`), which the bridge may invoke. Keep the two distinct.
 
 **Claude Code** — project `.mcp.json` (or `~/.claude.json` for user scope; `claude mcp add-json` writes it):
 
@@ -143,7 +145,7 @@ FREEBUFF_BRIDGE_WORKSPACE = "/absolute/path/to/workspace"
       "command": "/absolute/path/to/freebuff-bridge",
       "args": ["mcp"],
       "env": {
-        "FREEBUFF_BIN": "/absolute/path/to/freebuff-bridge",
+        "FREEBUFF_BIN": "/absolute/path/to/freebuff",
         "FREEBUFF_BRIDGE_WORKSPACE": "/absolute/path/to/workspace"
       }
     }
@@ -164,7 +166,7 @@ FREEBUFF_BRIDGE_WORKSPACE = "/absolute/path/to/workspace"
         "type": "local",
         "command": ["/absolute/path/to/freebuff-bridge", "mcp"],
         "environment": {
-          "FREEBUFF_BIN": "/absolute/path/to/freebuff-bridge",
+          "FREEBUFF_BIN": "/absolute/path/to/freebuff",
           "FREEBUFF_BRIDGE_WORKSPACE": "/absolute/path/to/workspace"
         }
       }

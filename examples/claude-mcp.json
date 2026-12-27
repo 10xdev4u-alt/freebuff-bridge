@@ -1,10 +1,10 @@
 {
   "mcpServers": {
     "freebuff-bridge": {
-      "command": "/absolute/path/to/freebuff-bridge/bin/freebuff-bridge",
+      "command": "/absolute/path/to/freebuff-bridge",
       "args": ["mcp"],
       "env": {
-        "FREEBUFF_BIN": "/absolute/path/to/freebuff-bridge/bin/freebuff-bridge",
+        "FREEBUFF_BIN": "/absolute/path/to/freebuff",
         "FREEBUFF_BRIDGE_WORKSPACE": "/absolute/path/to/workspace"
       }
     }
