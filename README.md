@@ -37,21 +37,27 @@ Freebuff Bridge is that bridge:
 4. **Local and observable.** Stdio transports bind nothing; logs are opt-in, bounded, and redacted.
 5. **Truthful docs.** We distinguish verified behavior from upstream design proposals.
 
-## Planned surface
+## Commands (v0.1.0 private preview)
 
 ```sh
-freebuff-bridge doctor                 # diagnose environment
-freebuff-bridge mcp                    # MCP server over stdio
-freebuff-bridge acp                    # ACP agent over stdio
+freebuff-bridge doctor [--json] [--probe]   # read-only environment diagnostics
+freebuff-bridge mcp                         # MCP server over stdio
+freebuff-bridge acp                         # ACP v1 agent over stdio
 ```
+
+Client setup and behavior are documented in [docs/cli.md](docs/cli.md), [docs/mcp.md](docs/mcp.md),
+[docs/acp.md](docs/acp.md), and [examples/](examples/). The maintainer live-smoke procedure is in
+[docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md).
 
 See [TEAM.md](TEAM.md) for the crew building this and [AGENTS.md](AGENTS.md) for the issue → branch
 → PR → review → merge workflow every change follows.
 
-## Research
+## Research and security
 
 - [docs/research/](docs/research/) — upstream protocol, client integration, and landscape notes.
-  These are landing through the team's tracked issues and PRs.
+- [docs/architecture.md](docs/architecture.md) — trust boundary, session runner, events, errors.
+- [docs/security/threat-model.md](docs/security/threat-model.md) — assets, threats, mitigations, and
+  adversarial review register.
 
 ## License
 
