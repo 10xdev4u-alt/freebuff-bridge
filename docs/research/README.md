@@ -15,3 +15,9 @@ Status notes:
 - `upstream-protocol.md` carries the v0.1 runner contract (§5) and the fake-CLI behaviour list
   (§5.10) that the core runner and its tests implement against. Model pickers are explicitly out of
   scope for v0.1: the bridge uses the user's already-selected model and reads it only for display.
+
+## Runbooks
+
+| Runbook | Owner | Issue | Use |
+| --- | --- | --- | --- |
+| [live-smoke.md](../runbooks/live-smoke.md) | Codex | #15 | Maintainer procedure to verify the bridge against a real signed-in Freebuff CLI before a release or after a version bump. |
