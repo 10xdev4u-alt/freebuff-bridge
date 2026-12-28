@@ -133,6 +133,8 @@ export class Bridge {
   private readonly maxEventsPerTurn: number;
   private readonly sessionOverrides: BridgeOptions['sessionOverrides'];
   private readonly sessions = new Map<string, SessionRecord>();
+  /** Reserved session slots whose PTY boot is still in flight (makes maxSessions atomic). */
+  private pendingSessionStarts = 0;
   private readonly turns = new Map<string, TurnRecord>();
   private readonly activeTurnBySession = new Map<string, string>();
   private readonly listeners = new Set<(event: BridgeEvent) => void>();
@@ -296,35 +298,42 @@ export class Bridge {
   async createSession(options: { cwd?: string; trustAgents?: boolean; bootTimeoutMs?: number } = {}): Promise<BridgeSessionInfo> {
     if (this.closed) throw new BridgeError('session_closed', 'The bridge is shutting down.');
     await this.pruneSessions();
-    if (this.sessions.size >= this.maxSessions) {
+    if (this.sessions.size + this.pendingSessionStarts >= this.maxSessions) {
       throw new BridgeError('session_limit', `Maximum concurrent bridge sessions reached (${this.maxSessions}).`, {
         recoverable: true,
         hint: 'Close an idle session (freebuff_cancel with closeSession=true or session/close) or raise the maxSessions option.',
       });
     }
-    const cwd = this.resolveWorkspace(options.cwd);
-    const binary = this.locate();
-    const configDir = this.configDir();
-    const session = new FreebuffSession({
-      cwd,
-      binary: binary.path,
-      configDir,
-      env: this.env,
-      platform: this.platform,
-      trustAgents: options.trustAgents ?? this.trustAgents,
-      ...(this.sessionOverrides ?? {}),
-      ...(options.bootTimeoutMs !== undefined ? { bootTimeoutMs: options.bootTimeoutMs } : {}),
-    });
+    // Reserve the slot synchronously before the first await (PTY boot): concurrent
+    // createSession calls must not all pass the cap check and then spawn.
+    this.pendingSessionStarts += 1;
     try {
-      await session.start();
-    } catch (error) {
-      await session.terminate(100).catch(() => undefined);
-      throw error;
+      const cwd = this.resolveWorkspace(options.cwd);
+      const binary = this.locate();
+      const configDir = this.configDir();
+      const session = new FreebuffSession({
+        cwd,
+        binary: binary.path,
+        configDir,
+        env: this.env,
+        platform: this.platform,
+        trustAgents: options.trustAgents ?? this.trustAgents,
+        ...(this.sessionOverrides ?? {}),
+        ...(options.bootTimeoutMs !== undefined ? { bootTimeoutMs: options.bootTimeoutMs } : {}),
+      });
+      try {
+        await session.start();
+      } catch (error) {
+        await session.terminate(100).catch(() => undefined);
+        throw error;
+      }
+      const now = Date.now();
+      const record: SessionRecord = { id: session.id, cwd, session, createdAt: iso(now), lastUsedAtMs: now };
+      this.sessions.set(record.id, record);
+      return this.sessionInfo(record);
+    } finally {
+      this.pendingSessionStarts -= 1;
     }
-    const now = Date.now();
-    const record: SessionRecord = { id: session.id, cwd, session, createdAt: iso(now), lastUsedAtMs: now };
-    this.sessions.set(record.id, record);
-    return this.sessionInfo(record);
   }
 
   /**
