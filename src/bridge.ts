@@ -22,6 +22,18 @@ export interface BridgeOptions {
   trustAgents?: boolean;
   sessionIdleTimeoutMs?: number;
   maxSessions?: number;
+  /**
+   * Optional allowlist of workspace roots. When set (or when
+   * FREEBUFF_BRIDGE_ALLOWED_ROOTS is set), cwd/cwd inputs must resolve inside
+   * one of these directories after symlinks are resolved.
+   */
+  allowedWorkspaceRoots?: string[];
+  /** Maximum finished + active turns kept in memory (default 200). */
+  maxStoredTurns?: number;
+  /** Finished turns older than this are pruned (default 30 minutes). */
+  turnTtlMs?: number;
+  /** Most recent events retained per turn in Bridge memory (default 2,000). */
+  maxEventsPerTurn?: number;
   sessionOverrides?: Partial<Pick<FreebuffSessionOptions, 'rows' | 'cols' | 'bootTimeoutMs' | 'turnTimeoutMs' | 'pollIntervalMs' | 'cancelGraceMs' | 'debug'>>;
 }
 
@@ -91,6 +103,7 @@ interface TurnRecord {
   sessionId: string;
   cwd: string;
   createdAt: string;
+  finishedAtMs?: number;
   status: 'running' | TurnStatus;
   events: BridgeEvent[];
   controller: AbortController;
@@ -114,6 +127,10 @@ export class Bridge {
   private readonly trustAgents: boolean;
   private readonly idleTimeoutMs: number;
   private readonly maxSessions: number;
+  private readonly allowedWorkspaceRoots?: string[];
+  private readonly maxStoredTurns: number;
+  private readonly turnTtlMs: number;
+  private readonly maxEventsPerTurn: number;
   private readonly sessionOverrides: BridgeOptions['sessionOverrides'];
   private readonly sessions = new Map<string, SessionRecord>();
   private readonly turns = new Map<string, TurnRecord>();
@@ -128,6 +145,14 @@ export class Bridge {
     this.trustAgents = options.trustAgents ?? this.env.FREEBUFF_BRIDGE_TRUST_AGENTS === '1';
     this.idleTimeoutMs = options.sessionIdleTimeoutMs ?? 15 * 60_000;
     this.maxSessions = options.maxSessions ?? 16;
+    this.maxStoredTurns = Math.max(1, options.maxStoredTurns ?? 200);
+    this.turnTtlMs = Math.max(1_000, options.turnTtlMs ?? 30 * 60_000);
+    this.maxEventsPerTurn = Math.max(1, options.maxEventsPerTurn ?? 2_000);
+    const envRoots = this.env.FREEBUFF_BRIDGE_ALLOWED_ROOTS?.split(path.delimiter)
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    const roots = options.allowedWorkspaceRoots ?? (envRoots && envRoots.length > 0 ? envRoots : undefined);
+    if (roots) this.allowedWorkspaceRoots = roots.map((root) => path.resolve(root));
     this.sessionOverrides = options.sessionOverrides;
   }
 
@@ -141,12 +166,35 @@ export class Bridge {
     try {
       const stat = fs.statSync(candidate);
       if (!stat.isDirectory()) throw new Error('not a directory');
-      return candidate;
     } catch {
       throw new BridgeError('invalid_input', `Workspace is not an existing directory: ${candidate}`, {
         hint: 'Pass an absolute cwd inside an existing project, or set FREEBUFF_BRIDGE_WORKSPACE.',
       });
     }
+    if (this.allowedWorkspaceRoots) {
+      let realCandidate: string;
+      try {
+        realCandidate = fs.realpathSync(candidate);
+      } catch {
+        throw new BridgeError('invalid_input', `Workspace could not be resolved: ${candidate}`);
+      }
+      const allowed = this.allowedWorkspaceRoots.some((root) => {
+        let realRoot: string;
+        try {
+          realRoot = fs.realpathSync(root);
+        } catch {
+          return false;
+        }
+        const relative = path.relative(realRoot, realCandidate);
+        return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+      });
+      if (!allowed) {
+        throw new BridgeError('invalid_input', `Workspace is outside the allowed roots: ${candidate}`, {
+          hint: 'Use a directory inside FREEBUFF_BRIDGE_ALLOWED_ROOTS (path-delimiter separated) or configure Bridge.allowedWorkspaceRoots.',
+        });
+      }
+    }
+    return candidate;
   }
 
   subscribe(listener: (event: BridgeEvent) => void): () => void {
@@ -280,6 +328,7 @@ export class Bridge {
    */
   async startTurn(input: StartTurnInput): Promise<StartedTurn> {
     if (this.closed) throw new BridgeError('session_closed', 'The bridge is shutting down.');
+    this.pruneTurns();
     normalizePrompt(input.prompt);
     let record: SessionRecord;
     if (input.sessionId) {
@@ -323,14 +372,17 @@ export class Bridge {
     const settle = (result: TurnResult): void => {
       turn.status = result.status;
       turn.result = result;
+      turn.finishedAtMs = Date.now();
       if (this.activeTurnBySession.get(record.id) === turnId) this.activeTurnBySession.delete(record.id);
       record.lastUsedAtMs = Date.now();
       const waiters = turn.waiters.splice(0);
       for (const resolve of waiters) resolve(result);
+      this.pruneTurns();
     };
 
     const onEvent = (event: BridgeEvent): void => {
       turn.events.push(event);
+      if (turn.events.length > this.maxEventsPerTurn) turn.events.splice(0, turn.events.length - this.maxEventsPerTurn);
       this.broadcast(event);
       try {
         input.onEvent?.(event);
@@ -457,6 +509,27 @@ export class Bridge {
     this.sessions.clear();
     this.activeTurnBySession.clear();
     await Promise.allSettled(records.map((record) => record.session.close().catch(() => record.session.terminate(100))));
+    this.turns.clear();
     this.listeners.clear();
+  }
+
+  /** Drop expired finished turns and enforce the in-memory turn cap. */
+  private pruneTurns(): void {
+    const now = Date.now();
+    for (const [id, turn] of this.turns) {
+      if (turn.status !== 'running' && turn.finishedAtMs !== undefined && now - turn.finishedAtMs > this.turnTtlMs) {
+        this.turns.delete(id);
+      }
+    }
+    let excess = this.turns.size - this.maxStoredTurns;
+    if (excess <= 0) return;
+    const finished = [...this.turns.values()]
+      .filter((turn) => turn.status !== 'running')
+      .sort((a, b) => (a.finishedAtMs ?? 0) - (b.finishedAtMs ?? 0));
+    for (const turn of finished) {
+      if (excess <= 0) break;
+      this.turns.delete(turn.id);
+      excess -= 1;
+    }
   }
 }

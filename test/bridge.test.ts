@@ -175,13 +175,67 @@ test('subscribe receives live events, including turns started without onEvent, a
   }
 });
 
-test('shutdown aborts active turns and closes every PTY', async () => {
+test('shutdown aborts active turns, closes every PTY, and clears stored turns', async () => {
   const { bridge, cwd } = makeBridge('hang');
   const started = await bridge.startTurn({ cwd, prompt: 'never finishes' });
+  const done = bridge.waitForTurn(started.turnId);
   await waitFor(() => bridge.getTurn(started.turnId).events.some((event) => event.type === 'assistant_delta'));
   await bridge.shutdown();
-  const result = await bridge.waitForTurn(started.turnId);
+  const result = await done;
   assert.notEqual(result.status, 'completed');
   assert.equal(bridge.listSessions().length, 0);
   assert.equal(bridge.status().sessions.total, 0);
+  assert.throws(() => bridge.getTurn(started.turnId), (error: unknown) => error instanceof BridgeError && error.code === 'turn_not_found');
+});
+
+test('allowedWorkspaceRoots blocks outside directories and symlink escapes', async () => {
+  const { bridge, cwd } = makeBridge();
+  try {
+    const root = path.dirname(cwd); // temp root; sibling outside is under root
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-outside-'));
+    const inside = path.join(cwd, 'sub');
+    fs.mkdirSync(inside, { recursive: true });
+    const escape = path.join(cwd, 'escape');
+    fs.symlinkSync(outside, escape, 'dir');
+
+    const scoped = new Bridge({
+      env: { ...process.env, FREEBUFF_BIN: FAKE_BIN, FREEBUFF_CONFIG_DIR: path.join(root, 'config2'), FREEBUFF_BRIDGE_WORKSPACE: cwd },
+      allowedWorkspaceRoots: [cwd],
+    });
+    try {
+      assert.equal(scoped.resolveWorkspace('sub'), inside);
+      assert.equal(scoped.resolveWorkspace(cwd), cwd);
+      assert.throws(() => scoped.resolveWorkspace(outside), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input' && /outside the allowed roots/.test(error.message));
+      assert.throws(() => scoped.resolveWorkspace(escape), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input' && /outside the allowed roots/.test(error.message));
+    } finally {
+      await scoped.shutdown();
+    }
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('bounds stored turns and per-turn events while preserving monotonic cursors', async () => {
+  const { bridge, cwd } = makeBridge('success', { maxStoredTurns: 1, maxEventsPerTurn: 2 });
+  try {
+    const first = await bridge.runTurnAndWait({ cwd, prompt: 'turn one' });
+    assert.equal(first.status, 'completed');
+    const firstSnap = bridge.getTurn(first.turnId, 0);
+    assert.ok(firstSnap.events.length <= 2, `expected <=2 stored events, got ${firstSnap.events.length}`);
+    assert.ok(firstSnap.events.length >= 1);
+    for (let i = 1; i < firstSnap.events.length; i += 1) {
+      assert.ok(firstSnap.events[i]!.sequence > firstSnap.events[i - 1]!.sequence);
+    }
+    assert.equal(firstSnap.nextSequence, firstSnap.events.at(-1)!.sequence);
+
+    const second = await bridge.runTurnAndWait({ sessionId: first.sessionId, prompt: 'turn two' });
+    assert.equal(second.status, 'completed');
+    assert.equal(second.reply, 'Echo: turn two');
+    assert.throws(() => bridge.getTurn(first.turnId), (error: unknown) => error instanceof BridgeError && error.code === 'turn_not_found');
+    const secondSnap = bridge.getTurn(second.turnId, 0);
+    assert.ok(secondSnap.events.length <= 2);
+    assert.equal(secondSnap.reply, 'Echo: turn two');
+  } finally {
+    await bridge.shutdown();
+  }
 });
