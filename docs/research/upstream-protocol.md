@@ -117,3 +117,71 @@ are detectable.
 
 **Corollary**: first-send admission, ad proposals, takeover and spend prompts are *human decisions*.
 v0.1 surfaces and waits; it never confirms them.
+
+---
+
+## 4. Driving the TUI
+
+**Verified** via Freebuff's own e2e harness (`freebuff/e2e/utils/freebuff-session.ts`), which is the
+best public statement of the terminal contract:
+
+- Ready marker: `FREEBUFF_CHAT_READY_TEXT = 'for history'` (`:10`) — the **second** footer line; the
+  cwd line above can wrap and split strings.
+- Boot signals (any one, `:13-27`): ASCII logo `█████╗  ██████╔╝`, `for history`,
+  `/model to change`, `Start coding for free`, `Enter a coding task`, `Pick a model to start`,
+  `Free mode isn't available`, `Press ENTER to login`, `Open this URL`,
+  `will run commands on your behalf`.
+- `waitForReady` (`:130-149`) is only a ≥5-non-empty-line fallback — prefer the explicit signals.
+- Their tests run in tmux at 120×30; the model picker needs more height (the live test uses 50).
+
+**Verified**: the login screen renders `Press ENTER to login...`
+(`cli/src/components/login-modal.tsx:370`) and `Freebuff will run commands on your behalf`
+(`cli/src/components/chat-header.tsx:59`).
+
+**Verified** submission behaviour (`freebuff/e2e/tests/live-turn.e2e.test.ts`): type + Enter submits;
+the **first** send admits the session and may raise a box with `Enter: confirm and send` or
+`Esc: back to draft` (`:36-40`; `freebuff-chat-controls.tsx:219`); a failed admission shows
+`Enter: retry`; a stale live session shows `Enter: take over`. Upstream's smoke retries `retry` up to
+3× with backoff and **fails immediately** on `take over`, because that means someone else's session
+is still open (`:157-195`). The composer is a live editor: a stray Enter submits and **starts a
+billed session**, which is exactly #1934's dominant failure.
+
+| Action | Key/command | Evidence |
+| --- | --- | --- |
+| Cancel turn | Ctrl-C | `live-turn.e2e.test.ts:213-219` |
+| Dismiss modal/picker | Esc | `Esc: back to draft`, `Esc cancel` |
+| Exit cleanly | `/exit`, `/quit`, `/q` → `exitCliCleanly()` flushes state | `command-registry.ts:407-412`, `utils/exit-cleanly.ts` |
+| End paid session | `/end-session` → `Ending session.` | `live-turn.e2e.test.ts:288-300` |
+
+**Verified**: there is no machine-readable "turn finished" line; upstream judges completion by the
+expected answer appearing or by the UI going idle.
+
+### 4.1 On-disk chat state — the better completion signal
+
+**Verified** under `<config>/projects/<slug>/chats/<chatId>/`:
+
+| File | Shape | Use |
+| --- | --- | --- |
+| `chat-messages.json` | JSON **array** of `ChatMessage` (`[]`, never `null`) | Authoritative transcript; the last assistant message carries completion flags. |
+| `run-state.json` | JSON **object**; `RunState = { sessionState?, output, traceSessionId, inference? }` (`sdk/src/run-state.ts:68-76`) | In-flight vs settled. |
+| `chat-meta.json` | `{ messageCount, firstPrompt, messagesSize, messagesMtimeMs }`, bound to the messages file's size/mtime (`cli/src/utils/chat-meta.ts:11-30`) | Cheap growth poll; a stale sidecar is rejected. |
+| `log.jsonl` | JSONL diagnostics | Redaction-sensitive; opt-in only. |
+
+`ChatMessage` has `isComplete?: boolean` and `isCompletion?: boolean`
+(`cli/src/types/chat.ts:249-252`), and `ChatVariant` is `'ai' | 'user' | 'agent' | 'error'`
+(`chat.ts:12`) — so "assistant" means `variant === 'ai'`, **not** `!== 'user'`. Writes are atomic
+(`writeFileAtomic`). `--continue` with no id ranks chats by the newest `run-state.json` /
+`chat-messages.json` **mtime**, not directory mtime (`project-files.ts:71-90`).
+
+**Inferred**: poll `chat-meta.json` first and read `chat-messages.json` only when it changes; treat a
+fresh launch's empty chat dir as a trap and rank by file, mirroring upstream.
+
+### 4.2 What we will not automate (#1934)
+
+**Reported** (v0.2.39, 23 h window, 119 spans): 108× `the input box is not empty and could not be
+cleared` (typing into unknown content can submit and bill) and 11× `could not reach model '<MODEL>'
+in the picker after 45 presses` (`glm-5.3-flash`, `solar-pro4`, `deepseek-v4-flash-fast`).
+
+**Decision (lead)**: **model selection is out of scope for v0.1.** Use the model the user already
+selected; optionally *read* it from the footer or chat state for display only; never open `/model`.
+Same for `/reasoning`, `/byok` and every other picker.
