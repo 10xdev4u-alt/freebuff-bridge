@@ -1,8 +1,14 @@
 /**
- * Redaction helpers for anything leaving the bridge (logs, terminal tails,
- * event payloads, error details). We never read credential files, but a TUI
- * error or an environment value can still contain an email, bearer token, or
- * Authorization header. Redaction is defense in depth, not a guarantee.
+ * Redaction helpers for logs, terminal tails, error details, and diagnostic
+ * metadata leaving the bridge. We never read credential files, but a TUI error
+ * or an environment value can still contain an email, bearer token, or
+ * Authorization header.
+ *
+ * Deliberate exemption: the model's task output (assistant deltas, final reply)
+ * and Freebuff's confirmation-box copy are returned verbatim to the caller —
+ * they are the requested work product, not logs. Never log them, and redact
+ * anything derived from them before putting it in diagnostics. Redaction is
+ * defense in depth, not a guarantee.
  */
 
 const REDACTED = '[redacted]';

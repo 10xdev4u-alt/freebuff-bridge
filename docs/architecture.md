@@ -39,6 +39,17 @@ The bridge is a local automation layer around the **official, installed Freebuff
 - Login, ads, quota, and admission stay Freebuff's. If Freebuff shows an unrecognized `Enter:`
   prompt, the bridge fails closed.
 
+**Workspace trust.** MCP/ACP clients are trusted to choose any workspace directory the user can
+access unless the operator sets `FREEBUFF_BRIDGE_ALLOWED_ROOTS` (or `Bridge.allowedWorkspaceRoots`).
+When set, `cwd` inputs must resolve inside one of those roots after symlinks are resolved. The
+official CLI keys chat dirs by `basename(cwd)`, so two concurrent sessions in different directories
+with the same basename can share a chat namespace; use distinct project basenames for concurrent
+sessions.
+
+**Redaction scope.** Logs, error messages, pane tails, and diagnostic metadata are redacted (emails,
+tokens, Authorization shapes). Assistant text deltas, final replies, and Freebuff's confirmation copy
+are returned verbatim because they are the requested output; the bridge never logs them.
+
 The upstream evidence for this boundary is in
 [docs/research/upstream-protocol.md](research/upstream-protocol.md).
 
@@ -79,12 +90,19 @@ starting ──ready──▶ ready ──runTurn──▶ working ──complet
      last new `ai`/`agent` message has `isComplete` or `isCompletion`.
    - Screen: detect confirmation boxes, rate/spend limits, composer blocks, login gates, refusals.
    - Process: detect exit and report `crash` with the redacted pane tail and exit code.
-4. **Confirmation**: `Enter: confirm and send` / `Enter: retry` are surfaced to the caller. Only an
-   explicit `onConfirmation` returning `true` (or MCP `confirmAdmission: true`) presses Enter once.
-   Without consent the bridge sends Esc + Ctrl-U and returns `needs_user_confirmation`.
-   `Enter: take over` and unrecognized `Enter:` prompts always fail closed.
-5. **Cancel/timeout**: send Ctrl-C, wait up to `cancelGraceMs`; retry once; if Freebuff still has not
-   returned to the prompt, terminate the child. A timeout returns `timeout` with partial text.
+4. **Confirmation**: Only a standalone modal-shaped `Enter:` hint next to an `Esc:` hint is treated
+   as a confirmation (echoed prompt text and assistant output never match), and it is re-checked
+   immediately before pressing Enter. `Enter: confirm and send` / `Enter: retry` are surfaced to the
+   caller. Only an explicit `onConfirmation` returning `true` (or MCP `confirmAdmission: true`) presses
+   Enter once. Without consent the bridge sends Esc + Ctrl-U and returns `needs_user_confirmation`.
+   The turn deadline also bounds how long the bridge waits for the callback; a late answer returns
+   `timeout` without pressing Enter. `Enter: take over` and unrecognized `Enter:` prompts always fail
+   closed. Screen gates (rate limit, refusal, composer blocks) run only before assistant output
+   starts, so phrases like "please wait" in the answer cannot abort a working turn.
+5. **Cancel/timeout**: a pre-aborted signal returns `cancelled` without writing to the PTY; an abort
+   between paste and Enter clears the draft instead of submitting. Otherwise send Ctrl-C, wait up to
+   `cancelGraceMs`; retry once; if Freebuff still has not returned to the prompt, terminate the child.
+   A timeout returns `timeout` with partial text.
 6. **Close**: Ctrl-C if working, Ctrl-U, type `/exit` + Enter, wait, then SIGTERM/SIGKILL fallback.
    `Bridge.shutdown()` aborts active turns, awaits them, closes all sessions, and clears maps.
 
@@ -112,7 +130,13 @@ Types: `turn_started`, `assistant_delta`, `assistant_message`, `confirmation_req
 
 `assistant_delta` carries only the newly appended suffix. `assistant_message` carries the final full
 reply. ACP forwards deltas as `agent_message_chunk`; MCP emits progress notifications when the client
-supplies a progress token. Event lists are capped at 2,000 per turn.
+supplies a progress token.
+
+Only the most recent **2,000 events per turn** are retained in `Bridge` memory and in `TurnResult`
+(older events are dropped; sequence numbers stay monotonic so `afterSequence` cursors remain valid).
+`Bridge` keeps at most 200 turns (configurable via `maxStoredTurns`) and drops finished turns after
+30 minutes (configurable via `turnTtlMs`); `shutdown()` clears all turns. Turns dropped from memory
+return `turn_not_found` to later polls.
 
 ## Error codes
 
@@ -134,6 +158,7 @@ precondition and input failures reject with `BridgeError`.
 | `FREEBUFF_CONFIG_DIR` | Official CLI config dir (absolute). Defaults to `~/.config/manicode`. |
 | `FREEBUFF_BRIDGE_WORKSPACE` | Default workspace for MCP calls and relative `cwd`. |
 | `FREEBUFF_BRIDGE_TRUST_AGENTS=1` | Pass `--trust-agents` to the CLI. Off by default. |
+| `FREEBUFF_BRIDGE_ALLOWED_ROOTS` | Optional path-delimiter-separated allowlist of workspace roots (symlinks resolved). Unset = trust the local client to choose any existing directory. |
 | `FREEBUFF_BRIDGE_DEBUG=1` | Redacted debug lines to stderr (CLI layer). |
 
 Secrets are never placed in these variables or printed in status output.
