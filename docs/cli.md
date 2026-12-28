@@ -11,7 +11,7 @@ freebuff-bridge mcp
 freebuff-bridge acp
 ```
 
-`--stdio` is accepted as a harmless no-op for hosts whose older snippets include it.
+v0.1 has no `--stdio` flag: `mcp` and `acp` always use stdio. Older snippets that include it are ignored as a harmless no-op, but it is not a supported option.
 
 ## Exit codes
 
