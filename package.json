@@ -1,0 +1,40 @@
+{
+  "name": "freebuff-bridge",
+  "version": "0.1.0",
+  "description": "MCP and ACP bridge for the official Freebuff CLI — no credential access, no backend impersonation.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "freebuff-bridge": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "pretest": "npm run build",
+    "test": "tsx --test test/*.test.ts",
+    "start": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
+    "@modelcontextprotocol/server": "2.6.0",
+    "node-pty": "1.2.0-beta.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "^24.10.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}
