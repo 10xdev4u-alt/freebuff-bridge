@@ -55,12 +55,13 @@ node dist/cli.js acp     # ACP v1 over stdio: T3 Code, Zed, ...
 
 ## Verification at release
 
-- 85 automated tests on Node 26.12.0: fake TUI fixture, PTY lifecycle/error modes, bridge retention,
-  doctor/CLI, MCP e2e with the official client, ACP e2e with the official client.
+- 86 automated tests on Node 26.12.0 (85 in Pi's clean room at `6184304`, plus the atomic
+  session-cap burst test): fake TUI fixture, PTY lifecycle/error modes, bridge retention, doctor/CLI,
+  MCP e2e with the official client, ACP e2e with the official client.
 - Official MCP SDK 2.6.0 and ACP SDK 2.16.1; Node 22+ ESM; TypeScript strict.
 - `npm pack --dry-run`: 53 files — only `dist/` plus `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, and `package.json`.
 - Independent clean-room verification: [docs/verification/v0.1.0-independent.md](../docs/verification/v0.1.0-independent.md).
-- Adversarial review: 12 findings across core/MCP/ACP, all resolved or explicitly documented — see
+- Adversarial review: 13 findings across core/MCP/ACP, all resolved or explicitly documented — see
   [threat model §7](../docs/security/threat-model.md).
 - Hosted GitHub Actions runs were blocked at release time by the account billing limit; the CI
   workflow is committed and the same steps pass locally. Details: [docs/ci.md](../docs/ci.md).

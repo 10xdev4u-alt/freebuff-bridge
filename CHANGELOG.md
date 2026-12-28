@@ -31,7 +31,7 @@ calling Freebuff's backend, or bypassing login/ads/quota/approvals.
   Node, `node-pty`, CLI resolution, optional bounded version probe, config-dir presence, workspace,
   and bridge version without printing secrets.
 - **Tests**: deterministic fake Freebuff PTY fixture; PTY/session, bridge, doctor/CLI, official MCP
-  client e2e, and official ACP client e2e suites. 85 tests at release.
+  client e2e, and official ACP client e2e suites. 86 tests at release.
 - **Research** (`#11`, `#12`, `#13`, `#16`): upstream protocol/ACP history/trust boundary, host
   integration map and examples, landscape survey across GitHub/GitLab/npm/web, and a maintainer live
   smoke runbook.
@@ -51,7 +51,8 @@ calling Freebuff's backend, or bypassing login/ads/quota/approvals.
 - Adversarial review findings: modal-only confirmation detection with prompt-echo stripping and
   pre-Enter re-check; confirmation waits bounded by the turn deadline; pre-aborted signals never
   submit prompts; screen error gates disabled once assistant text streams; bounded turns/events;
-  shared boot promise; hard concurrent-session cap; redacted MCP/ACP error text.
+  shared boot promise; atomic hard concurrent-session cap (pending-slot reservation); redacted
+  MCP/ACP error text.
 
 ### Security
 

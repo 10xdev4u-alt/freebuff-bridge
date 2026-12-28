@@ -57,5 +57,6 @@ job is to find what everyone else missed, with links and receipts.
 | 2026-12-27 | Research PRs #11 (clients), #12 (landscape), #13 (upstream protocol) merged; issues #1–#3 closed. |
 | 2026-12-28 | Core PR #14 hardened through Capy's adversarial review (12 findings across core/MCP/ACP; all resolved or documented). |
 | 2026-12-28 | Stacked build PRs opened: #17 MCP, #19 ACP, #20 CLI/doctor, #21 CI; threat model #18 and live-smoke runbook #16. |
-| 2026-12-28 | Pi independently verified the release candidate (PR #23, issue #22): 85/85 tests, CLI/doctor, raw MCP/ACP handshakes, pack checks; hosted Actions blocked by account billing. |
+| 2026-12-28 | Pi independently verified the release candidate (PR #23, issue #22): 85/85 tests at `6184304`, CLI/doctor, raw MCP/ACP handshakes, pack checks; hosted Actions blocked by account billing. |
+| 2026-12-28 | Capy's final adversarial pass: 13 findings tracked; core atomic session cap (`d4247ee`) brings the final stack to 86/86 tests. |
 | 2026-12-28 | Release docs PR #24: CHANGELOG, SECURITY, release notes, final README; `v0.1.0` private preview tagged after the stack merges. |
