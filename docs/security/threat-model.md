@@ -1,7 +1,8 @@
 # Threat Model — Freebuff Bridge
 
 **Owner:** Capy · **Issue:** #8 · **Baseline:** core PR #14 (first pass `5e2459e`, re-reviewed
-`3fe8448`), MCP PR #17 (`8da18e2`), ACP PR #19 (`d297a8b`) · **Date:** 2026-12-28.
+`3fe8448` and `f2bea96`), MCP PR #17 (`755c36b`), ACP PR #19 (`ce47b2f`), stack tip
+`ci/10-ci-checks` (`560d714`) · **Date:** 2026-12-28.
 
 This document is the security baseline for the bridge. It states what we protect, where trust
 changes hands, what an attacker can try, and which abuse cases the project refuses to implement.
@@ -86,11 +87,10 @@ accepted residual risk.
 - *Control:* `normalizePrompt` strips NUL, C0, DEL, C1 and normalizes CR; slash commands rejected;
   prompts are pasted inside `\x1b[200~…\x1b[201~` so a newline cannot submit (`[V]` `src/prompt.ts`,
   `src/session.ts:364-368`, tests).
-- *Residual:* prompt text is rendered in the composer and could trigger screen-based confirmation
-  heuristics. Fixed for single-line prompts in `0331d62` (modal-only matcher, Esc-hint pairing,
-  pre-Enter re-check); a multiline composer echo still reproduces a false modal (`needs_user_confirmation`)
-  — **finding #1 residual Medium** (`[V]` re-review repro). Screen gates no longer run once assistant
-  text starts (`#5`, resolved in `0331d62`).
+- *Residual:* prompt text rendered in the composer can no longer spoof a modal: modal-only matcher
+  + Esc-hint pairing + pre-Enter re-check (`0331d62`), and echoed prompt lines are stripped before
+  detection (`stripPromptEcho`, `557ed91`); re-verified with the multiline payload (completes, no
+  confirmation). Screen gates no longer run once assistant text starts (`#5`, `0331d62`).
 
 ### T2 — Terminal injection via workspace path, cwd, args or env
 
@@ -146,12 +146,11 @@ accepted residual risk.
   takeover and unknown `Enter:` prompts → Esc + Ctrl-U + failure; admission/retry requires an
   explicit callback returning `true` (or caller-supplied `confirmAdmission`), max two approvals per
   turn; without consent Esc + Ctrl-U and `needs_user_confirmation` (`[V]` tests).
-- *Finding #1 (re-reviewed):* originally High — detection matched the composer and streaming reply;
-  `0331d62` requires a standalone `Enter:` line with a nearby `Esc:` hint, skips gates after
-  assistant text starts, and re-checks the modal immediately before Enter. Single-line prompts are
-  fixed; **residual Medium**: a multiline composer echo can still spoof a modal (repro:
-  `needs_user_confirmation`; would press Enter if `confirmAdmission: true`). Follow-up: strip the
-  submitted prompt lines from the screen snapshot before detection, or require the modal body copy.
+- *Finding #1 (resolved `0331d62` + `557ed91`):* originally High — detection matched the composer
+  and streaming reply. Now requires a standalone `Enter:` line with a nearby `Esc:` hint, skips
+  gates after assistant text starts, re-checks the modal immediately before Enter, and strips the
+  submitted prompt's lines from the screen snapshot (`stripPromptEcho`) before any detection. The
+  exact multiline payload is a regression test; re-verified on the stack tip (completes normally).
 - *Finding #9:* `confirmAdmission` is caller-supplied; resolved as documentation — the MCP tool
   defaults it to off, the ACP frontend asks the host via `session/request_permission` (allow-once
   only), and core never lets consent approve takeover/unknown prompts.
@@ -187,13 +186,13 @@ accepted residual risk.
   recent 2,000 events; monotonic sequences preserved), finished turns are pruned by
   `maxStoredTurns`/`turnTtlMs`, and `shutdown()` clears `turns` (re-verified 0 turns after shutdown;
   `docs/architecture.md` corrected).
-- *Finding #10 (open, Medium):* `maxSessions` is only enforced inside `pruneSessions()`, which
-  skips sessions with active turns, so N parallel prompts get N PTYs (repro: `maxSessions=2`, 3
-  active turns → 3 sessions). Needs a hard total/active cap in `Bridge.createSession`; affects core,
-  MCP `freebuff_run`/`freebuff_start` concurrency, and ACP `session/new`.
-- *Finding #11 (open, Medium, ACP #19):* `startAcpServer()` passes `autoPrune: false`, which skips
-  `pruneSessions()` entirely and therefore also disables the `maxSessions` cap; repeated
-  `session/new` spawns unbounded PTYs (repro: `maxSessions=4`, `autoPrune=false` → 6 sessions alive).
+- *Finding #10/#11 (mostly resolved `f2bea96`):* `Bridge.createSession` now enforces a hard
+  `maxSessions` check with a `session_limit` error, and the check runs even with `autoPrune: false`
+  (ACP). Sequential cap holds (2 idle sessions kept; third rejected or oldest idle pruned).
+- *Finding #13 (open, Medium):* the cap check reads `sessions.size` before `await session.start()`,
+  so concurrent `createSession` calls all pass and spawn past the cap (repro on stack tip:
+  `maxSessions=2`, 5 parallel calls → 5 fulfilled, 5 sessions alive). Reserve a slot synchronously
+  before spawning; affects core, MCP parallel `freebuff_run`/`freebuff_start`, and ACP `session/new`.
 - *Gap:* no total reply-size cap; a very large model answer or on-disk chat message is copied into
   events and results. Consider a byte cap per turn.
 - *Note:* `TerminalScreen`'s CSI parameter accumulator is unbounded until a final byte; only the
@@ -210,8 +209,8 @@ accepted residual risk.
 
 - *Boundary:* anyone who can launch the bridge or talk to its stdio can ask Freebuff to run tasks
   in any directory (`cwd`) and read the replies. Treat the MCP/ACP host as local-user trusted.
-  Resource exhaustion from a hostile host is bounded by session caps once #10/#11 are fixed; until
-  then an untrusted client can spawn many PTYs (see §7).
+  Resource exhaustion from a hostile host is bounded by the session cap for sequential calls; a
+  concurrent burst can still exceed it until #13 is fixed (see §7).
 - *Controls:* busy session → `turn_in_progress`; unknown session/turn → classified errors; no
   network listener in the core; MCP/ACP frontends must use stdio only by default.
 - *Residual:* `confirmAdmission` and `trustAgents` are client-visible capabilities. The frontends
@@ -275,12 +274,13 @@ read-only. Frontend PRs must keep logs opt-in, bounded, and redacted per AGENTS.
 
 ## 7. Findings register (adversarial reviews: #14, #17, #19)
 
-First pass on PR #14 (`5e2459e`), then fixes in `0331d62`, `1ddc3f4`, `3fe8448`; re-review and
-frontend reviews posted 2026-12-28.
+First pass on PR #14 (`5e2459e`), then fixes in `0331d62`, `1ddc3f4`, `3fe8448`, `557ed91`,
+`f2bea96`, frontend fixes `755c36b` (MCP) / `ce47b2f` (ACP); re-reviews posted 2026-12-28 against
+the stack tip `ci/10-ci-checks` (`560d714`).
 
 | Ref | Severity | Finding | Status | Where |
 | --- | --- | --- | --- | --- |
-| #1 | High → **Medium residual** | Confirmation heuristics matched composer/reply text; a prompt could spoof an admission prompt and cause Enter on a non-modal screen when consent is on. Single-line prompts are fixed: modal-only matcher, Esc-hint pairing, pre-Enter re-check (`0331d62`). **Residual:** a multiline composer echo still satisfies the matcher (`Enter: confirm and send` line + `Esc: back to draft` line → `needs_user_confirmation`; re-check would press Enter if `confirmAdmission: true`). Follow-up: strip submitted prompt lines before detection or require the modal body copy, plus a regression test. | **Resolved (single-line); residual Medium open** — `0331d62` | `src/session.ts`, `src/signals.ts` |
+| #1 | High → Medium residual → **resolved** | Confirmation heuristics matched composer/reply text; a prompt could spoof an admission prompt and cause Enter on a non-modal screen when consent is on. Modal-only matcher + Esc-hint pairing + pre-Enter re-check (`0331d62`); multiline composer echo now stripped from the screen snapshot before detection (`stripPromptEcho`, `557ed91`) with the exact payload as a regression test. **Re-verified `f2bea96`/stack tip: multiline payload completes, no confirmation; residual closed.** | **Resolved** — `0331d62`, `557ed91` | `src/session.ts`, `src/signals.ts` |
 | #2 | Medium | Turn timeout did not cover the `onConfirmation()` await | **Resolved** — remaining deadline passed to `awaitConfirmation`; timeout dismisses modal, clears draft, no Enter; re-verified `timeout` at 382 ms with `timeoutMs=300` | `0331d62` (`src/session.ts`) |
 | #3 | Medium | Pre-aborted AbortSignal still pasted and submitted the prompt | **Resolved** — abort checks before baseline, before paste, and between paste and Enter; re-verified 0 bytes reached the PTY | `0331d62` (`src/session.ts`) |
 | #4 | Medium | `Bridge.turns` / `turn.events` unbounded; not cleared on shutdown; doc claim mismatch | **Resolved** — event cap on both session and bridge, `maxStoredTurns`/`turnTtlMs` pruning, `shutdown()` clears turns, architecture doc corrected; re-verified 0 turns after shutdown | `1ddc3f4` (`src/bridge.ts`, `docs/architecture.md`) |
@@ -289,9 +289,10 @@ frontend reviews posted 2026-12-28.
 | #7 | Low | Any absolute workspace accepted from client; no root allowlist; basename chat-dir collision | **Resolved** — `FREEBUFF_BRIDGE_ALLOWED_ROOTS` / `allowedWorkspaceRoots` with realpath containment; basename collision documented | `1ddc3f4`, `3fe8448` (`src/bridge.ts`) |
 | #8 | Low | Concurrent `start()` returned while still `starting` | **Resolved** — shared `startPromise` | `0331d62` (`src/session.ts`) |
 | #9 | Nit | `confirmAdmission` caller contract and `docs/architecture.md:115` cap claim | **Resolved as docs** — cap claim corrected; `confirmAdmission` remains frontend-owned (MCP default off, ACP uses host permission request) | `3fe8448` |
-| #10 | Medium | `maxSessions` is not a hard cap for concurrently active sessions (`pruneSessions` skips active turns) | **Open** — hard cap on active/total sessions needed in `Bridge.createSession`; affects core, MCP (#17) and ACP (#19); repro on #14 branch: `maxSessions=2`, 3 parallel `hang` turns → 3 sessions alive | `src/bridge.ts` |
-| #11 | Medium | ACP passes `autoPrune: false`, which disables both idle pruning and the `maxSessions` cap in `createSession`; repeated `session/new` spawns unbounded PTYs | **Open** — enforce a hard session cap independent of pruning; repro on #19 branch: `maxSessions=4`, `autoPrune=false` → 6 sessions alive | `#19` (`src/acp-server.ts`, `src/bridge.ts`) |
-| #12 | Low | MCP `errorResult()` text block and ACP `requestErrorFromBridge` messages use unredacted `error.message`/`hint` (structured content is redacted) | **Open** — wrap with `redactString` for parity | `#17` (`src/mcp-server.ts`), `#19` (`src/acp-server.ts`) |
+| #10 | Medium → residual | `maxSessions` was not a hard cap for concurrently active sessions. Hard check added in `Bridge.createSession` with `session_limit` (`f2bea96`); sequential cap holds (2 idle sessions → pruned/rejected at the limit). **Residual (new #13):** the check is not atomic across the `await session.start()` spawn, so a concurrent burst still bypasses it — see #13. | **Mostly resolved** — `f2bea96`; race open as #13 | `src/bridge.ts` |
+| #11 | Medium | ACP passed `autoPrune: false`, which skipped pruning and therefore the `maxSessions` cap; repeated `session/new` could spawn unbounded PTYs | **Resolved** — the hard cap check now runs even when `autoPrune` is false (`f2bea96`); inherits the #13 concurrency race. Sequential repro (`maxSessions=4`, `autoPrune=false`) now rejects after the cap. | `f2bea96` (`src/bridge.ts`, `src/acp-server.ts`) |
+| #12 | Low | MCP `errorResult()` text block and ACP `requestErrorFromBridge` messages used unredacted `error.message`/`hint` (structured content was redacted) | **Resolved** — `redactString` now applied to MCP text/hints and to ACP messages/hints/details, with regression tests | `755c36b` (`src/mcp-server.ts`), `ce47b2f` (`src/acp-server.ts`) |
+| #13 | Medium | The `maxSessions` check in `Bridge.createSession` reads `sessions.size` before `await session.start()`, so concurrent calls all pass the check and spawn past the cap | **Open** — reserve a slot synchronously (pending counter or placeholder record) before spawning and release on failure; add a `Promise.allSettled` burst test. Repro on `f2bea96` and stack tip `560d714`: `maxSessions=2`, 5 parallel `createSession` calls → 5 fulfilled, 5 sessions alive | `src/bridge.ts` |
 
 **First-pass review evidence (`5e2459e`):** `npm ci --ignore-scripts` (0 vulns), `npm run typecheck`
 (clean), `npm test` 53/53 pass, and targeted repros from `/tmp/review-capy` (not committed):
@@ -301,12 +302,17 @@ turn timeout; two turns retained after shutdown; a legitimate prompt containing
 `terminate()`. Full text is on PR #14.
 
 **Re-review evidence (`3fe8448`, 2026-12-28):** `npm run typecheck` clean, `npm test` 61/61 pass;
-single-line prompt completes, multiline spoof reproduces the residual Medium; #2/#3/#4 repros now
-pass; MCP branch (`8da18e2`) 67/67, ACP branch (`d297a8b`) 74/74, both typecheck clean.
+#2/#3/#4 repros pass.
 
-**Blockers:** none from the guardrail perspective. #10 (active-session cap) and #11 (ACP `autoPrune`)
-are Medium resource-exhaustion findings; #1 residual is a fail-closed availability/false-Enter edge.
-They should be fixed before public use of the frontends or explicitly accepted.
+**Second re-review (`f2bea96` / stack tip `560d714`, 2026-12-28):** core typecheck clean, 63/63
+tests pass; stack tip (`ci/10-ci-checks`) 0 vulns, typecheck clean, 85/85 tests pass. #1 multiline
+repro now `completed` with no confirmation; #10/#11 sequential cap holds; #13 concurrent burst still
+bypasses the cap (5 parallel creates at `maxSessions=2` → 5 sessions alive). #12 redaction
+confirmed in `755c36b` / `ce47b2f`.
+
+**Blockers:** none from the guardrail perspective. #13 (session-cap concurrency race) is the only
+open Medium; it is a resource-exhaustion hardening item, not a guardrail bypass, and should be fixed
+before public use of the frontends.
 
 ---
 
@@ -326,29 +332,29 @@ They should be fixed before public use of the frontends or explicitly accepted.
 | #19 ACP (`d297a8b`): `npm ci`, typecheck, tests | 2026-12-28 | 0 vulns; clean; **74 pass / 0 fail** `[V]` |
 | #10 active-session cap repro (#14/#17) | 2026-12-28 | `maxSessions=2`, 3 parallel `hang` turns → 3 sessions alive `[V]` |
 | #11 ACP `autoPrune:false` repro (#19) | 2026-12-28 | `maxSessions=4`, 6 sessions alive `[V]` |
+| Re-review #14 (`f2bea96`): typecheck + tests | 2026-12-28 | clean; **63 pass / 0 fail** `[V]` |
+| Stack tip `ci/10-ci-checks` (`560d714`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **85 pass / 0 fail** `[V]` |
+| #1 multiline repro at `f2bea96`/stack tip | 2026-12-28 | `completed`, no confirmation `[V]` |
+| #10/#11 sequential cap at `f2bea96` | 2026-12-28 | cap holds sequentially (2 sessions kept; 3rd rejected/evicted) `[V]` |
+| #13 concurrent burst at stack tip | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **5 fulfilled, 5 sessions alive** `[V]` |
 | Fake-CLI-only caveat | — | no live signed-in turn was run on this device; see `docs/runbooks/live-smoke.md` |
 
-Update this table when the frontend findings (#10–#12) are fixed, when #14/#17/#19 merge, and after
-the live smoke run.
+Update this table when #13 is fixed, when #14/#17/#19 merge, and after the live smoke run.
 
 ---
 
 ## 9. Follow-ups (owner: whoever owns the next PR)
 
-1. Close the #1 residual: strip the submitted prompt lines from the screen snapshot before
-   `detectConfirmation` (or require the modal body copy), and add a regression test with the
-   multiline payload (`Enter: confirm and send` + `Esc: back to draft`).
-2. Add a hard session cap in `Bridge.createSession` independent of idle pruning (#10), then make
-   the ACP path inherit it instead of disabling `maxSessions` via `autoPrune: false` (#11); test
-   both `freebuff_run` concurrency and `session/new` floods.
-3. Redact the text-block error messages in MCP `errorResult()` and ACP `requestErrorFromBridge`
-   with `redactString` (#12), matching the structured/log paths.
-4. Add a byte cap per turn reply/event and consider hardening `TerminalScreen`'s CSI accumulator.
-5. Add `SECURITY.md` if the project wants a disclosure path (issue tracker is private; no email yet).
-6. Add the `confirmAdmission` handshake test for the MCP/ACP frontends (default off; ACP host
+1. Close #13: make the session cap atomic by reserving a slot synchronously in `Bridge.createSession`
+   before `await session.start()` (and release it if the spawn fails); add a `Promise.allSettled`
+   burst test at `maxSessions=2` and a concurrent `freebuff_run` / `session/new` test.
+2. Add a byte cap per turn reply/event and consider hardening `TerminalScreen`'s CSI accumulator.
+3. Add `SECURITY.md` if the project wants a disclosure path (issue tracker is private; no email yet).
+4. Keep the `confirmAdmission` handshake test for the MCP/ACP frontends (default off; ACP host
    permission must select `allow-once`), and keep stdio-only defaults.
-7. Keep the "do not copy" boundary from `docs/research/landscape.md` §8 linked from the README.
-
+5. Keep the "do not copy" boundary from `docs/research/landscape.md` §8 linked from the README.
+6. Completed in this cycle: #1 residual (`557ed91`), #2–#9 (`0331d62`, `1ddc3f4`, `3fe8448`),
+   #10/#11 (`f2bea96`), #12 (`755c36b`, `ce47b2f`).
 ---
 
 ## 10. References
