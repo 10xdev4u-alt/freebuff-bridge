@@ -242,6 +242,24 @@ test('maxSessions is a hard cap even while existing sessions are actively runnin
   }
 });
 
+test('maxSessions cap is atomic under concurrent createSession bursts', async () => {
+  const { bridge, cwd } = makeBridge('success', { maxSessions: 2 });
+  try {
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () => bridge.createSession({ cwd })));
+    const fulfilled = results.filter((result) => result.status === 'fulfilled');
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    assert.equal(fulfilled.length, 2, 'only maxSessions boots may win a concurrent burst');
+    assert.equal(rejected.length, 3);
+    for (const result of rejected) {
+      assert.ok(result.reason instanceof BridgeError);
+      assert.equal(result.reason.code, 'session_limit');
+    }
+    assert.equal(bridge.listSessions().length, 2);
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
 test('bounds stored turns and per-turn events while preserving monotonic cursors', async () => {
   const { bridge, cwd } = makeBridge('success', { maxStoredTurns: 1, maxEventsPerTurn: 2 });
   try {
