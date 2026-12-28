@@ -1,51 +1,93 @@
 #!/usr/bin/env node
 import { runAcpCommand } from './acp-server.js';
+import { formatDoctorReport, runDoctor } from './doctor.js';
 import { runMcpCommand } from './mcp-server.js';
 import { VERSION } from './version.js';
 
-const USAGE = `freebuff-bridge ${VERSION}
+export const USAGE = `freebuff-bridge ${VERSION} — MCP + ACP bridge for the official Freebuff CLI
 
 Usage:
-  freebuff-bridge mcp       Serve MCP over stdio
-  freebuff-bridge acp       Serve ACP v1 over stdio
-  freebuff-bridge doctor    Check the local environment
-  freebuff-bridge --help    Show this help
-  freebuff-bridge --version Print the version
+  freebuff-bridge mcp                 Serve MCP over stdio
+  freebuff-bridge acp                 Serve ACP v1 over stdio (T3 Code, Zed)
+  freebuff-bridge doctor [options]    Check the local environment (read-only)
+  freebuff-bridge --help              Show this help
+  freebuff-bridge --version           Print the version
+
+Doctor options:
+  --json     Machine-readable JSON report (no env values or credentials)
+  --probe    Also run \`freebuff --version\` with an 8s timeout (the npm launcher may download a binary)
+
+Exit codes:
+  0  success, or doctor passed (warnings allowed)
+  1  doctor found a failing check
+  2  usage error
 
 Environment:
-  FREEBUFF_BIN                 Official Freebuff CLI executable
-  FREEBUFF_CONFIG_DIR          Official CLI config dir (absolute)
-  FREEBUFF_BRIDGE_WORKSPACE    Default workspace for MCP calls
-  FREEBUFF_BRIDGE_TRUST_AGENTS Set to 1 to pass --trust-agents
-  FREEBUFF_BRIDGE_DEBUG        Set to 1 for redacted stderr diagnostics
+  FREEBUFF_BIN                   Official Freebuff CLI executable (preferred)
+  FREEBUFF_CLI_PATH              Legacy alias for FREEBUFF_BIN
+  FREEBUFF_CONFIG_DIR            Official CLI config dir (absolute; default ~/.config/manicode)
+  FREEBUFF_BRIDGE_WORKSPACE      Default workspace for MCP calls
+  FREEBUFF_BRIDGE_TRUST_AGENTS   Set to 1 to pass --trust-agents to the CLI (off by default)
+  FREEBUFF_BRIDGE_ALLOWED_ROOTS  Optional path-delimiter-separated workspace allowlist
+  FREEBUFF_BRIDGE_DEBUG          Set to 1 for redacted stderr diagnostics
+
+The bridge drives the installed official Freebuff CLI only. It never reads
+credentials, calls Freebuff's backend, or bypasses login/ads/quota/approvals.
 `;
 
-export async function runCli(argv: string[]): Promise<number> {
+interface CliIo {
+  stdout?: (chunk: string) => void;
+  stderr?: (chunk: string) => void;
+}
+
+export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
+  const out = io.stdout ?? ((chunk: string) => process.stdout.write(chunk));
+  const err = io.stderr ?? ((chunk: string) => process.stderr.write(chunk));
   // `--stdio` is accepted as a harmless no-op for older host snippets.
   const args = argv.filter((arg) => arg !== '--stdio');
   const command = args[0];
 
   if (!command || command === '--help' || command === '-h' || command === 'help') {
-    process.stdout.write(USAGE);
+    out(USAGE);
     return 0;
   }
   if (command === '--version' || command === '-v') {
-    process.stdout.write(`${VERSION}\n`);
+    out(`${VERSION}\n`);
     return 0;
   }
-  if (command === 'mcp') {
-    await runMcpCommand({ env: process.env });
+
+  const rest = args.slice(1);
+
+  if (command === 'mcp' || command === 'acp') {
+    if (rest.length > 0) {
+      err(`freebuff-bridge: unexpected argument(s) for ${command}: ${rest.join(' ')}\n`);
+      return 2;
+    }
+    if (command === 'mcp') await runMcpCommand({ env: process.env });
+    else await runAcpCommand({ env: process.env });
     return 0;
   }
-  if (command === 'acp') {
-    await runAcpCommand({ env: process.env });
-    return 0;
-  }
+
   if (command === 'doctor') {
-    process.stderr.write('freebuff-bridge: doctor is not wired in this build yet.\n');
-    return 1;
+    let json = false;
+    let probe = false;
+    for (const flag of rest) {
+      if (flag === '--json') json = true;
+      else if (flag === '--probe') probe = true;
+      else if (flag === '--help' || flag === '-h') {
+        out(USAGE);
+        return 0;
+      } else {
+        err(`freebuff-bridge: unknown doctor option "${flag}". Run freebuff-bridge doctor --help.\n`);
+        return 2;
+      }
+    }
+    const report = await runDoctor({ env: process.env, probe });
+    out(json ? `${JSON.stringify(report, null, 2)}\n` : formatDoctorReport(report));
+    return report.ok ? 0 : 1;
   }
-  process.stderr.write(`freebuff-bridge: unknown command "${command}". Run freebuff-bridge --help.\n`);
+
+  err(`freebuff-bridge: unknown command "${command}". Run freebuff-bridge --help.\n`);
   return 2;
 }
 
