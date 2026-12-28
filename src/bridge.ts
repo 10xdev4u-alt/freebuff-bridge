@@ -22,6 +22,8 @@ export interface BridgeOptions {
   trustAgents?: boolean;
   sessionIdleTimeoutMs?: number;
   maxSessions?: number;
+  /** Prune idle sessions automatically on createSession. ACP disables this and owns session lifetime. */
+  autoPrune?: boolean;
   /**
    * Optional allowlist of workspace roots. When set (or when
    * FREEBUFF_BRIDGE_ALLOWED_ROOTS is set), cwd/cwd inputs must resolve inside
@@ -127,6 +129,7 @@ export class Bridge {
   private readonly trustAgents: boolean;
   private readonly idleTimeoutMs: number;
   private readonly maxSessions: number;
+  private readonly autoPrune: boolean;
   private readonly allowedWorkspaceRoots?: string[];
   private readonly maxStoredTurns: number;
   private readonly turnTtlMs: number;
@@ -147,6 +150,7 @@ export class Bridge {
     this.trustAgents = options.trustAgents ?? this.env.FREEBUFF_BRIDGE_TRUST_AGENTS === '1';
     this.idleTimeoutMs = options.sessionIdleTimeoutMs ?? 15 * 60_000;
     this.maxSessions = options.maxSessions ?? 16;
+    this.autoPrune = options.autoPrune ?? true;
     this.maxStoredTurns = Math.max(1, options.maxStoredTurns ?? 200);
     this.turnTtlMs = Math.max(1_000, options.turnTtlMs ?? 30 * 60_000);
     this.maxEventsPerTurn = Math.max(1, options.maxEventsPerTurn ?? 2_000);
@@ -297,7 +301,7 @@ export class Bridge {
 
   async createSession(options: { cwd?: string; trustAgents?: boolean; bootTimeoutMs?: number } = {}): Promise<BridgeSessionInfo> {
     if (this.closed) throw new BridgeError('session_closed', 'The bridge is shutting down.');
-    await this.pruneSessions();
+    if (this.autoPrune) await this.pruneSessions();
     if (this.sessions.size + this.pendingSessionStarts >= this.maxSessions) {
       throw new BridgeError('session_limit', `Maximum concurrent bridge sessions reached (${this.maxSessions}).`, {
         recoverable: true,
