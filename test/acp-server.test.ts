@@ -288,6 +288,15 @@ test('invalid params are rejected without breaking the session: relative cwd, im
       () => ctx.request(acp.methods.agent.session.new, { cwd: 'relative/path', mcpServers: [] }),
       (error: unknown) => (error as { code?: number }).code === -32602,
     );
+    // Error messages are redacted before crossing the ACP boundary.
+    const secretCwd = path.join(os.tmpdir(), 'freebuff-acp-missing-dev@example.com');
+    await assert.rejects(
+      () => ctx.request(acp.methods.agent.session.new, { cwd: secretCwd, mcpServers: [] }),
+      (error: unknown) => {
+        const record = error as { code?: number; message?: string };
+        return record.code === -32602 && !/dev@example\.com/.test(record.message ?? '') && /\[redacted-email\]/.test(record.message ?? '');
+      },
+    );
     const { sessionId } = await ctx.request(acp.methods.agent.session.new, { cwd: h.cwd, mcpServers: [] });
 
     await assert.rejects(
