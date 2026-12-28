@@ -183,6 +183,15 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - No Desktop backend; CLI only.
 - No screen-scrape fallback for the answer text; disk-first only, with timeout if the store never
   updates.
-- One active turn per PTY child.
+- One active turn per PTY child; at most `maxSessions` live PTY sessions (default 16, hard cap).
 - No upstream `--acp` (not shipped in `freebuff@0.2.39`); the ACP frontend is a bridge-side
   implementation for hosts such as T3 Code and Zed.
+
+## Related documents
+
+- [Threat model](security/threat-model.md) — assets, trust boundaries, threat catalogue, adversarial
+  review register.
+- [Live smoke runbook](runbooks/live-smoke.md) — signed-in maintainer verification procedure.
+- [Independent v0.1.0 verification](verification/v0.1.0-independent.md) — clean-room report from Pi.
+- [CI](ci.md) — workflow, local equivalent, branch-protection fallback.
+- [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
