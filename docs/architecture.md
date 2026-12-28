@@ -1,0 +1,158 @@
+# Architecture
+
+Freebuff Bridge is one core with two thin protocol frontends:
+
+```text
+T3 Code / Zed / other ACP hosts          Codex / Claude Code / OpenCode / MCP hosts
+                 │                                         │
+                 ▼                                         ▼
+        freebuff-bridge acp                      freebuff-bridge mcp
+        (ACP v1 over stdio)                      (MCP over stdio)
+                 │                                         │
+                 └──────────────┬──────────────────────────┘
+                                ▼
+                           Bridge (src/bridge.ts)
+                 sessions · turns · events · cancellation · cleanup
+                                │
+                                ▼
+                  FreebuffSession (src/session.ts)
+        PTY child (official CLI) · VT screen · signals · chat-store poller
+                                │
+                 ┌──────────────┴───────────────┐
+                 ▼                              ▼
+       official `freebuff` TUI        <config>/projects/<slug>/chats/
+       (auth, ads, quota, tools)      chat-messages.json (read-only)
+```
+
+The frontends never spawn Freebuff, read its state, or know TUI copy. The session layer never
+formats JSON-RPC. This is what lets a future native `freebuff --acp` replace the PTY child without
+rewriting MCP or ACP.
+
+## Trust boundary
+
+The bridge is a local automation layer around the **official, installed Freebuff CLI**:
+
+- It spawns `FREEBUFF_BIN`, the native binary in the Freebuff config dir, or `freebuff` on `PATH`.
+- It types prompts, presses Enter/Ctrl-C/Esc, and reads the CLI's own chat files to confirm completion.
+- It never reads `credentials.json`, tokens, keychain entries, `settings.json`, or `log.jsonl`.
+- It never calls Freebuff HTTP/WebSocket endpoints, imitates client identity, or patches the binary.
+- Login, ads, quota, and admission stay Freebuff's. If Freebuff shows an unrecognized `Enter:`
+  prompt, the bridge fails closed.
+
+The upstream evidence for this boundary is in
+[docs/research/upstream-protocol.md](research/upstream-protocol.md).
+
+## Modules
+
+| File | Responsibility |
+| --- | --- |
+| `src/bridge.ts` | Session/turn registry, event broadcast, pagination, cancellation, idle pruning, shutdown. |
+| `src/session.ts` | One PTY child, one active turn, readiness/submit/poll/cancel/close state machine. |
+| `src/terminal-screen.ts` | Small VT screen model; matches only the visible pane, not raw redraw history. |
+| `src/signals.ts` | Conservative readiness, login, rate-limit, spend-limit, refusal, and confirmation patterns. |
+| `src/chat-store.ts` | Read-only `chat-messages.json` parser, saved-file-mtime chat ranking, baseline/delta logic. |
+| `src/locator.ts` | Binary and config-dir resolution. |
+| `src/prompt.ts` | Prompt normalization, control-character stripping, slash-command rejection. |
+| `src/redact.ts` | Secret/email redaction and bounded structured output. |
+| `src/errors.ts` | `BridgeError` and stable error codes. |
+
+## Session lifecycle
+
+```text
+starting ──ready──▶ ready ──runTurn──▶ working ──complete──▶ ready
+   │                  ▲                  │
+   │                  └──cancel/decline──┤
+   ├─ signed_out                          ├─ failed / cancelled / timeout → ready (unless crash)
+   ├─ session_takeover_required           └─ crash → exited
+   └─ timeout / crash → exited
+```
+
+1. **Boot**: spawn with PTY `cwd` and `TERM=xterm-256color`; optional `--trust-agents` only when
+   explicitly enabled. Wait for the visible footer (`for history`, `/model to change`, or the
+   landing prompt). `Press ENTER to login` → `signed_out` (never presses Enter). A second running
+   CLI → `session_takeover_required`.
+2. **Turn start**: validate the prompt, capture message counts for every chat dir, send `Ctrl-U`,
+   paste `\x1b[200~…\x1b[201~`, wait briefly, send one `Enter`. Prompts beginning with `/` are
+   rejected.
+3. **Observation**: poll every `pollIntervalMs` (default 150 ms):
+   - Chat state: find a chat whose message count grew; stream assistant text deltas; finish when the
+     last new `ai`/`agent` message has `isComplete` or `isCompletion`.
+   - Screen: detect confirmation boxes, rate/spend limits, composer blocks, login gates, refusals.
+   - Process: detect exit and report `crash` with the redacted pane tail and exit code.
+4. **Confirmation**: `Enter: confirm and send` / `Enter: retry` are surfaced to the caller. Only an
+   explicit `onConfirmation` returning `true` (or MCP `confirmAdmission: true`) presses Enter once.
+   Without consent the bridge sends Esc + Ctrl-U and returns `needs_user_confirmation`.
+   `Enter: take over` and unrecognized `Enter:` prompts always fail closed.
+5. **Cancel/timeout**: send Ctrl-C, wait up to `cancelGraceMs`; retry once; if Freebuff still has not
+   returned to the prompt, terminate the child. A timeout returns `timeout` with partial text.
+6. **Close**: Ctrl-C if working, Ctrl-U, type `/exit` + Enter, wait, then SIGTERM/SIGKILL fallback.
+   `Bridge.shutdown()` aborts active turns, awaits them, closes all sessions, and clears maps.
+
+## Completion detection
+
+On-disk chat state is the primary signal. Raw screen text is never scraped for the answer.
+
+- Chat dirs live at `<configDir>/projects/<basename(cwd)>/chats/<chatId>/`. Ranking is by newest
+  saved-file mtime of `chat-messages.json`/`run-state.json`, so a fresh launch's newer empty chat
+  dir never wins.
+- `chat-messages.json` must be a JSON array. Missing → empty; literal `null`, torn JSON, or non-array
+  → `corrupt` and ignored, never treated as complete.
+- Text comes from `blocks` where `type === 'text'` and `textType !== 'reasoning'`, falling back to
+  `content`. Tool and reasoning blocks are skipped.
+- A new `variant: 'error'` message (or `userError`) becomes `turn_failed`, `rate_limited`,
+  `spend_limit`, or `refusal` when the copy matches those classifiers.
+
+## Events
+
+Every `BridgeEvent` has a per-session monotonic `sequence`, `type`, `timestamp`, `sessionId`,
+`turnId`, optional `message`/`code`, and optional redacted `data`.
+
+Types: `turn_started`, `assistant_delta`, `assistant_message`, `confirmation_required`, `notice`,
+`error`, `turn_completed` (and `state` reserved).
+
+`assistant_delta` carries only the newly appended suffix. `assistant_message` carries the final full
+reply. ACP forwards deltas as `agent_message_chunk`; MCP emits progress notifications when the client
+supplies a progress token. Event lists are capped at 2,000 per turn.
+
+## Error codes
+
+`freebuff_not_installed`, `spawn_failed`, `signed_out`, `rate_limited`, `spend_limit`, `refusal`,
+`needs_user_confirmation`, `session_takeover_required`, `composer_not_empty`,
+`unknown_confirmation`, `composer_busy`, `timeout`, `cancelled`, `crash`, `turn_in_progress`,
+`turn_not_found`, `session_not_found`, `session_closed`, `not_ready`, `invalid_input`,
+`unconfirmed_completion`, `turn_failed`, `internal`.
+
+Turn outcomes resolve with `TurnResult.status` (`completed`, `failed`, `cancelled`, `timeout`);
+precondition and input failures reject with `BridgeError`.
+
+## Configuration
+
+| Variable | Meaning |
+| --- | --- |
+| `FREEBUFF_BIN` | Official Freebuff CLI executable. Preferred. |
+| `FREEBUFF_CLI_PATH` | Legacy alias for `FREEBUFF_BIN`. |
+| `FREEBUFF_CONFIG_DIR` | Official CLI config dir (absolute). Defaults to `~/.config/manicode`. |
+| `FREEBUFF_BRIDGE_WORKSPACE` | Default workspace for MCP calls and relative `cwd`. |
+| `FREEBUFF_BRIDGE_TRUST_AGENTS=1` | Pass `--trust-agents` to the CLI. Off by default. |
+| `FREEBUFF_BRIDGE_DEBUG=1` | Redacted debug lines to stderr (CLI layer). |
+
+Secrets are never placed in these variables or printed in status output.
+
+## Testing
+
+`test/fixtures/fake-freebuff.mjs` is an executable PTY program that renders a TUI and writes
+real-shaped chat state under a temp `FREEBUFF_CONFIG_DIR`. It covers success/multi-turn, multiline,
+admission, retry, takeover, unknown confirmations, rate/spend limits, dirty composer, refusal, error
+messages, crash, hang, slow boot, signed-out, already-running, and a newer empty decoy chat dir.
+No test reads the real config dir or needs a signed-in Freebuff account.
+
+## v0.1 limits
+
+- No model picker or `/reasoning` automation (upstream #1934 shows it is fragile). Freebuff uses the
+  user's saved model.
+- No Desktop backend; CLI only.
+- No screen-scrape fallback for the answer text; disk-first only, with timeout if the store never
+  updates.
+- One active turn per PTY child.
+- No upstream `--acp` (not shipped in `freebuff@0.2.39`); the ACP frontend is a bridge-side
+  implementation for hosts such as T3 Code and Zed.
