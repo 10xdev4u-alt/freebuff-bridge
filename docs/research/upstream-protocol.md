@@ -6,6 +6,11 @@ Sources: upstream snapshot `CodebuffAI/freebuff@ebd3b20e` (2026-12-27, "Sync pub
 freebuff-private"), npm `freebuff@0.2.39`, the upstream issue/PR record via the GitHub API, and the
 local launcher `freebuff@0.0.180` (`/usr/lib/node_modules/freebuff`) for comparison only.
 
+User-facing docs are read from **<https://freebuff.com/docs>** (HTTP 200). The earlier
+`docs.freebuff.page` host returns HTTP 404 at every path tried, so it is **not** cited as a source
+anywhere below; the product's own `sameAs` metadata still names it, and it should be re-checked
+before being used again. Re-verification commands and dates are in [Sources](#sources).
+
 **Verified** = read directly here. **Reported** = stated by upstream/third parties. **Inferred** =
 our reasoning. No signed-in session, no credential access, and no backend calls were made; the gaps
 that need a live build are in the open-questions section at the end.
