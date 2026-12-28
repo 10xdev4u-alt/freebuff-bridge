@@ -296,6 +296,12 @@ export class Bridge {
   async createSession(options: { cwd?: string; trustAgents?: boolean; bootTimeoutMs?: number } = {}): Promise<BridgeSessionInfo> {
     if (this.closed) throw new BridgeError('session_closed', 'The bridge is shutting down.');
     await this.pruneSessions();
+    if (this.sessions.size >= this.maxSessions) {
+      throw new BridgeError('session_limit', `Maximum concurrent bridge sessions reached (${this.maxSessions}).`, {
+        recoverable: true,
+        hint: 'Close an idle session (freebuff_cancel with closeSession=true or session/close) or raise the maxSessions option.',
+      });
+    }
     const cwd = this.resolveWorkspace(options.cwd);
     const binary = this.locate();
     const configDir = this.configDir();

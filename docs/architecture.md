@@ -91,8 +91,9 @@ starting ──ready──▶ ready ──runTurn──▶ working ──complet
    - Screen: detect confirmation boxes, rate/spend limits, composer blocks, login gates, refusals.
    - Process: detect exit and report `crash` with the redacted pane tail and exit code.
 4. **Confirmation**: Only a standalone modal-shaped `Enter:` hint next to an `Esc:` hint is treated
-   as a confirmation (echoed prompt text and assistant output never match), and it is re-checked
-   immediately before pressing Enter. `Enter: confirm and send` / `Enter: retry` are surfaced to the
+   as a confirmation. Lines echoed from the submitted prompt are stripped from the screen snapshot
+   first, so neither a single-line nor a multiline prompt quoting modal copy can spoof a box; the
+   remaining modal is re-checked immediately before pressing Enter. `Enter: confirm and send` / `Enter: retry` are surfaced to the
    caller. Only an explicit `onConfirmation` returning `true` (or MCP `confirmAdmission: true`) presses
    Enter once. Without consent the bridge sends Esc + Ctrl-U and returns `needs_user_confirmation`.
    The turn deadline also bounds how long the bridge waits for the callback; a late answer returns
@@ -144,7 +145,11 @@ return `turn_not_found` to later polls.
 `needs_user_confirmation`, `session_takeover_required`, `composer_not_empty`,
 `unknown_confirmation`, `composer_busy`, `timeout`, `cancelled`, `crash`, `turn_in_progress`,
 `turn_not_found`, `session_not_found`, `session_closed`, `not_ready`, `invalid_input`,
-`unconfirmed_completion`, `turn_failed`, `internal`.
+`unconfirmed_completion`, `turn_failed`, `session_limit`, `internal`.
+
+`maxSessions` (default 16) is a hard cap on concurrent live PTY sessions, including sessions with
+active turns; idle sessions are pruned first when auto-pruning is enabled, otherwise creation fails
+with `session_limit` until a session is closed.
 
 Turn outcomes resolve with `TurnResult.status` (`completed`, `failed`, `cancelled`, `timeout`);
 precondition and input failures reject with `BridgeError`.

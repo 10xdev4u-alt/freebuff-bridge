@@ -215,6 +215,33 @@ test('allowedWorkspaceRoots blocks outside directories and symlink escapes', asy
   }
 });
 
+test('maxSessions is a hard cap even while existing sessions are actively running', async () => {
+  const { bridge, cwd } = makeBridge('hang', { maxSessions: 2 });
+  try {
+    const first = await bridge.startTurn({ cwd, prompt: 'active one' });
+    const second = await bridge.startTurn({ cwd, prompt: 'active two' });
+    assert.equal(bridge.listSessions().length, 2);
+    await assert.rejects(
+      () => bridge.startTurn({ cwd, prompt: 'active three' }),
+      (error: unknown) => error instanceof BridgeError && error.code === 'session_limit' && /Maximum concurrent bridge sessions/.test(error.message),
+    );
+    assert.equal(bridge.listSessions().length, 2);
+
+    await bridge.cancelSession(first.sessionId, { close: true });
+    await bridge.waitForTurn(first.turnId);
+    const third = await bridge.startTurn({ cwd, prompt: 'active three' });
+    assert.equal(third.status, 'running');
+    assert.equal(bridge.listSessions().length, 2);
+
+    await bridge.cancelSession(second.sessionId, { close: true });
+    await bridge.waitForTurn(second.turnId);
+    await bridge.cancelSession(third.sessionId, { close: true });
+    await bridge.waitForTurn(third.turnId);
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
 test('bounds stored turns and per-turn events while preserving monotonic cursors', async () => {
   const { bridge, cwd } = makeBridge('success', { maxStoredTurns: 1, maxEventsPerTurn: 2 });
   try {

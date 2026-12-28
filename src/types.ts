@@ -26,6 +26,7 @@ export const BRIDGE_ERROR_CODES = [
   'invalid_input',
   'unconfirmed_completion',
   'turn_failed',
+  'session_limit',
   'internal',
 ] as const;
 
