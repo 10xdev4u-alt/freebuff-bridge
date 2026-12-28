@@ -1,8 +1,8 @@
 # Threat Model — Freebuff Bridge
 
 **Owner:** Capy · **Issue:** #8 · **Baseline:** core PR #14 (first pass `5e2459e`, re-reviewed
-`3fe8448` and `f2bea96`), MCP PR #17 (`755c36b`), ACP PR #19 (`ce47b2f`), stack tip
-`ci/10-ci-checks` (`560d714`) · **Date:** 2026-12-28.
+`3fe8448`, `f2bea96`, final `d4247ee`), MCP PR #17 (`039fdbd`), ACP PR #19 (`ebab844`), stack tip
+`ci/10-ci-checks` (`36d8ff7`) · **Date:** 2026-12-28.
 
 This document is the security baseline for the bridge. It states what we protect, where trust
 changes hands, what an attacker can try, and which abuse cases the project refuses to implement.
@@ -189,10 +189,12 @@ accepted residual risk.
 - *Finding #10/#11 (mostly resolved `f2bea96`):* `Bridge.createSession` now enforces a hard
   `maxSessions` check with a `session_limit` error, and the check runs even with `autoPrune: false`
   (ACP). Sequential cap holds (2 idle sessions kept; third rejected or oldest idle pruned).
-- *Finding #13 (open, Medium):* the cap check reads `sessions.size` before `await session.start()`,
-  so concurrent `createSession` calls all pass and spawn past the cap (repro on stack tip:
-  `maxSessions=2`, 5 parallel calls → 5 fulfilled, 5 sessions alive). Reserve a slot synchronously
-  before spawning; affects core, MCP parallel `freebuff_run`/`freebuff_start`, and ACP `session/new`.
+- *Finding #13 (resolved `d4247ee`):* the cap check read `sessions.size` before `await
+  session.start()`, so concurrent calls could all pass and spawn past the cap. `createSession` now
+  reserves a `pendingSessionStarts` slot synchronously before the PTY boot and releases it in
+  `finally`; the check is `sessions.size + pendingSessionStarts >= maxSessions`. Re-verified with a
+  5-way `Promise.allSettled` burst at `maxSessions=2`: **2 fulfilled, 2 sessions alive** (3 rejected
+  with `session_limit`), plus the regression test in the branch.
 - *Gap:* no total reply-size cap; a very large model answer or on-disk chat message is copied into
   events and results. Consider a byte cap per turn.
 - *Note:* `TerminalScreen`'s CSI parameter accumulator is unbounded until a final byte; only the
@@ -209,8 +211,8 @@ accepted residual risk.
 
 - *Boundary:* anyone who can launch the bridge or talk to its stdio can ask Freebuff to run tasks
   in any directory (`cwd`) and read the replies. Treat the MCP/ACP host as local-user trusted.
-  Resource exhaustion from a hostile host is bounded by the session cap for sequential calls; a
-  concurrent burst can still exceed it until #13 is fixed (see §7).
+  Resource exhaustion from a hostile host is bounded by the atomic session cap (`d4247ee`) across
+  sequential and concurrent calls; the per-turn reply size cap remains a follow-up (§9).
 - *Controls:* busy session → `turn_in_progress`; unknown session/turn → classified errors; no
   network listener in the core; MCP/ACP frontends must use stdio only by default.
 - *Residual:* `confirmAdmission` and `trustAgents` are client-visible capabilities. The frontends
@@ -289,10 +291,10 @@ the stack tip `ci/10-ci-checks` (`560d714`).
 | #7 | Low | Any absolute workspace accepted from client; no root allowlist; basename chat-dir collision | **Resolved** — `FREEBUFF_BRIDGE_ALLOWED_ROOTS` / `allowedWorkspaceRoots` with realpath containment; basename collision documented | `1ddc3f4`, `3fe8448` (`src/bridge.ts`) |
 | #8 | Low | Concurrent `start()` returned while still `starting` | **Resolved** — shared `startPromise` | `0331d62` (`src/session.ts`) |
 | #9 | Nit | `confirmAdmission` caller contract and `docs/architecture.md:115` cap claim | **Resolved as docs** — cap claim corrected; `confirmAdmission` remains frontend-owned (MCP default off, ACP uses host permission request) | `3fe8448` |
-| #10 | Medium → residual | `maxSessions` was not a hard cap for concurrently active sessions. Hard check added in `Bridge.createSession` with `session_limit` (`f2bea96`); sequential cap holds (2 idle sessions → pruned/rejected at the limit). **Residual (new #13):** the check is not atomic across the `await session.start()` spawn, so a concurrent burst still bypasses it — see #13. | **Mostly resolved** — `f2bea96`; race open as #13 | `src/bridge.ts` |
-| #11 | Medium | ACP passed `autoPrune: false`, which skipped pruning and therefore the `maxSessions` cap; repeated `session/new` could spawn unbounded PTYs | **Resolved** — the hard cap check now runs even when `autoPrune` is false (`f2bea96`); inherits the #13 concurrency race. Sequential repro (`maxSessions=4`, `autoPrune=false`) now rejects after the cap. | `f2bea96` (`src/bridge.ts`, `src/acp-server.ts`) |
+| #10 | Medium | `maxSessions` was not a hard cap for concurrently active sessions. Hard check added in `Bridge.createSession` with `session_limit` (`f2bea96`), and the remaining concurrency race closed by `pendingSessionStarts` (`d4247ee`, #13). Sequential and burst repros now enforce the cap. | **Resolved** — `f2bea96`, `d4247ee` | `src/bridge.ts` |
+| #11 | Medium | ACP passed `autoPrune: false`, which skipped pruning and therefore the `maxSessions` cap; repeated `session/new` could spawn unbounded PTYs | **Resolved** — the hard cap check runs even when `autoPrune` is false (`f2bea96`) and is now atomic under concurrency (`d4247ee`); sequential and burst repros enforce the cap | `f2bea96`, `d4247ee` (`src/bridge.ts`, `src/acp-server.ts`) |
 | #12 | Low | MCP `errorResult()` text block and ACP `requestErrorFromBridge` messages used unredacted `error.message`/`hint` (structured content was redacted) | **Resolved** — `redactString` now applied to MCP text/hints and to ACP messages/hints/details, with regression tests | `755c36b` (`src/mcp-server.ts`), `ce47b2f` (`src/acp-server.ts`) |
-| #13 | Medium | The `maxSessions` check in `Bridge.createSession` reads `sessions.size` before `await session.start()`, so concurrent calls all pass the check and spawn past the cap | **Open** — reserve a slot synchronously (pending counter or placeholder record) before spawning and release on failure; add a `Promise.allSettled` burst test. Repro on `f2bea96` and stack tip `560d714`: `maxSessions=2`, 5 parallel `createSession` calls → 5 fulfilled, 5 sessions alive | `src/bridge.ts` |
+| #13 | Medium | The `maxSessions` check in `Bridge.createSession` read `sessions.size` before `await session.start()`, so concurrent calls all passed the check and spawned past the cap | **Resolved** — `pendingSessionStarts` slot reserved synchronously before PTY boot, released in `finally`; check is `sessions.size + pendingSessionStarts >= maxSessions`; 5-way burst test added. Re-verified `d4247ee` + stack tip `36d8ff7`: `maxSessions=2`, 5 parallel calls → **2 fulfilled, 2 sessions alive** | `d4247ee` (`src/bridge.ts`) |
 
 **First-pass review evidence (`5e2459e`):** `npm ci --ignore-scripts` (0 vulns), `npm run typecheck`
 (clean), `npm test` 53/53 pass, and targeted repros from `/tmp/review-capy` (not committed):
@@ -306,13 +308,16 @@ turn timeout; two turns retained after shutdown; a legitimate prompt containing
 
 **Second re-review (`f2bea96` / stack tip `560d714`, 2026-12-28):** core typecheck clean, 63/63
 tests pass; stack tip (`ci/10-ci-checks`) 0 vulns, typecheck clean, 85/85 tests pass. #1 multiline
-repro now `completed` with no confirmation; #10/#11 sequential cap holds; #13 concurrent burst still
-bypasses the cap (5 parallel creates at `maxSessions=2` → 5 sessions alive). #12 redaction
-confirmed in `755c36b` / `ce47b2f`.
+repro now `completed` with no confirmation; #10/#11 sequential cap holds; #13 concurrent burst
+still bypassed the cap at that commit (5 parallel creates at `maxSessions=2` → 5 sessions alive).
+#12 redaction confirmed in `755c36b` / `ce47b2f`.
 
-**Blockers:** none from the guardrail perspective. #13 (session-cap concurrency race) is the only
-open Medium; it is a resource-exhaustion hardening item, not a guardrail bypass, and should be fixed
-before public use of the frontends.
+**Final re-review (`d4247ee` / stack tip `36d8ff7`, 2026-12-28):** core `npm ci` 0 vulns,
+typecheck clean, **64/64** tests pass; stack tip **86/86** tests pass, typecheck clean. #13 burst
+repro now `fulfilled=2, sessions alive=2` at `maxSessions=2`; #1 multiline repro still completes.
+All findings #1–#13 are resolved.
+
+**Blockers:** none. No open High, Medium, or Low findings remain in this register.
 
 ---
 
@@ -337,24 +342,24 @@ before public use of the frontends.
 | #1 multiline repro at `f2bea96`/stack tip | 2026-12-28 | `completed`, no confirmation `[V]` |
 | #10/#11 sequential cap at `f2bea96` | 2026-12-28 | cap holds sequentially (2 sessions kept; 3rd rejected/evicted) `[V]` |
 | #13 concurrent burst at stack tip | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **5 fulfilled, 5 sessions alive** `[V]` |
+| Final re-review #14 (`d4247ee`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **64 pass / 0 fail** `[V]` |
+| Final stack tip `ci/10-ci-checks` (`36d8ff7`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **86 pass / 0 fail** `[V]` |
+| #13 burst fix at `d4247ee` | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **2 fulfilled, 2 sessions alive** `[V]` |
 | Fake-CLI-only caveat | — | no live signed-in turn was run on this device; see `docs/runbooks/live-smoke.md` |
 
-Update this table when #13 is fixed, when #14/#17/#19 merge, and after the live smoke run.
+Update this table when #14/#17/#19 merge and after the live smoke run.
 
 ---
 
 ## 9. Follow-ups (owner: whoever owns the next PR)
 
-1. Close #13: make the session cap atomic by reserving a slot synchronously in `Bridge.createSession`
-   before `await session.start()` (and release it if the spawn fails); add a `Promise.allSettled`
-   burst test at `maxSessions=2` and a concurrent `freebuff_run` / `session/new` test.
-2. Add a byte cap per turn reply/event and consider hardening `TerminalScreen`'s CSI accumulator.
-3. Add `SECURITY.md` if the project wants a disclosure path (issue tracker is private; no email yet).
-4. Keep the `confirmAdmission` handshake test for the MCP/ACP frontends (default off; ACP host
+1. Add a byte cap per turn reply/event and consider hardening `TerminalScreen`'s CSI accumulator.
+2. Add `SECURITY.md` if the project wants a disclosure path (issue tracker is private; no email yet).
+3. Keep the `confirmAdmission` handshake test for the MCP/ACP frontends (default off; ACP host
    permission must select `allow-once`), and keep stdio-only defaults.
-5. Keep the "do not copy" boundary from `docs/research/landscape.md` §8 linked from the README.
-6. Completed in this cycle: #1 residual (`557ed91`), #2–#9 (`0331d62`, `1ddc3f4`, `3fe8448`),
-   #10/#11 (`f2bea96`), #12 (`755c36b`, `ce47b2f`).
+4. Keep the "do not copy" boundary from `docs/research/landscape.md` §8 linked from the README.
+5. Completed in this cycle: #1 residual (`557ed91`), #2–#9 (`0331d62`, `1ddc3f4`, `3fe8448`),
+   #10/#11 (`f2bea96`), #12 (`755c36b`, `ce47b2f`), #13 (`d4247ee`).
 ---
 
 ## 10. References
