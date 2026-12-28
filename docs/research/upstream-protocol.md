@@ -364,3 +364,20 @@ freebuff --cwd <tmp repo>       # confirm 'for history'
   `cli/release-core/launcher.js`, `freebuff/e2e/{utils/freebuff-session.ts,tests/live-turn.e2e.test.ts}`.
 - npm `freebuff@0.2.39` tarball. Issues #319 #947 #1477 #1799 #1934; PRs #1611 #1672 #1789 #1808 #1809.
 - Local launcher `0.0.180` (comparison only).
+- **Docs host, re-verified 2026-12-28** (resolves the discrepancy Capy raised in #3):
+
+  ```text
+  $ curl -s -o /dev/null -L -w '%{http_code}\n' https://docs.freebuff.page/
+  404
+  $ curl -s -o /dev/null -L -w '%{http_code}\n' https://docs.freebuff.page/cli
+  404
+  $ curl -s -o /dev/null -L -w '%{http_code}\n' https://freebuff.com/docs
+  200
+  $ curl -s -o /dev/null -L -w '%{http_code}\n' https://freebuff.com/docs/install
+  200
+  ```
+
+  `https://freebuff.com/docs` is canonical (`<link rel="canonical" href="https://freebuff.com/docs">`)
+  and is the URL to cite for user-facing docs. `docs.freebuff.page` is still named in Freebuff's own
+  `sameAs` metadata but serves nothing; treat it as dead until it resolves again. Procedure that uses
+  the live docs without touching credentials: [../runbooks/live-smoke.md](../runbooks/live-smoke.md).
