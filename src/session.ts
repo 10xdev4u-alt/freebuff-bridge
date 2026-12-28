@@ -101,6 +101,26 @@ function isReadyScreen(screenText: string): boolean {
   return READY_SCREEN_RE.test(screenText);
 }
 
+// A multiline prompt echoed in the composer can contain lines that look like
+// modal hints (`Enter: confirm and send` / `Esc: back to draft`). The bridge
+// knows the exact prompt it submitted, so those lines are removed from screen
+// snapshots before any modal/error pattern is evaluated. A real modal whose
+// copy happens to duplicate the prompt would be missed rather than auto-confirmed
+// (fail closed, then timeout).
+function stripPromptEcho(screenText: string, prompt: string): string {
+  const promptLines = new Set(
+    prompt
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0),
+  );
+  if (promptLines.size === 0) return screenText;
+  return screenText
+    .split('\n')
+    .map((line) => (promptLines.has(line.trim()) ? '' : line))
+    .join('\n');
+}
+
 /**
  * One PTY child running the official Freebuff CLI, and one active turn at a
  * time. All knowledge of Freebuff's TUI lives here; MCP/ACP only see events and
@@ -414,7 +434,7 @@ export class FreebuffSession {
           return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled by the caller.' });
         }
 
-        const screenText = this.screen.text();
+        const screenText = stripPromptEcho(this.screen.text(), clean);
         let deltaInfo: Awaited<ReturnType<typeof findActiveChatAfter>>;
         try {
           deltaInfo = await findActiveChatAfter(this.cwd, baseline, this.configDir);
@@ -531,7 +551,7 @@ export class FreebuffSession {
             if (decision) {
               // Re-check immediately before pressing Enter: the caller may have
               // taken seconds to answer and the modal may have changed or gone.
-              const fresh = detectConfirmation(this.screen.text());
+              const fresh = detectConfirmation(stripPromptEcho(this.screen.text(), clean));
               if (!fresh || fresh.kind !== confirmationNow.kind || fresh.text !== confirmationNow.text) {
                 emit('notice', { message: 'Confirmation prompt changed before approval; Enter was not pressed.' });
                 continue;
@@ -544,7 +564,7 @@ export class FreebuffSession {
               while (Date.now() < clearDeadline) {
                 await sleepInterruptible(Math.min(30, pollMs), options.signal);
                 if (options.signal?.aborted) break;
-                const again = detectConfirmation(this.screen.text());
+                const again = detectConfirmation(stripPromptEcho(this.screen.text(), clean));
                 if (!again || again.text !== confirmationNow.text) break;
               }
               continue;
