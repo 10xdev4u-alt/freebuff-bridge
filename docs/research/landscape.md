@@ -195,3 +195,144 @@ none are original Freebuff bridges `[V]`.
 - **Codeberg**: search API refused the request (rate-limit message on 2026-12-27) — not verified, no
   hits recorded `[V]`. **Gitea.com** API returned 0 results for `freebuff` `[V]`.
 - Conclusion: GitLab/Codeberg/Gitea add mirrors and adjacent dashboards, no distinct bridge design.
+
+---
+
+## 5. ACP ecosystem context
+
+- **Protocol and registry.** ACP is the stdio JSON-RPC agent protocol used by Zed, T3 Code, Orca and
+  others (`agentclientprotocol.com`; protocol docs cover v1 and a v2 preview). The registry at
+  `cdn.agentclientprotocol.com/registry/v1/latest/registry.json` lists **46 agents** on 2026-12-27:
+  Claude Agent, Codex, Cursor, Gemini CLI, GitHub Copilot, GitLab Duo, OpenCode, pi ACP, Cline,
+  Kiro, etc. Entry shape is `{ id, name, version, description, repository, website, authors, license,
+  icon, distribution: { binary: { <platform>: { archive, cmd, args, sha256 } } } }`; e.g. `opencode`
+  ships `args: ["acp"]`. **No Freebuff or Codebuff entry exists** `[V]`.
+- **Registry rules.** The docs describe the registry as "a curated set of agents, including only the
+  ones that support authentication". That means an official Freebuff entry presupposes upstream
+  shipping an ACP surface with a supported auth flow — neither exists today `[V]`.
+- **T3 Code constraints.** From `docs/user/providers-acp.md`: T3 runs registry agents (installed
+  under `<t3-home>/tools/<agent-id>/<version>/`, SHA-256 verified, updated in background) **or** any
+  Local ACP command; local args are literal, one per row, no shell expansion, plus a display label
+  and an "Instance ID"; T3 negotiates ACP v2 preview and falls back to v1; sign-in is browser,
+  terminal, or API-key based; models and options are whatever the agent reports, with "Custom models"
+  as an override; native sessions and a "Text generation" model can be selected; agent slash commands
+  appear under `/` `[V]`.
+- **Where Freebuff would fit.**
+  - *Today (no upstream `--acp`):* T3's **Local ACP command** pointing at
+    `freebuff-bridge acp` (or `blink` / `freebuff-acp`). No registry entry is possible or needed.
+  - *If upstream ships an allowlisted `--acp`:* a binary distribution entry with `args: ["--acp"]`
+    and a browser auth method is the natural shape; T3 would then pick it up with zero T3 changes,
+    per the T3 commenter on #1799 `[R]`/`[I]`.
+- **Why ACP matters for hosts.** ACP hosts consume structured updates (`agent_message_chunk`,
+  `tool_call`, etc.) instead of PTY output. Our ACP frontend must not require T3 to automate the
+  `/model` picker — models should be reported by the agent `[I]`.
+
+---
+
+## 6. Gap analysis
+
+### What Freebuff Bridge can uniquely own
+
+1. **One PTY core, two frontends.** No surveyed project serves MCP and ACP from a single CLI-PTY
+   core: Praket7 has both but over Desktop local HTTP; `bufflink` and `freebuff-acp` are ACP-only;
+   `dilneiss`, `vadash`, `RNK-Enterprise`, `Claude-Land`, `toyro` are MCP-only (or SDK-based). This is
+   our differentiator and should stay the architectural spine `[I]`.
+2. **Deterministic fake-CLI tests as a first-class artifact.** Only Praket7 reports a fake
+   Desktop+CLI suite; most wrappers depend on live TUI state. Our AGENTS.md already mandates a
+   deterministic fake Freebuff CLI — that is ahead of the field `[V]`/`[I]`.
+3. **T3-first documentation.** T3 Code (113,981★) is the largest ACP host and has an explicit Local
+   ACP command flow; `bufflink` documents Zed/Omnigent, `freebuff-acp` names T3 without the literal
+   arg-row steps. Copy-paste T3 setup plus honest caveats is unclaimed space `[V]`/`[I]`.
+4. **Bundled doctor for both protocols.** Standalone doctors exist (`RichardFlp/freebuff-doctor`,
+   `nikiz8485/freebuff-doctor`), and Praket7 bundles one. A bridge that diagnoses CLI, auth presence,
+   terminal readiness, MCP wiring, and ACP wiring without printing secrets is still differentiating `[V]`.
+5. **Honest guardrails as a product feature.** The proxy segment is large and risky; a stdio-only,
+   no-credential, no-backend, redacted-log bridge is the conservative choice for users who cannot
+   afford an account strike. This is also the line every reviewer will probe `[I]`.
+6. **Clear migration to upstream `--acp`.** All PTY bridges are temporary by construction. Stating a
+   switch-over path (same CLI command, same MCP tools, backend swapped when an allowlisted `--acp`
+   ships) builds trust and future-proofs the repo `[I]`.
+
+### Threats (ranked)
+
+| Threat | Why it matters |
+| --- | --- |
+| **Upstream ships native `--acp`** (#1799) | If a maintainer lands the design and releases an allowlisted build, PTY adapters become a stopgap. Three ACP PRs are closed without merge and the issue awaits a product decision, so timing is unknown `[V]`/`[I]` |
+| **`jmvbambico/bufflink`** (Rust, MIT, 3★, 2026-10-19) | ACP-over-PTY with research docs and captured screens; overlaps our ACP goal; currently stale and ACP-only `[V]` |
+| **`nikiz8485/freebuff-acp`** (Node, MIT, 0★, 2026-12-17) | Newest ACP+PTY implementation with zero dependencies, `--cwd`/`--trust-agents` invocation, chat-file reading, Escape cancel, and T3/Zed/Orca targets; 0★ but directly overlaps our ACP story `[V]` |
+| **`Praket7/freebuff-mcp`** (37★, npm `freebuff-mcp`) | Incumbent name, install base, doctor, redaction, tests, and experimental ACP; Desktop-HTTP based `[V]` |
+| **TUI fragility** (#1934) | 119 `/model`-picker and input-box failures in ~23 h for T3 Code on 0.2.39; any bridge that screen-scrapes CLI menus inherits this risk `[V]` |
+| **Names** | npm `freebuff-mcp` is taken (`0.2.8`); GitHub `freebuff-bridge` is used by five repos (`toyro396133`, `rohan-js`, `1ndoryu`, `yelixir-dev`, `SupiDupiToll`); npm `freebuff-bridge`, `freebuff-acp`, `freebuff-mcp-server` all return **404** on 2026-12-27 `[V]` |
+
+**Biggest threat/opportunity pair.** The threat is upstream (or a motivated competitor) making the
+PTY layer redundant before we ship; the opportunity is that T3's own model discovery is broken on
+0.2.39, the 46-agent ACP registry has no free agent, and nobody offers one transparent bridge for
+both MCP and ACP. Shipping a small, testable, well-documented bridge before either changes is the
+window `[I]`.
+
+---
+
+## 7. Recommended next steps (top 5)
+
+1. **Pin the PTY contract and avoid `/model` scraping.** Drive the official CLI as a user
+   (`freebuff --cwd <cwd> --trust-agents` style invocation, as `freebuff-acp` uses), detect turn end
+   from the CLI's own files/logs, and fail clearly when the input box is not empty instead of typing
+   into unknown content (#1934). Advertise models statically/cached over ACP so T3 never needs to
+   drive the TUI picker. Cross-check Codex's `upstream-protocol.md` before freezing flags.
+   Refs: <https://github.com/CodebuffAI/freebuff/issues/1934>, <https://github.com/nikiz8485/freebuff-acp>.
+2. **Ship T3-first Local ACP documentation and a smoke path.** Document the literal argument rows,
+   instance ID, ACP v2-preview negotiation, and sign-in caveats from T3's
+   `docs/user/providers-acp.md`; run the doctor against T3's wiring and record real output in the PR.
+   Refs: <https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-acp.md>,
+   <https://agentclientprotocol.com/get-started/registry>.
+3. **Differentiate explicitly from the three closest projects.** Add a short "Prior art" section to
+   the README: `bufflink`, `freebuff-acp`, and `Praket7/freebuff-mcp`, stating what each does and
+   what our shared-core MCP+ACP, doctor, and fake-CLI tests add. Do not disparage; link their repos.
+   Refs: <https://github.com/jmvbambico/bufflink>, <https://github.com/Praket7/freebuff-mcp>.
+4. **Make guardrails testable and visible.** Add a `SECURITY.md` + redaction bounds (secret-pattern
+   masking, credential-file denial, read caps similar to Praket7), stdio-only defaults, and a
+   "never read `credentials.json`, never touch Desktop's per-launch secret, never pool accounts" test
+   or doc check. Refs: <https://github.com/VenTheZone/freebuff-gate> (what not to do),
+   `AGENTS.md` guardrails.
+5. **Watch upstream and settle packaging.** Track #1799, #947, #319, #1934, #1808, #1809; define the
+   switch-over criteria for upstream `--acp` and record them in `docs/research/upstream-protocol.md`;
+   choose an npm name that is free (`freebuff-bridge` vs a scope) since `freebuff-mcp` is taken, and
+   note the discrepancy that `freebuff-mcp-server` advertises npm but is unpublished.
+
+---
+
+## 8. "Do not copy" list (rooted in AGENTS.md guardrails)
+
+| Pattern seen in the wild | Examples | Why we reject it |
+| --- | --- | --- |
+| Private backend reimplementation / OpenAI-compatible proxy | Quorinex/Freebuff2API, pingmike2/freebuff2api-wokers, XxxXTeam/freebuff2api, HengXin666/freebuff-proxy, lza6/Freebuff-2API, dsh-freebuff, 9router-provider, Heartcoolman/FreeBuff | Calls Freebuff's private endpoints, imitates client fingerprints, breaks "never call private endpoints or imitate client identity" |
+| Desktop internal-API proxies and secret discovery | VenTheZone/freebuff-gate, toyro396133/freebuff-bridge | Depends on Desktop's per-launch secret and internals; our only interface is the official CLI |
+| Reading credential files | dilneiss/freebuff-mcp (requires `credentials.json`), toolkit-style token extraction | Never read, copy, pool, or replay Freebuff credentials |
+| Patched / forked CLI binaries | `@mbanucu/freebuff*`, terminal LD_PRELOAD shims, localization patches, geo auto-patchers | "The bridge drives the official, allowlisted Freebuff CLI" only |
+| Multi-account rotation and pools | `freebuff-cli-bridge`, `freebuff-autocontinue`, `freebuff-pool`, `freebuff-auth` | Login, quotas, and limits stay Freebuff's |
+| SDK / API-key gaps that bypass the CLI | Claude-Land/freebuff-mcp, codex-freebuff-web, OpenBuff's `@codebuff/sdk` | Different product path; our contract is the CLI as a user runs it |
+| TUI menu scraping for state | #1934 integration pattern (45-press model search) | Fragile and risks submitting unknown content; prefer file/log signals and fail closed |
+| Ads removal | org sibling `freebuff-ads-remover` | AGENTS.md: ads and interstitials stay Freebuff's; out of scope |
+
+---
+
+## 9. Method notes and acceptance check
+
+- Commands used (read-only): `gh search repos freebuff --limit 100`, `gh search repos "freebuff mcp"`,
+  `gh search repos "freebuff acp"`, `gh search repos codebuff`, `gh search repos "freebuff bridge"`,
+  `gh search code`, `gh api repos/<owner>/<repo>` and `/readme`, `gh issue/pr view` on
+  `CodebuffAI/freebuff` #319/#947/#1799/#1934 and PRs #1611/#1672/#1789/#1808/#1809, GitLab
+  `/api/v4/projects?search=freebuff|codebuff`, Codeberg/Gitea search, `npm view`/`npm search`, and
+  `curl` on `cdn.agentclientprotocol.com/registry/v1/latest/registry.json`, `agentclientprotocol.com`,
+  `freebuff.com/docs`, `docs.freebuff.page`, `t3.codes/docs`.
+- Counts on 2026-12-27: GitHub repo search for `freebuff` returned ≥100 repositories (language mix:
+  ~29 JS, ~27 TS, ~10 Python); 46 ACP registry agents; 21 distinct bridge/control artifacts described
+  above, 25+ proxy artifacts, 5 GitLab projects, plus npm-only packages (`pi-freebuff`, `freebuff-auth`,
+  `oh-my-freebuff`, `freebuff-autocontinue`, `freebuff-doctor`, `@mbanucu/freebuff*`, `dsh-freebuff-provider`,
+  `magpie-freebuff-provider`, `@wizardry.steamworks/freeloader`, `@iamaamir/paseo-freebuff`).
+- Limits: Codeberg search was rate-limited; private/archived repos are unreachable; no CLI binary was
+  run on this device, so "TUI-only on 0.2.39" is taken from upstream issues and npm metadata, not
+  from an execution here; star counts and push dates change daily.
+- Acceptance: seven sections present (1 official, 2 MCP/ACP prior art, 3 proxies, 4 GitLab/forges,
+  5 ACP ecosystem, 6 gaps, 7 next steps) plus comparison table, 20+ distinct projects, do-not-copy
+  list, access date 2026-12-27, and commit trailers `Agent: Capy`.
