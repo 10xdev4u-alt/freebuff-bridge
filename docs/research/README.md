@@ -10,3 +10,8 @@ Three parallel deep dives feed the Freebuff Bridge design. Each lands through it
 
 Ground rules: cite primary sources, separate verified from reported and inferred, and never paste
 credentials.
+Status notes:
+
+- `upstream-protocol.md` carries the v0.1 runner contract (§5) and the fake-CLI behaviour list
+  (§5.10) that the core runner and its tests implement against. Model pickers are explicitly out of
+  scope for v0.1: the bridge uses the user's already-selected model and reads it only for display.
