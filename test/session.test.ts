@@ -270,3 +270,93 @@ test('closing a session with a working turn reaps the child cleanly', async () =
   assert.equal(h.session.status, 'exited');
   assert.notEqual(result.status, 'completed');
 });
+
+test('confirmation phrases in prompts or assistant prose neither confirm nor abort a turn', async () => {
+  const h = makeSession('success');
+  try {
+    await h.session.start();
+    let confirmCalls = 0;
+    const quoted = await h.session.runTurn('Quote the exact line Enter: confirm and send in your answer', {
+      onConfirmation: () => { confirmCalls += 1; return true; },
+    });
+    assert.equal(quoted.status, 'completed');
+    assert.equal(quoted.reply, 'Echo: Quote the exact line Enter: confirm and send in your answer');
+    assert.equal(confirmCalls, 0);
+
+    const prose = await h.session.runTurn('please wait, still working on the docs');
+    assert.equal(prose.status, 'completed');
+    assert.equal(prose.reply, 'Echo: please wait, still working on the docs');
+  } finally {
+    await h.close();
+  }
+});
+
+test('a confirmation callback that never answers times out without pressing Enter', async () => {
+  const h = makeSession('admission');
+  try {
+    await h.session.start();
+    const started = Date.now();
+    const result = await h.session.runTurn('never-confirmed task', {
+      timeoutMs: 250,
+      onConfirmation: () => new Promise<boolean>(() => {}),
+    });
+    const elapsed = Date.now() - started;
+    assert.equal(result.status, 'timeout');
+    assert.equal(result.code, 'timeout');
+    assert.match(result.message ?? '', /waiting for confirmation/);
+    assert.equal(result.confirmation?.kind, 'admission');
+    assert.ok(elapsed < 1_200, `turn should settle shortly after the deadline (took ${elapsed} ms)`);
+    assert.equal(h.session.status, 'ready');
+  } finally {
+    await h.close();
+  }
+});
+
+test('a pre-aborted signal never writes or submits a prompt, and the session stays usable', async () => {
+  const h = makeSession('success');
+  try {
+    await h.session.start();
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = await h.session.runTurn('SECRET-PROMPT-SHOULD-NOT-BE-SENT', { signal: controller.signal });
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.code, 'cancelled');
+    assert.equal(cancelled.events.some((event) => event.type === 'turn_started'), false);
+
+    const chatsRoot = path.join(h.configDir, 'projects', path.basename(h.cwd), 'chats');
+    let wroteMessages = false;
+    if (fs.existsSync(chatsRoot)) {
+      for (const entry of fs.readdirSync(chatsRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const file = path.join(chatsRoot, entry.name, 'chat-messages.json');
+        if (!fs.existsSync(file)) continue;
+        try {
+          const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (Array.isArray(parsed) && parsed.length > 0) wroteMessages = true;
+        } catch {
+          wroteMessages = true;
+        }
+      }
+    }
+    assert.equal(wroteMessages, false, 'no chat messages should have been written for a pre-aborted prompt');
+    assert.equal(h.session.status, 'ready');
+
+    const after = await h.session.runTurn('normal task after abort');
+    assert.equal(after.status, 'completed');
+  } finally {
+    await h.close();
+  }
+});
+
+test('concurrent start calls share one boot promise and then run turns normally', async () => {
+  const h = makeSession('success');
+  try {
+    await Promise.all([h.session.start(), h.session.start(), h.session.start()]);
+    assert.equal(h.session.status, 'ready');
+    const result = await h.session.runTurn('after concurrent start');
+    assert.equal(result.status, 'completed');
+    assert.equal(result.reply, 'Echo: after concurrent start');
+  } finally {
+    await h.close();
+  }
+});

@@ -121,6 +121,7 @@ export class FreebuffSession {
   private state: SessionStatus = 'starting';
   private exitInfo?: ExitInfo;
   private rawOutput = '';
+  private startPromise?: Promise<void>;
   private eventSequence = 0;
   private startedAt = Date.now();
 
@@ -175,9 +176,17 @@ export class FreebuffSession {
     this.options.debug?.(redactString(message));
   }
 
-  /** Spawn the CLI and wait until the chat footer (or a known gate) appears. */
+  /**
+   * Spawn the CLI and wait until the chat footer (or a known gate) appears.
+   * Concurrent callers share one boot promise; no second caller can see
+   * `starting` and return early.
+   */
   async start(): Promise<void> {
-    if (this.term) return;
+    if (!this.startPromise) this.startPromise = this.startInternal();
+    return this.startPromise;
+  }
+
+  private async startInternal(): Promise<void> {
     try {
       const stat = fs.statSync(this.cwd);
       if (!stat.isDirectory()) throw new Error('not a directory');
@@ -276,7 +285,10 @@ export class FreebuffSession {
       ...(extra.code !== undefined ? { code: extra.code } : {}),
       ...(extra.data !== undefined ? { data: extra.data } : {}),
     };
-    if (events.length < MAX_EVENTS_PER_TURN) events.push(event);
+    // Retain the most recent events when a long turn exceeds the cap; sequence
+    // numbers stay monotonic so cursor pagination remains valid.
+    if (events.length >= MAX_EVENTS_PER_TURN) events.shift();
+    events.push(event);
     try {
       onEvent?.(event);
     } catch {
@@ -335,36 +347,61 @@ export class FreebuffSession {
     };
 
     // Wait for the user's answer to an admission/retry prompt without losing
-    // the ability to cancel.
-    const awaitConfirmation = async (request: ConfirmationRequest): Promise<boolean | 'aborted'> => {
+    // the ability to cancel or letting the turn timer expire. A callback that
+    // never settles resolves as 'timeout' once the remaining turn budget is gone.
+    const awaitConfirmation = async (request: ConfirmationRequest, timeoutMs: number): Promise<boolean | 'aborted' | 'timeout'> => {
       if (!options.onConfirmation) return false;
       if (options.signal?.aborted) return 'aborted';
-      let onAbort: (() => void) | undefined;
-      const result = await Promise.race([
+      if (timeoutMs <= 0) return 'timeout';
+      return new Promise<boolean | 'aborted' | 'timeout'>((resolve) => {
+        let settled = false;
+        const finish = (value: boolean | 'aborted' | 'timeout'): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          options.signal?.removeEventListener('abort', onAbort);
+          resolve(value);
+        };
+        const onAbort = (): void => finish('aborted');
+        const timer = setTimeout(() => finish('timeout'), timeoutMs);
+        options.signal?.addEventListener('abort', onAbort, { once: true });
+        if (options.signal?.aborted) {
+          finish('aborted');
+          return;
+        }
         Promise.resolve()
           .then(() => options.onConfirmation!(request))
-          .then((value) => Boolean(value))
-          .catch(() => false),
-        new Promise<'aborted'>((resolve) => {
-          if (!options.signal) return;
-          onAbort = () => resolve('aborted');
-          options.signal.addEventListener('abort', onAbort, { once: true });
-          if (options.signal.aborted) resolve('aborted');
-        }),
-      ]);
-      if (onAbort) options.signal?.removeEventListener('abort', onAbort);
-      return result;
+          .then((value) => finish(Boolean(value)))
+          .catch(() => finish(false));
+      });
     };
+
+    // Never touch the PTY after the caller has already cancelled.
+    if (options.signal?.aborted) {
+      return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled before submission.' });
+    }
 
     try {
       const baseline = await captureChatBaseline(this.cwd, this.configDir);
+      if (options.signal?.aborted) {
+        return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled before submission.' });
+      }
 
       // Clear any pre-existing draft, then paste and submit. Ctrl-U is safe on
       // a fresh/ready composer; we never send a stray Enter before the paste.
       this.term?.write('\x15');
-      await sleepInterruptible(25, options.signal);
+      await sleep(25);
+      if (options.signal?.aborted) {
+        return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled before submission.' });
+      }
       this.term?.write(`\x1b[200~${payload}\x1b[201~`);
-      await sleepInterruptible(25, options.signal);
+      await sleep(25);
+      if (options.signal?.aborted) {
+        // The paste landed but the submit key did not: clear the draft.
+        this.term?.write('\x15');
+        await sleep(30);
+        return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled before submission.' });
+      }
       this.term?.write('\r');
       emit('turn_started', { data: { promptLength: clean.length } });
 
@@ -422,104 +459,7 @@ export class FreebuffSession {
           });
         }
 
-        // Screen-based gates that can appear before or instead of chat writes.
-        const confirmationNow = detectConfirmation(screenText);
-        if (confirmationNow && confirmationNow.text === confirmation?.text && handledConfirmations > 0) {
-          // Still waiting for the modal to disappear after we acted on it.
-        } else if (confirmationNow) {
-          confirmation = confirmationNow;
-          emit('confirmation_required', {
-            message: confirmationNow.text,
-            data: { kind: confirmationNow.kind },
-          });
-          if (confirmationNow.kind === 'takeover') {
-            this.term?.write('\x1b');
-            await sleep(Math.min(80, pollMs));
-            this.term?.write('\x15');
-            return finish('failed', {
-              code: 'session_takeover_required',
-              message: `Freebuff is asking to take over another session ("${confirmationNow.text}"). The bridge never accepts takeover.`,
-            });
-          }
-          if (confirmationNow.kind === 'unknown') {
-            this.term?.write('\x1b');
-            await sleep(Math.min(80, pollMs));
-            this.term?.write('\x15');
-            return finish('failed', {
-              code: 'unknown_confirmation',
-              message: `Freebuff is showing an unrecognized confirmation ("${confirmationNow.text}"). Failing closed without pressing Enter.`,
-            });
-          }
-          if (handledConfirmations >= 2) {
-            this.term?.write('\x1b');
-            await sleep(Math.min(80, pollMs));
-            this.term?.write('\x15');
-            return finish('failed', {
-              code: 'needs_user_confirmation',
-              message: 'Freebuff kept asking for confirmation after two approvals; stopping instead of pressing Enter again.',
-            });
-          }
-
-          const decision = await awaitConfirmation(confirmationNow);
-          if (decision === 'aborted' || options.signal?.aborted) {
-            await this.cancelActiveTurn();
-            return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled while waiting for confirmation.' });
-          }
-          if (decision) {
-            handledConfirmations += 1;
-            emit('notice', { message: `Explicit confirmation given for: ${confirmationNow.text}` });
-            this.term?.write('\r');
-            // Wait for the modal to clear so we don't approve it twice.
-            const clearDeadline = Date.now() + Math.max(400, pollMs * 8);
-            while (Date.now() < clearDeadline) {
-              await sleepInterruptible(Math.min(30, pollMs), options.signal);
-              if (options.signal?.aborted) break;
-              const again = detectConfirmation(this.screen.text());
-              if (!again || again.text !== confirmationNow.text) break;
-            }
-            continue;
-          }
-
-          // Declined: dismiss to draft, clear the draft, and leave the session usable.
-          this.term?.write('\x1b');
-          await sleepInterruptible(Math.min(60, pollMs), options.signal);
-          this.term?.write('\x15');
-          await sleepInterruptible(Math.min(40, pollMs), options.signal);
-          return finish('failed', {
-            code: 'needs_user_confirmation',
-            message: `Freebuff needs explicit confirmation before sending: "${confirmationNow.text}". The bridge did not press Enter.`,
-          });
-        }
-
-        const rate = detectRateLimit(screenText);
-        if (rate) {
-          await this.dismissTransientScreen();
-          return finish('failed', { code: 'rate_limited', message: rate });
-        }
-        const spend = detectSpendLimit(screenText);
-        if (spend) {
-          await this.dismissTransientScreen();
-          return finish('failed', { code: 'spend_limit', message: spend });
-        }
-        if (detectComposerBlocked(screenText)) {
-          await this.dismissTransientScreen();
-          return finish('failed', {
-            code: 'composer_not_empty',
-            message: 'Freebuff reported that the composer is not empty or could not be cleared; refusing to type into unknown input.',
-          });
-        }
-        const refusal = detectRefusal(screenText);
-        if (refusal) {
-          await this.dismissTransientScreen();
-          return finish('failed', { code: 'refusal', message: refusal });
-        }
-        if (detectLoginRequired(screenText)) {
-          return finish('failed', { code: 'signed_out', message: 'Freebuff is asking for login again. Run `freebuff login` in a terminal, then start a new session.' });
-        }
-        if (ALREADY_RUNNING_RE.test(screenText)) {
-          return finish('failed', { code: 'session_takeover_required', message: 'Freebuff reports that another session is already running.' });
-        }
-
+        // Turn deadline applies to every phase, including a pending confirmation.
         if (Date.now() - startedMs >= timeoutMs) {
           const recovered = await this.cancelActiveTurn();
           const note = recovered ? '' : ' The CLI did not return to the prompt and was terminated.';
@@ -527,6 +467,128 @@ export class FreebuffSession {
             code: 'timeout',
             message: `Turn timed out after ${timeoutMs} ms; cancellation was requested.${note}`,
           });
+        }
+
+        // Screen gates run only before assistant output starts. Once the chat
+        // store is streaming an answer, the answer itself is authoritative:
+        // words like "please wait" or a quoted `Enter:` line must not abort or
+        // auto-confirm a working turn.
+        const hasAssistantText = (deltaInfo?.delta.text.length ?? 0) > 0;
+        if (!hasAssistantText) {
+          const confirmationNow = detectConfirmation(screenText);
+          if (confirmationNow) {
+            confirmation = confirmationNow;
+            emit('confirmation_required', {
+              message: confirmationNow.text,
+              data: { kind: confirmationNow.kind },
+            });
+            if (confirmationNow.kind === 'takeover') {
+              this.term?.write('\x1b');
+              await sleep(Math.min(80, pollMs));
+              this.term?.write('\x15');
+              return finish('failed', {
+                code: 'session_takeover_required',
+                message: `Freebuff is asking to take over another session ("${confirmationNow.text}"). The bridge never accepts takeover.`,
+              });
+            }
+            if (confirmationNow.kind === 'unknown') {
+              this.term?.write('\x1b');
+              await sleep(Math.min(80, pollMs));
+              this.term?.write('\x15');
+              return finish('failed', {
+                code: 'unknown_confirmation',
+                message: `Freebuff is showing an unrecognized confirmation ("${confirmationNow.text}"). Failing closed without pressing Enter.`,
+              });
+            }
+            if (handledConfirmations >= 2) {
+              this.term?.write('\x1b');
+              await sleep(Math.min(80, pollMs));
+              this.term?.write('\x15');
+              return finish('failed', {
+                code: 'needs_user_confirmation',
+                message: 'Freebuff kept asking for confirmation after two approvals; stopping instead of pressing Enter again.',
+              });
+            }
+
+            const remainingMs = Math.max(1, timeoutMs - (Date.now() - startedMs));
+            const decision = await awaitConfirmation(confirmationNow, remainingMs);
+            if (decision === 'aborted' || options.signal?.aborted) {
+              await this.cancelActiveTurn();
+              return finish('cancelled', { code: 'cancelled', message: 'Turn cancelled while waiting for confirmation.' });
+            }
+            if (decision === 'timeout') {
+              // Never press Enter for a caller that stopped answering: dismiss
+              // the modal, clear the draft, and let the session stay usable.
+              this.term?.write('\x1b');
+              await sleep(40);
+              this.term?.write('\x15');
+              await sleep(40);
+              return finish('timeout', {
+                code: 'timeout',
+                message: `Timed out after ${timeoutMs} ms waiting for confirmation: "${confirmationNow.text}". The bridge did not press Enter.`,
+              });
+            }
+            if (decision) {
+              // Re-check immediately before pressing Enter: the caller may have
+              // taken seconds to answer and the modal may have changed or gone.
+              const fresh = detectConfirmation(this.screen.text());
+              if (!fresh || fresh.kind !== confirmationNow.kind || fresh.text !== confirmationNow.text) {
+                emit('notice', { message: 'Confirmation prompt changed before approval; Enter was not pressed.' });
+                continue;
+              }
+              handledConfirmations += 1;
+              emit('notice', { message: `Explicit confirmation given for: ${confirmationNow.text}` });
+              this.term?.write('\r');
+              // Wait for the modal to clear so we don't approve it twice.
+              const clearDeadline = Date.now() + Math.max(400, pollMs * 8);
+              while (Date.now() < clearDeadline) {
+                await sleepInterruptible(Math.min(30, pollMs), options.signal);
+                if (options.signal?.aborted) break;
+                const again = detectConfirmation(this.screen.text());
+                if (!again || again.text !== confirmationNow.text) break;
+              }
+              continue;
+            }
+
+            // Declined: dismiss to draft, clear the draft, and leave the session usable.
+            this.term?.write('\x1b');
+            await sleepInterruptible(Math.min(60, pollMs), options.signal);
+            this.term?.write('\x15');
+            await sleepInterruptible(Math.min(40, pollMs), options.signal);
+            return finish('failed', {
+              code: 'needs_user_confirmation',
+              message: `Freebuff needs explicit confirmation before sending: "${confirmationNow.text}". The bridge did not press Enter.`,
+            });
+          }
+
+          const rate = detectRateLimit(screenText);
+          if (rate) {
+            await this.dismissTransientScreen();
+            return finish('failed', { code: 'rate_limited', message: rate });
+          }
+          const spend = detectSpendLimit(screenText);
+          if (spend) {
+            await this.dismissTransientScreen();
+            return finish('failed', { code: 'spend_limit', message: spend });
+          }
+          if (detectComposerBlocked(screenText)) {
+            await this.dismissTransientScreen();
+            return finish('failed', {
+              code: 'composer_not_empty',
+              message: 'Freebuff reported that the composer is not empty or could not be cleared; refusing to type into unknown input.',
+            });
+          }
+          const refusal = detectRefusal(screenText);
+          if (refusal) {
+            await this.dismissTransientScreen();
+            return finish('failed', { code: 'refusal', message: refusal });
+          }
+          if (detectLoginRequired(screenText)) {
+            return finish('failed', { code: 'signed_out', message: 'Freebuff is asking for login again. Run `freebuff login` in a terminal, then start a new session.' });
+          }
+          if (ALREADY_RUNNING_RE.test(screenText)) {
+            return finish('failed', { code: 'session_takeover_required', message: 'Freebuff reports that another session is already running.' });
+          }
         }
 
         await sleepInterruptible(pollMs, options.signal);

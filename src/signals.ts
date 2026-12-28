@@ -64,24 +64,47 @@ const CONFIRMATION_PATTERNS: Array<{ kind: ConfirmationRequest['kind']; re: RegE
   { kind: 'takeover', re: /\bEnter:\s*take[\s-]?over\b/i },
 ];
 
+// A real confirmation box renders the hint as its own line (optionally inside
+// a box-drawing border) next to an Esc hint. Echoed prompts and assistant text
+// are prefixed with `>` or other copy, so they must never match.
+const MODAL_ENTER_LINE_RE = /^[\s│║┃|]*Enter:\s*(.+?)[\s│║┃|]*$/i;
+const MODAL_ESC_LINE_RE = /^[\s│║┃|]*Esc:\s*(?:back to draft|cancel|dismiss|close)\b/i;
+
+function modalKind(text: string): ConfirmationRequest['kind'] {
+  for (const { kind, re } of CONFIRMATION_PATTERNS) if (re.test(text)) return kind;
+  return 'unknown';
+}
+
 /**
- * Look for an interactive confirmation box in the current screen. A generic
- * `Enter: ...` hint we do not recognize is returned as `unknown` so callers
- * fail closed instead of pressing Enter blindly.
+ * Look for a real confirmation *modal* in the current screen. A bare line
+ * containing `Enter: ...` is not enough: the user's prompt or the assistant's
+ * answer could quote that phrase. We require a standalone `Enter: ...` line
+ * (not a `>` composer echo or inline sentence) with an `Esc:` hint within a
+ * few lines, which is the shape of Freebuff's confirmation box.
  */
 export function detectConfirmation(screenText: string): ConfirmationRequest | undefined {
   const lines = screenText.split('\n');
-  // Only inspect the lower part of the pane where modal hints are rendered.
-  const tail = lines.slice(Math.max(0, lines.length - 18));
-  for (const { kind, re } of CONFIRMATION_PATTERNS) {
-    const line = tail.find((candidate) => re.test(candidate));
-    if (line) return { kind, text: line.trim() };
+  const start = Math.max(0, lines.length - 22);
+  const isEscHint = (index: number): boolean => {
+    for (let offset = -3; offset <= 3; offset += 1) {
+      const candidate = lines[index + offset];
+      if (candidate && MODAL_ESC_LINE_RE.test(candidate)) return true;
+    }
+    return false;
+  };
+  for (let index = lines.length - 1; index >= start; index -= 1) {
+    const line = lines[index]!;
+    const match = MODAL_ENTER_LINE_RE.exec(line);
+    if (!match) continue;
+    if (!isEscHint(index)) continue;
+    const text = `Enter: ${match[1]!.trim()}`;
+    return { kind: modalKind(text), text };
   }
-  const generic = tail.find((line) => /\bEnter:\s+\S/i.test(line));
-  if (generic) return { kind: 'unknown', text: generic.trim() };
   return undefined;
 }
 
 export function detectComposerBlocked(text: string): boolean {
-  return /(?:input box is not empty|could not be cleared|composer (?:is )?busy|please wait|still working)/i.test(text.slice(-8_000));
+  // Only explicit composer failures; conversational phrases like "please wait"
+  // or "still working" are normal assistant output and must not abort a turn.
+  return /(?:input box is not empty|could not be cleared|composer (?:is )?busy)/i.test(text.slice(-8_000));
 }

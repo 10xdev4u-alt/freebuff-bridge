@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  detectComposerBlocked,
   detectConfirmation,
   detectLoginRequired,
   detectRateLimit,
@@ -45,8 +46,28 @@ test('confirmation boxes are classified, including unknown Enter hints', () => {
     kind: 'admission',
     text: 'Enter: confirm and send',
   });
-  assert.equal(detectConfirmation('Enter: retry')?.kind, 'retry');
-  assert.equal(detectConfirmation('Enter: take over')?.kind, 'takeover');
-  assert.equal(detectConfirmation('Enter: something new')?.kind, 'unknown');
+  assert.equal(detectConfirmation('Enter: retry\nEsc: cancel')?.kind, 'retry');
+  assert.equal(detectConfirmation('│ Enter: take over │\n│ Esc: back to draft │')?.kind, 'takeover');
+  assert.equal(detectConfirmation('Enter: something new\nEsc: close')?.kind, 'unknown');
   assert.equal(detectConfirmation('for history\n/model to change'), undefined);
+});
+
+test('confirmation detection ignores echoed prompts, assistant copy, and Enter lines without a modal Esc hint', () => {
+  // A prompt that merely contains the confirmation phrase, echoed in the composer.
+  assert.equal(detectConfirmation('> Quote the exact line Enter: confirm and send in your answer\nfor history  •  /model to change'), undefined);
+  // A prompt whose entire text is the phrase is still a composer echo (`>` prefix).
+  assert.equal(detectConfirmation('> Enter: confirm and send\nfor history'), undefined);
+  // Assistant output / inline text without a standalone modal Esc hint.
+  assert.equal(detectConfirmation('Assistant said: Enter: confirm and send'), undefined);
+  // Standalone Enter line with no Esc hint anywhere nearby is not a modal.
+  assert.equal(detectConfirmation('Freebuff\nEnter: confirm and send\nfor history'), undefined);
+  // Esc hint too far away does not qualify.
+  assert.equal(detectConfirmation('Esc: back to draft\n1\n2\n3\n4\nEnter: confirm and send'), undefined);
+  assert.equal(detectConfirmation('│ Enter: confirm and send │\n│ Esc: back to draft │')?.kind, 'admission');
+});
+
+test('composer-blocked detection only matches explicit composer failures', () => {
+  assert.equal(detectComposerBlocked('please wait, the model is still working'), false);
+  assert.equal(detectComposerBlocked('Error: the input box is not empty and could not be cleared'), true);
+  assert.equal(detectComposerBlocked('composer busy'), true);
 });
