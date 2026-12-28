@@ -7,6 +7,7 @@ import * as acp from '@agentclientprotocol/sdk';
 import { Bridge, type BridgeOptions } from './bridge.js';
 import { asBridgeError, type BridgeError } from './errors.js';
 import { debugLog, errorLog } from './log.js';
+import { redactString, redactValue } from './redact.js';
 import type { ConfirmationRequest, TurnResult } from './types.js';
 import { VERSION } from './version.js';
 
@@ -34,16 +35,17 @@ export interface AcpServerHandle {
 }
 
 function requestErrorFromBridge(error: BridgeError): acp.RequestError {
-  if (error.code === 'invalid_input') return acp.RequestError.invalidParams({ code: error.code }, error.message);
+  const safeMessage = redactString(`${error.message}${error.hint ? ` Hint: ${error.hint}` : ''}`);
+  if (error.code === 'invalid_input') return acp.RequestError.invalidParams({ code: error.code }, safeMessage);
   if (error.code === 'signed_out') {
     return acp.RequestError.authRequired(
-      { code: error.code, ...(error.hint ? { hint: error.hint } : {}) },
-      `${error.message}${error.hint ? ` Hint: ${error.hint}` : ''}`,
+      { code: error.code, ...(error.hint ? { hint: redactString(error.hint) } : {}) },
+      safeMessage,
     );
   }
   return acp.RequestError.internalError(
-    { code: error.code, recoverable: error.recoverable, ...(error.details ? { details: error.details } : {}) },
-    `${error.message}${error.hint ? ` Hint: ${error.hint}` : ''}`,
+    { code: error.code, recoverable: error.recoverable, ...(error.details ? { details: redactValue(error.details) } : {}) },
+    safeMessage,
   );
 }
 
@@ -216,10 +218,10 @@ export function startAcpServer(options: RunAcpOptions = {}): AcpServerHandle {
         {
           code: result.code ?? 'turn_failed',
           status: result.status,
-          ...(result.message ? { message: result.message } : {}),
+          ...(result.message ? { message: redactString(result.message) } : {}),
           ...(result.confirmation ? { confirmation: result.confirmation } : {}),
         },
-        `Freebuff ${result.status}${result.code ? ` (${result.code})` : ''}: ${result.message ?? 'The turn did not complete.'}`,
+        `Freebuff ${result.status}${result.code ? ` (${result.code})` : ''}: ${redactString(result.message ?? 'The turn did not complete.')}`,
       );
     })
     .onNotification(acp.methods.agent.session.cancel, async (ctx): Promise<void> => {
