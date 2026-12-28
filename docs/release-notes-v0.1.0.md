@@ -58,7 +58,7 @@ node dist/cli.js acp     # ACP v1 over stdio: T3 Code, Zed, ...
 - 85 automated tests on Node 26.12.0: fake TUI fixture, PTY lifecycle/error modes, bridge retention,
   doctor/CLI, MCP e2e with the official client, ACP e2e with the official client.
 - Official MCP SDK 2.6.0 and ACP SDK 2.16.1; Node 22+ ESM; TypeScript strict.
-- `npm pack --dry-run`: 51 files, only `dist/`, `README.md`, `LICENSE`, `CHANGELOG.md`, `package.json`.
+- `npm pack --dry-run`: 53 files — only `dist/` plus `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, and `package.json`.
 - Independent clean-room verification: [docs/verification/v0.1.0-independent.md](../docs/verification/v0.1.0-independent.md).
 - Adversarial review: 12 findings across core/MCP/ACP, all resolved or explicitly documented — see
   [threat model §7](../docs/security/threat-model.md).
