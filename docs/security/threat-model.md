@@ -1,7 +1,7 @@
 # Threat Model — Freebuff Bridge
 
-**Owner:** Capy · **Issue:** #8 · **Baseline:** core PR #14 (`feat/4-core-session-runner` @ `5e2459e`) ·
-**Date:** 2026-12-28.
+**Owner:** Capy · **Issue:** #8 · **Baseline:** core PR #14 (first pass `5e2459e`, re-reviewed
+`3fe8448`), MCP PR #17 (`8da18e2`), ACP PR #19 (`d297a8b`) · **Date:** 2026-12-28.
 
 This document is the security baseline for the bridge. It states what we protect, where trust
 changes hands, what an attacker can try, and which abuse cases the project refuses to implement.
@@ -86,16 +86,20 @@ accepted residual risk.
 - *Control:* `normalizePrompt` strips NUL, C0, DEL, C1 and normalizes CR; slash commands rejected;
   prompts are pasted inside `\x1b[200~…\x1b[201~` so a newline cannot submit (`[V]` `src/prompt.ts`,
   `src/session.ts:364-368`, tests).
-- *Residual:* prompt text is rendered in the composer and can therefore trigger screen-based
-  confirmation/gate heuristics — see **#1** and **#5** below. This is a live **High** (`[V]` repro).
+- *Residual:* prompt text is rendered in the composer and could trigger screen-based confirmation
+  heuristics. Fixed for single-line prompts in `0331d62` (modal-only matcher, Esc-hint pairing,
+  pre-Enter re-check); a multiline composer echo still reproduces a false modal (`needs_user_confirmation`)
+  — **finding #1 residual Medium** (`[V]` re-review repro). Screen gates no longer run once assistant
+  text starts (`#5`, resolved in `0331d62`).
 
 ### T2 — Terminal injection via workspace path, cwd, args or env
 
 - *Control:* spawn takes `(binary, ['--trust-agents'?], {cwd, env})` — no shell, no string
   concatenation; `cwd` is `fs.statSync`-checked as a directory; no prompt-derived args.
-- *Gap:* `resolveWorkspace` accepts any absolute directory from the caller (`src/bridge.ts:139-150`);
-  there is no allowlist or symlink-escape policy; `cwd` is a client-controlled value. Documented
-  trust assumption; flagged **#7 Low** (`[V]`).
+- *Gap (mitigated):* `resolveWorkspace` accepts any absolute directory from the caller when no
+  allowlist is configured; `FREEBUFF_BRIDGE_ALLOWED_ROOTS` / `allowedWorkspaceRoots` now gives
+  realpath-contained roots (`1ddc3f4`, `3fe8448`); when unset, caller-chosen cwd remains a
+  documented trust assumption (**#7**, resolved).
 - *Env:* the child receives the bridge's whole environment plus `TERM/COLUMNS/LINES`. This is needed
   for the CLI's own auth but means any secret in the host env is visible to the CLI child. Not a
   leak to clients, but do not launch the bridge with unrelated secrets in env (`[I]`).
@@ -142,12 +146,15 @@ accepted residual risk.
   takeover and unknown `Enter:` prompts → Esc + Ctrl-U + failure; admission/retry requires an
   explicit callback returning `true` (or caller-supplied `confirmAdmission`), max two approvals per
   turn; without consent Esc + Ctrl-U and `needs_user_confirmation` (`[V]` tests).
-- *Finding #1 High:* detection runs on every visible line including the composer and streaming
-  reply, so prompt text can spoof an admission/retry modal; with consent set, the bridge writes
-  Enter on a screen that may have no modal. Repro in the PR #14 review. Re-verify modal layout and
-  re-check immediately before Enter.
-- *Finding #9 nit:* `confirmAdmission` is caller-supplied. Frontends must not enable it by default
-  or without a user action; add a test for the frontend handshake.
+- *Finding #1 (re-reviewed):* originally High — detection matched the composer and streaming reply;
+  `0331d62` requires a standalone `Enter:` line with a nearby `Esc:` hint, skips gates after
+  assistant text starts, and re-checks the modal immediately before Enter. Single-line prompts are
+  fixed; **residual Medium**: a multiline composer echo can still spoof a modal (repro:
+  `needs_user_confirmation`; would press Enter if `confirmAdmission: true`). Follow-up: strip the
+  submitted prompt lines from the screen snapshot before detection, or require the modal body copy.
+- *Finding #9:* `confirmAdmission` is caller-supplied; resolved as documentation — the MCP tool
+  defaults it to off, the ACP frontend asks the host via `session/request_permission` (allow-once
+  only), and core never lets consent approve takeover/unknown prompts.
 - *Accepted:* the bridge cannot verify that the *human* consented through the host; that is a
   frontend responsibility.
 
@@ -156,10 +163,11 @@ accepted residual risk.
 - *Control:* one active turn per session (state check before any await); abort checked at turn
   loop top and during confirmation; cancellation sends Ctrl-C, waits, retries, then terminates;
   turn timeout returns `timeout` with partial text; `shutdown` aborts all turns (`[V]` tests).
-- *Finding #2 Medium:* turn timeout does not cover the `onConfirmation` await; a never-settling
-  callback holds the turn and session in `working` forever unless the caller aborts.
-- *Finding #3 Medium:* a pre-aborted signal still pastes and submits the prompt before the first
-  abort check; this can start a CLI session even for a cancelled call.
+- *Finding #2 (resolved `0331d62`):* the remaining turn deadline now bounds `awaitConfirmation`;
+  timeout dismisses the modal and returns `timeout` without Enter (re-verified at 382 ms for a
+  300 ms budget).
+- *Finding #3 (resolved `0331d62`):* abort checks run before the baseline, before the paste, and
+  between paste and Enter; a pre-aborted call sends 0 bytes to the PTY (re-verified).
 
 ### T9 — Child-process orphaning
 
@@ -175,9 +183,17 @@ accepted residual risk.
 - *Control:* prompt capped at 100,000 chars; raw PTY tail capped at 200 KB; VT grid bounded by
   rows×cols; result events capped at 2,000 per turn; `maxSessions` default 16 with lazy idle
   pruning (`[V]`).
-- *Finding #4 Medium:* `Bridge.turns` is never pruned and `turn.events` is uncapped on the bridge
-  path (2,000 only applies to `TurnResult.events`), and `shutdown()` leaves `turns` in memory.
-  `getTurn(turnId, 0)` can return the whole uncapped list.
+- *Finding #4 (resolved `1ddc3f4`):* event retention is capped (session and bridge keep the most
+  recent 2,000 events; monotonic sequences preserved), finished turns are pruned by
+  `maxStoredTurns`/`turnTtlMs`, and `shutdown()` clears `turns` (re-verified 0 turns after shutdown;
+  `docs/architecture.md` corrected).
+- *Finding #10 (open, Medium):* `maxSessions` is only enforced inside `pruneSessions()`, which
+  skips sessions with active turns, so N parallel prompts get N PTYs (repro: `maxSessions=2`, 3
+  active turns → 3 sessions). Needs a hard total/active cap in `Bridge.createSession`; affects core,
+  MCP `freebuff_run`/`freebuff_start` concurrency, and ACP `session/new`.
+- *Finding #11 (open, Medium, ACP #19):* `startAcpServer()` passes `autoPrune: false`, which skips
+  `pruneSessions()` entirely and therefore also disables the `maxSessions` cap; repeated
+  `session/new` spawns unbounded PTYs (repro: `maxSessions=4`, `autoPrune=false` → 6 sessions alive).
 - *Gap:* no total reply-size cap; a very large model answer or on-disk chat message is copied into
   events and results. Consider a byte cap per turn.
 - *Note:* `TerminalScreen`'s CSI parameter accumulator is unbounded until a final byte; only the
@@ -194,6 +210,8 @@ accepted residual risk.
 
 - *Boundary:* anyone who can launch the bridge or talk to its stdio can ask Freebuff to run tasks
   in any directory (`cwd`) and read the replies. Treat the MCP/ACP host as local-user trusted.
+  Resource exhaustion from a hostile host is bounded by session caps once #10/#11 are fixed; until
+  then an untrusted client can spawn many PTYs (see §7).
 - *Controls:* busy session → `turn_in_progress`; unknown session/turn → classified errors; no
   network listener in the core; MCP/ACP frontends must use stdio only by default.
 - *Residual:* `confirmAdmission` and `trustAgents` are client-visible capabilities. The frontends
@@ -233,7 +251,7 @@ at review, not routed through configuration.
 | Prompt | host → bridge → PTY | bridge memory for the turn; UI screen | Cap 100k; control characters stripped |
 | Chat file | disk → bridge | parsed snapshot per poll, not written | Read-only; never `log.jsonl` |
 | Events | session → bridge → host | **currently unbounded in `Bridge.turns` (finding #4)**; 2,000 in `TurnResult.events` | Follow-up: cap and TTL |
-| Reply | session → bridge → host | kept in turn result | Unredacted by design (finding #6 doc gap) |
+| Reply | session → bridge → host | kept in turn result | Verbatim by design; exemption documented (finding #6 resolved as docs) |
 | Diagnostics | session → error hints | returned per error; debug lines via callback, redacted | `redactedTail` |
 | Binary/config paths | status() | response only | No secrets; configDir is a path |
 | Env | process → CLI child | process lifetime | Inherited intentionally; keep host env clean |
@@ -255,29 +273,40 @@ read-only. Frontend PRs must keep logs opt-in, bounded, and redacted per AGENTS.
 
 ---
 
-## 7. Findings register (adversarial review, PR #14)
+## 7. Findings register (adversarial reviews: #14, #17, #19)
+
+First pass on PR #14 (`5e2459e`), then fixes in `0331d62`, `1ddc3f4`, `3fe8448`; re-review and
+frontend reviews posted 2026-12-28.
 
 | Ref | Severity | Finding | Status | Where |
 | --- | --- | --- | --- | --- |
-| #1 | High | Confirmation heuristics match composer/reply text; prompt can spoof an admission prompt and cause Enter on a non-modal screen when consent is on | Open — review comment on #14 | `src/session.ts:426-480`, `src/signals.ts:61-83` |
-| #2 | Medium | Turn timeout does not cover `onConfirmation()` await; stalled confirmation wedges turn | Open | `src/session.ts:339-357`, `523` |
-| #3 | Medium | Pre-aborted AbortSignal still pastes and submits the prompt | Open | `src/session.ts:359-369` |
-| #4 | Medium | `Bridge.turns` and `turn.events` unbounded; not cleared on shutdown; doc claim mismatch | Open | `src/bridge.ts:332-340`, `449-461`; `docs/architecture.md:115` |
-| #5 | Medium | Composer/refusal/rate-limit screen heuristics can false-positive on normal assistant text | Open | `src/signals.ts:15-59`, `85-87`; `src/session.ts:494-515` |
-| #6 | Low | Event/reply text bypasses redaction while `redact.ts` claims coverage | Open — doc decision needed | `src/redact.ts:3-6`, `src/session.ts:401-414` |
-| #7 | Low | Any absolute workspace accepted from client; no root allowlist; basename chat-dir collision | Open — document or add option | `src/bridge.ts:139-150`, `src/chat-store.ts:81-88` |
-| #8 | Low | Concurrent `start()` returns while still `starting` | Open | `src/session.ts:179-180` |
-| #9 | Nit | `confirmAdmission` caller contract and `docs/architecture.md:115` cap claim | Open | `src/bridge.ts:320-321` |
+| #1 | High → **Medium residual** | Confirmation heuristics matched composer/reply text; a prompt could spoof an admission prompt and cause Enter on a non-modal screen when consent is on. Single-line prompts are fixed: modal-only matcher, Esc-hint pairing, pre-Enter re-check (`0331d62`). **Residual:** a multiline composer echo still satisfies the matcher (`Enter: confirm and send` line + `Esc: back to draft` line → `needs_user_confirmation`; re-check would press Enter if `confirmAdmission: true`). Follow-up: strip submitted prompt lines before detection or require the modal body copy, plus a regression test. | **Resolved (single-line); residual Medium open** — `0331d62` | `src/session.ts`, `src/signals.ts` |
+| #2 | Medium | Turn timeout did not cover the `onConfirmation()` await | **Resolved** — remaining deadline passed to `awaitConfirmation`; timeout dismisses modal, clears draft, no Enter; re-verified `timeout` at 382 ms with `timeoutMs=300` | `0331d62` (`src/session.ts`) |
+| #3 | Medium | Pre-aborted AbortSignal still pasted and submitted the prompt | **Resolved** — abort checks before baseline, before paste, and between paste and Enter; re-verified 0 bytes reached the PTY | `0331d62` (`src/session.ts`) |
+| #4 | Medium | `Bridge.turns` / `turn.events` unbounded; not cleared on shutdown; doc claim mismatch | **Resolved** — event cap on both session and bridge, `maxStoredTurns`/`turnTtlMs` pruning, `shutdown()` clears turns, architecture doc corrected; re-verified 0 turns after shutdown | `1ddc3f4` (`src/bridge.ts`, `docs/architecture.md`) |
+| #5 | Medium | Composer/refusal/rate-limit screen heuristics could false-positive on normal assistant text | **Resolved** — screen gates run only before assistant text starts; `please wait`/`still working` removed from composer matcher | `0331d62` (`src/signals.ts`, `src/session.ts`) |
+| #6 | Low | Event/reply text bypassed redaction while `redact.ts` claimed coverage | **Resolved as documentation** — deliberate exemption for model output/confirmation copy documented in `redact.ts` and architecture | `3fe8448` |
+| #7 | Low | Any absolute workspace accepted from client; no root allowlist; basename chat-dir collision | **Resolved** — `FREEBUFF_BRIDGE_ALLOWED_ROOTS` / `allowedWorkspaceRoots` with realpath containment; basename collision documented | `1ddc3f4`, `3fe8448` (`src/bridge.ts`) |
+| #8 | Low | Concurrent `start()` returned while still `starting` | **Resolved** — shared `startPromise` | `0331d62` (`src/session.ts`) |
+| #9 | Nit | `confirmAdmission` caller contract and `docs/architecture.md:115` cap claim | **Resolved as docs** — cap claim corrected; `confirmAdmission` remains frontend-owned (MCP default off, ACP uses host permission request) | `3fe8448` |
+| #10 | Medium | `maxSessions` is not a hard cap for concurrently active sessions (`pruneSessions` skips active turns) | **Open** — hard cap on active/total sessions needed in `Bridge.createSession`; affects core, MCP (#17) and ACP (#19); repro on #14 branch: `maxSessions=2`, 3 parallel `hang` turns → 3 sessions alive | `src/bridge.ts` |
+| #11 | Medium | ACP passes `autoPrune: false`, which disables both idle pruning and the `maxSessions` cap in `createSession`; repeated `session/new` spawns unbounded PTYs | **Open** — enforce a hard session cap independent of pruning; repro on #19 branch: `maxSessions=4`, `autoPrune=false` → 6 sessions alive | `#19` (`src/acp-server.ts`, `src/bridge.ts`) |
+| #12 | Low | MCP `errorResult()` text block and ACP `requestErrorFromBridge` messages use unredacted `error.message`/`hint` (structured content is redacted) | **Open** — wrap with `redactString` for parity | `#17` (`src/mcp-server.ts`), `#19` (`src/acp-server.ts`) |
 
-Review evidence: `npm ci --ignore-scripts` (0 vulns), `npm run typecheck` (clean), `npm test`
-(53/53 pass), and targeted repros run from `/tmp/review-capy` (not committed): pre-aborted prompt
-reached PTY; confirmation timeout stayed pending after 1,500 ms with a 300 ms turn timeout; two
-turns retained after shutdown; a legitimate prompt containing `Enter: confirm and send` produced
-`needs_user_confirmation`; a fake-CLI grandchild was reaped after `terminate()`. The full review
-text with repro snippets is on PR #14.
+**First-pass review evidence (`5e2459e`):** `npm ci --ignore-scripts` (0 vulns), `npm run typecheck`
+(clean), `npm test` 53/53 pass, and targeted repros from `/tmp/review-capy` (not committed):
+pre-aborted prompt reached PTY; confirmation timeout stayed pending after 1,500 ms with a 300 ms
+turn timeout; two turns retained after shutdown; a legitimate prompt containing
+`Enter: confirm and send` produced `needs_user_confirmation`; a fake-CLI grandchild was reaped after
+`terminate()`. Full text is on PR #14.
 
-**Blockers for merging the core:** none from the guardrail perspective; #1 should be fixed or
-explicitly accepted with a test before frontends expose `confirmAdmission`.
+**Re-review evidence (`3fe8448`, 2026-12-28):** `npm run typecheck` clean, `npm test` 61/61 pass;
+single-line prompt completes, multiline spoof reproduces the residual Medium; #2/#3/#4 repros now
+pass; MCP branch (`8da18e2`) 67/67, ACP branch (`d297a8b`) 74/74, both typecheck clean.
+
+**Blockers:** none from the guardrail perspective. #10 (active-session cap) and #11 (ACP `autoPrune`)
+are Medium resource-exhaustion findings; #1 residual is a fail-closed availability/false-Enter edge.
+They should be fixed before public use of the frontends or explicitly accepted.
 
 ---
 
@@ -285,30 +314,40 @@ explicitly accepted with a test before frontends expose `confirmAdmission`.
 
 | Check | Date | Result |
 | --- | --- | --- |
-| `npm ci --ignore-scripts` on #14 | 2026-12-28 | 0 vulnerabilities `[V]` |
-| `npm run typecheck` on #14 | 2026-12-28 | clean `[V]` |
-| `npm test` on #14 | 2026-12-28 | 53 pass / 0 fail `[V]` |
-| `npm pack --dry-run` on #14 | 2026-12-28 | 36 files, only `dist`, `README.md`, `LICENSE`, `package.json` `[V]` |
+| `npm ci --ignore-scripts` on #14 (`5e2459e`) | 2026-12-28 | 0 vulnerabilities `[V]` |
+| `npm run typecheck` on #14 (`5e2459e`) | 2026-12-28 | clean `[V]` |
+| `npm test` on #14 (`5e2459e`) | 2026-12-28 | 53 pass / 0 fail `[V]` |
+| `npm pack --dry-run` on #14 (`5e2459e`) | 2026-12-28 | 36 files, only `dist`, `README.md`, `LICENSE`, `package.json` `[V]` |
 | `npm pack --dry-run` on `main` | 2026-12-28 | N/A — core not merged yet (no `package.json` on main) `[V]` |
 | Reaped grandchild after `terminate()` | 2026-12-28 | not alive `[V]` |
+| Re-review #14 (`3fe8448`): typecheck + tests | 2026-12-28 | clean; **61 pass / 0 fail** `[V]` |
+| Re-review #14 repros | 2026-12-28 | #2 timeout 382 ms; #3 zero PTY bytes; #4 0 turns after shutdown; #1 single-line fixed, multiline residual `needs_user_confirmation` `[V]` |
+| #17 MCP (`8da18e2`): `npm ci`, typecheck, tests | 2026-12-28 | 0 vulns; clean; **67 pass / 0 fail** `[V]` |
+| #19 ACP (`d297a8b`): `npm ci`, typecheck, tests | 2026-12-28 | 0 vulns; clean; **74 pass / 0 fail** `[V]` |
+| #10 active-session cap repro (#14/#17) | 2026-12-28 | `maxSessions=2`, 3 parallel `hang` turns → 3 sessions alive `[V]` |
+| #11 ACP `autoPrune:false` repro (#19) | 2026-12-28 | `maxSessions=4`, 6 sessions alive `[V]` |
 | Fake-CLI-only caveat | — | no live signed-in turn was run on this device; see `docs/runbooks/live-smoke.md` |
 
-Update this table when MCP/ACP PRs land, when the core findings are fixed, and after the live smoke
-run.
+Update this table when the frontend findings (#10–#12) are fixed, when #14/#17/#19 merge, and after
+the live smoke run.
 
 ---
 
 ## 9. Follow-ups (owner: whoever owns the next PR)
 
-1. Fix #1 and add a regression test: confirmation detection on a fake screen with composer text and
-   reply text, plus re-check before Enter.
-2. Bound bridge events and finished-turn retention (#4); update `docs/architecture.md:115`.
-3. Apply the deadline to `awaitConfirmation` (#2) and check `signal.aborted` before PTY writes (#3).
-4. Decide and document the redaction policy for model output (#6); add `SECURITY.md` if the project
-   wants a disclosure path (issue tracker is private; no email yet).
-5. When adding the MCP/ACP frontends: repeat this review with the frontend as an untrusted client,
-   add the `confirmAdmission` handshake test (#9), and keep stdio-only defaults.
-6. Keep the "do not copy" boundary from `docs/research/landscape.md` §8 linked from the README.
+1. Close the #1 residual: strip the submitted prompt lines from the screen snapshot before
+   `detectConfirmation` (or require the modal body copy), and add a regression test with the
+   multiline payload (`Enter: confirm and send` + `Esc: back to draft`).
+2. Add a hard session cap in `Bridge.createSession` independent of idle pruning (#10), then make
+   the ACP path inherit it instead of disabling `maxSessions` via `autoPrune: false` (#11); test
+   both `freebuff_run` concurrency and `session/new` floods.
+3. Redact the text-block error messages in MCP `errorResult()` and ACP `requestErrorFromBridge`
+   with `redactString` (#12), matching the structured/log paths.
+4. Add a byte cap per turn reply/event and consider hardening `TerminalScreen`'s CSI accumulator.
+5. Add `SECURITY.md` if the project wants a disclosure path (issue tracker is private; no email yet).
+6. Add the `confirmAdmission` handshake test for the MCP/ACP frontends (default off; ACP host
+   permission must select `allow-once`), and keep stdio-only defaults.
+7. Keep the "do not copy" boundary from `docs/research/landscape.md` §8 linked from the README.
 
 ---
 
@@ -316,5 +355,7 @@ run.
 
 - `docs/research/upstream-protocol.md` — upstream contract and trust boundary evidence.
 - `docs/research/landscape.md` §3/§8 — proxy category and the do-not-copy list.
-- PR #14 review comment (2026-12-28) — severity-tagged findings with repros.
+- PR #14 review and re-review comments (2026-12-28) — severity-tagged findings with repros and
+  fix verification (`0331d62`, `1ddc3f4`, `3fe8448`).
+- PR #17 and PR #19 security review comments (2026-12-28) — frontend findings #10–#12.
 - `AGENTS.md` — product guardrails; `docs/architecture.md` — module and event contract.
