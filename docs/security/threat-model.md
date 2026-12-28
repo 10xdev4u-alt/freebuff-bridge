@@ -251,7 +251,7 @@ at review, not routed through configuration.
 | --- | --- | --- | --- |
 | Prompt | host → bridge → PTY | bridge memory for the turn; UI screen | Cap 100k; control characters stripped |
 | Chat file | disk → bridge | parsed snapshot per poll, not written | Read-only; never `log.jsonl` |
-| Events | session → bridge → host | **currently unbounded in `Bridge.turns` (finding #4)**; 2,000 in `TurnResult.events` | Follow-up: cap and TTL |
+| Events | session → bridge → host | 2,000 most recent per session/bridge (finding #4 resolved); turns pruned by `maxStoredTurns`/`turnTtlMs`, cleared on `shutdown()` | Monotonic cursors preserved |
 | Reply | session → bridge → host | kept in turn result | Verbatim by design; exemption documented (finding #6 resolved as docs) |
 | Diagnostics | session → error hints | returned per error; debug lines via callback, redacted | `redactedTail` |
 | Binary/config paths | status() | response only | No secrets; configDir is a path |
@@ -277,8 +277,10 @@ read-only. Frontend PRs must keep logs opt-in, bounded, and redacted per AGENTS.
 ## 7. Findings register (adversarial reviews: #14, #17, #19)
 
 First pass on PR #14 (`5e2459e`), then fixes in `0331d62`, `1ddc3f4`, `3fe8448`, `557ed91`,
-`f2bea96`, frontend fixes `755c36b` (MCP) / `ce47b2f` (ACP); re-reviews posted 2026-12-28 against
-the stack tip `ci/10-ci-checks` (`560d714`).
+`f2bea96`, `d4247ee`, frontend fixes `755c36b` (MCP) / `ce47b2f` (ACP); re-reviews posted
+2026-12-28 against the stack tip `ci/10-ci-checks` (`560d714`, final `36d8ff7`). PR #14 merged to
+`main` at `2e6b2f5`; the final pass re-verified #13 both at `d4247ee` and on merged `main`
+(`2e6b2f5`), with `f2bea96` re-run as the pre-fix negative control.
 
 | Ref | Severity | Finding | Status | Where |
 | --- | --- | --- | --- | --- |
@@ -312,10 +314,13 @@ repro now `completed` with no confirmation; #10/#11 sequential cap holds; #13 co
 still bypassed the cap at that commit (5 parallel creates at `maxSessions=2` → 5 sessions alive).
 #12 redaction confirmed in `755c36b` / `ce47b2f`.
 
-**Final re-review (`d4247ee` / stack tip `36d8ff7`, 2026-12-28):** core `npm ci` 0 vulns,
-typecheck clean, **64/64** tests pass; stack tip **86/86** tests pass, typecheck clean. #13 burst
-repro now `fulfilled=2, sessions alive=2` at `maxSessions=2`; #1 multiline repro still completes.
-All findings #1–#13 are resolved.
+**Final re-review (`d4247ee` / merged `main` `2e6b2f5` / stack tip `36d8ff7`, 2026-12-28):** core
+`npm ci` 0 vulns, typecheck clean, **64/64** tests pass; stack tip `npm ci` 0 vulns, typecheck
+clean, **86/86** tests pass. #13 burst repro (`maxSessions=2`, 5 parallel `createSession`) now
+`fulfilled=2, rejected=3 (session_limit), sessions alive=2`; the same burst as parallel
+`runTurnAndWait` gives the same result. Negative control: the identical repro at `f2bea96`
+(pre-fix) still yields 5 fulfilled / 5 alive, confirming the burst test catches the race. #1
+multiline repro still completes. All findings #1–#13 are resolved.
 
 **Blockers:** none. No open High, Medium, or Low findings remain in this register.
 
@@ -341,10 +346,11 @@ All findings #1–#13 are resolved.
 | Stack tip `ci/10-ci-checks` (`560d714`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **85 pass / 0 fail** `[V]` |
 | #1 multiline repro at `f2bea96`/stack tip | 2026-12-28 | `completed`, no confirmation `[V]` |
 | #10/#11 sequential cap at `f2bea96` | 2026-12-28 | cap holds sequentially (2 sessions kept; 3rd rejected/evicted) `[V]` |
-| #13 concurrent burst at stack tip | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **5 fulfilled, 5 sessions alive** `[V]` |
-| Final re-review #14 (`d4247ee`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **64 pass / 0 fail** `[V]` |
+| #13 concurrent burst pre-fix (`f2bea96`) | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **5 fulfilled, 5 sessions alive** (negative control) `[V]` |
+| Final re-review #14 (`d4247ee`, merged `main` `2e6b2f5`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **64 pass / 0 fail**; `test/bridge.test.ts` 11/11 `[V]` |
 | Final stack tip `ci/10-ci-checks` (`36d8ff7`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **86 pass / 0 fail** `[V]` |
-| #13 burst fix at `d4247ee` | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **2 fulfilled, 2 sessions alive** `[V]` |
+| #13 burst fix at `d4247ee` | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **2 fulfilled, 3 `session_limit`, 2 sessions alive**; 5 parallel `runTurnAndWait` → same (2 fulfilled, 3 `session_limit`, 2 alive) `[V]` |
+| #13 negative control at `f2bea96` | 2026-12-28 | same burst repro before the fix → **5 fulfilled, 5 sessions alive** `[V]` |
 | Fake-CLI-only caveat | — | no live signed-in turn was run on this device; see `docs/runbooks/live-smoke.md` |
 
 Update this table when #14/#17/#19 merge and after the live smoke run.
