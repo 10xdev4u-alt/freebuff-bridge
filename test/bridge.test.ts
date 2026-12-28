@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { Bridge, type BridgeOptions } from '../src/bridge.js';
+import { BridgeError } from '../src/errors.js';
+
+const FAKE_BIN = fileURLToPath(new URL('./fixtures/fake-freebuff.mjs', import.meta.url));
+if (process.platform !== 'win32') fs.chmodSync(FAKE_BIN, 0o755);
+
+function makeBridge(scenario = 'success', extra: Partial<BridgeOptions> = {}): { bridge: Bridge; cwd: string; configDir: string } {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-bridge-test-'));
+  const cwd = path.join(root, 'workspace');
+  const configDir = path.join(root, 'config');
+  fs.mkdirSync(cwd, { recursive: true });
+  fs.mkdirSync(configDir, { recursive: true });
+  const bridge = new Bridge({
+    env: {
+      ...process.env,
+      FREEBUFF_BIN: FAKE_BIN,
+      FREEBUFF_CONFIG_DIR: configDir,
+      FREEBUFF_BRIDGE_WORKSPACE: cwd,
+      FAKE_FREEBUFF_SCENARIO: scenario,
+      FAKE_FREEBUFF_BOOT_MS: '15',
+    },
+    sessionOverrides: { bootTimeoutMs: 1_500, turnTimeoutMs: 2_000, pollIntervalMs: 25, cancelGraceMs: 250 },
+    ...extra,
+  });
+  return { bridge, cwd, configDir };
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 1_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('waitFor timed out');
+}
+
+test('status reports binary resolution, workspace, capabilities, and zero sessions', async () => {
+  const { bridge, cwd, configDir } = makeBridge();
+  try {
+    const status = bridge.status();
+    assert.equal(status.bridge.name, 'freebuff-bridge');
+    assert.equal(status.workspace, cwd);
+    assert.equal(status.binary.found, true);
+    assert.equal(status.binary.source, 'env');
+    assert.equal(status.binary.path, FAKE_BIN);
+    assert.equal(status.configDir, configDir);
+    assert.deepEqual(status.sessions, { total: 0, activeTurns: 0 });
+    assert.deepEqual(status.capabilities, { mcp: true, acp: true, modelSelection: false, hostMcpServers: false });
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('runTurnAndWait completes, paginates events, and reuses a session for a second turn', async () => {
+  const { bridge, cwd } = makeBridge();
+  try {
+    const first = await bridge.runTurnAndWait({ cwd, prompt: 'first task' });
+    assert.equal(first.status, 'completed');
+    assert.equal(first.reply, 'Echo: first task');
+
+    const full = bridge.getTurn(first.turnId, 0);
+    assert.equal(full.status, 'completed');
+    assert.equal(full.reply, 'Echo: first task');
+    assert.ok(full.events.length >= 3);
+    assert.equal(full.nextSequence, full.events.at(-1)!.sequence);
+    assert.deepEqual(bridge.getTurn(first.turnId, full.nextSequence).events, []);
+    const afterFirst = bridge.getTurn(first.turnId, full.events[0]!.sequence);
+    assert.equal(afterFirst.events.some((event) => event.sequence === full.events[0]!.sequence), false);
+
+    const sessions = bridge.listSessions();
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0]!.sessionId, first.sessionId);
+    assert.equal(sessions[0]!.cwd, cwd);
+    assert.equal(sessions[0]!.status, 'ready');
+
+    const second = await bridge.runTurnAndWait({ sessionId: first.sessionId, prompt: 'second task' });
+    assert.equal(second.status, 'completed');
+    assert.equal(second.reply, 'Echo: second task');
+    assert.equal(bridge.listSessions().length, 1);
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('cancelTurn cancels a hung turn and cancelSession close releases the PTY', async () => {
+  const { bridge, cwd } = makeBridge('hang');
+  try {
+    const started = await bridge.startTurn({ cwd, prompt: 'hang around' });
+    await waitFor(() => bridge.getTurn(started.turnId).events.some((event) => event.type === 'assistant_delta'));
+    assert.equal(bridge.listSessions()[0]?.activeTurnId, started.turnId);
+
+    const cancelled = bridge.cancelTurn(started.turnId);
+    assert.equal(cancelled.cancelled, true);
+    const result = await bridge.waitForTurn(started.turnId);
+    assert.equal(result.status, 'cancelled');
+    assert.equal(result.code, 'cancelled');
+    assert.equal(bridge.cancelTurn(started.turnId).cancelled, false);
+    assert.equal(bridge.getSessionInfo(started.sessionId).status, 'ready');
+
+    const closed = await bridge.cancelSession(started.sessionId, { close: true });
+    assert.equal(closed.closed, true);
+    assert.equal(bridge.listSessions().length, 0);
+    await assert.rejects(() => bridge.cancelSession(started.sessionId), (error: unknown) => error instanceof BridgeError && error.code === 'session_not_found');
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('rejects unknown sessions, invalid prompts, busy sessions, and missing binaries', async () => {
+  const { bridge, cwd } = makeBridge('hang');
+  try {
+    await assert.rejects(() => bridge.startTurn({ sessionId: 'missing', prompt: 'hello' }), (error: unknown) => error instanceof BridgeError && error.code === 'session_not_found');
+    await assert.rejects(() => bridge.startTurn({ cwd, prompt: '/model' }), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input');
+
+    const started = await bridge.startTurn({ cwd, prompt: 'hold the session' });
+    try {
+      await assert.rejects(() => bridge.startTurn({ sessionId: started.sessionId, prompt: 'second' }), (error: unknown) => error instanceof BridgeError && error.code === 'turn_in_progress');
+    } finally {
+      await bridge.cancelTurn(started.turnId);
+      await bridge.waitForTurn(started.turnId);
+    }
+  } finally {
+    await bridge.shutdown();
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-bridge-missing-'));
+  const missing = new Bridge({ env: { ...process.env, FREEBUFF_BIN: path.join(root, 'missing'), FREEBUFF_CONFIG_DIR: path.join(root, 'config') } });
+  try {
+    assert.equal(missing.status().binary.found, false);
+    await assert.rejects(() => missing.createSession({ cwd: root }), (error: unknown) => error instanceof BridgeError && error.code === 'freebuff_not_installed');
+  } finally {
+    await missing.shutdown();
+  }
+});
+
+test('confirmAdmission is opt-in and explicit for MCP-style callers', async () => {
+  const { bridge, cwd } = makeBridge('admission');
+  try {
+    const created = await bridge.createSession({ cwd });
+    const denied = await bridge.runTurnAndWait({ sessionId: created.sessionId, prompt: 'deploy' });
+    assert.equal(denied.status, 'failed');
+    assert.equal(denied.code, 'needs_user_confirmation');
+    assert.equal(denied.confirmation?.kind, 'admission');
+
+    const confirmed = await bridge.runTurnAndWait({ sessionId: created.sessionId, prompt: 'deploy', confirmAdmission: true });
+    assert.equal(confirmed.status, 'completed');
+    assert.equal(confirmed.reply, 'Echo: deploy');
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('subscribe receives live events, including turns started without onEvent, and unsubscribes', async () => {
+  const { bridge, cwd } = makeBridge();
+  try {
+    const seen: string[] = [];
+    const unsubscribe = bridge.subscribe((event) => seen.push(event.type));
+    const first = await bridge.runTurnAndWait({ cwd, prompt: 'events please' });
+    assert.equal(first.status, 'completed');
+    assert.ok(seen.includes('assistant_delta'));
+    assert.ok(seen.includes('turn_completed'));
+    unsubscribe();
+    const before = seen.length;
+    await bridge.runTurnAndWait({ sessionId: first.sessionId, prompt: 'again' });
+    assert.equal(seen.length, before);
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('shutdown aborts active turns and closes every PTY', async () => {
+  const { bridge, cwd } = makeBridge('hang');
+  const started = await bridge.startTurn({ cwd, prompt: 'never finishes' });
+  await waitFor(() => bridge.getTurn(started.turnId).events.some((event) => event.type === 'assistant_delta'));
+  await bridge.shutdown();
+  const result = await bridge.waitForTurn(started.turnId);
+  assert.notEqual(result.status, 'completed');
+  assert.equal(bridge.listSessions().length, 0);
+  assert.equal(bridge.status().sessions.total, 0);
+});
