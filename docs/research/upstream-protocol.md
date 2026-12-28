@@ -185,3 +185,177 @@ in the picker after 45 presses` (`glm-5.3-flash`, `solar-pro4`, `deepseek-v4-fla
 **Decision (lead)**: **model selection is out of scope for v0.1.** Use the model the user already
 selected; optionally *read* it from the footer or chat state for display only; never open `/model`.
 Same for `/reasoning`, `/byok` and every other picker.
+
+---
+
+## 5. Recommended v0.1 runner contract
+
+Conservative by design: automate only the unambiguous path, and fail closed on anything that looks
+like a human decision. OpenCode should implement against this section.
+
+### 5.1 Spawn
+
+```
+argv:  [ resolved 'freebuff' ]          # add ["--continue", id] only when resuming
+cwd:   user's project root (must exist)
+env:   inherit; set FREEBUFF_CONFIG_DIR only when isolating (tests) — see 5.9
+stdio: PTY (node-pty/bun), TERM=xterm-256color, COLUMNS=120, LINES=40
+```
+
+- Resolve the binary from `PATH`; never bundle or vendor it. Missing → `freebuff_not_installed`.
+- Never add `--trust-agents` without an explicit per-project opt-in; the trust prompt is a human
+  decision.
+- Use either the PTY `cwd` or `--cwd`, not both.
+- One PTY child per session — the CLI keeps global state, so no sharing.
+
+### 5.2 Readiness state machine
+
+`starting` → (`login_required` | `at_landing`) → `ready` → `awaiting_admission` → `working` → `done`
+→ `exited`.
+
+- `login_required`: `Press ENTER to login` seen → terminal `signed_out`; never press Enter.
+- `at_landing`: `Pick a model to start` / `Start coding for free` / `Enter a coding task`.
+- `ready`: `for history` or `/model to change`.
+- Timeouts: boot 30 s (allow one 120 s cold-download attempt), admission 30 s, turn 300 s
+  (configurable).
+- Match on ANSI-stripped pane text; keep the raw text for diagnostics.
+
+### 5.3 Prompt submission
+
+1. Require `ready` (or `at_landing` with a proven-empty composer).
+2. **Prove the composer is empty first** (Ctrl-U/Ctrl-C, then verify nothing changed). If that cannot
+   be proven → `composer_not_empty`. This is the #1934 lesson.
+3. Paste the prompt as one block (bracketed paste where supported), then send one Enter.
+4. Reject prompts starting with `/` — that is a CLI command, not a task.
+5. Never embed a trailing newline in the text; the Enter is the submit.
+
+### 5.4 Confirmations
+
+| Box copy | Action |
+| --- | --- |
+| `Enter: confirm and send` | Do **not** press Enter → `needs_user_confirmation`; surface the copy. An explicit user "yes" may map to Enter. |
+| `Enter: retry` | Surface it; an explicit retry maps to Enter. |
+| `Enter: take over` | Fail → `session_takeover_required`. |
+| `Esc: back to draft` | Available to cancel. |
+| Unknown `Enter:` hint | Fail closed → `unknown_confirmation`. |
+
+### 5.5 Completion detection
+
+Primary = disk, secondary = screen.
+
+1. After submit, resolve the active chat dir as the newest `chats/<id>` by `chat-messages.json` /
+   `run-state.json` mtime (mirror `project-files.ts:71-90`).
+2. Poll every 500 ms via `chat-meta.json`; when `messageCount`/`messagesMtimeMs` change, read
+   `chat-messages.json`.
+3. Done when the last message is `variant === 'ai'` (or `'agent'`) with `isComplete === true` (or
+   `isCompletion === true`) and no newer in-flight run state.
+4. Return the concatenated assistant `content`/text blocks in order; keep tool blocks for host events.
+5. Fallback when the files are unavailable: screen idle ≥2 s with the footer visible → take the last
+   assistant text from the pane and mark `degraded_screen_scrape`.
+6. Never conclude completion from silence alone.
+
+### 5.6 Cancel / timeout / shutdown
+
+| Need | Action |
+| --- | --- |
+| Cancel turn | Ctrl-C; wait 2 s; Ctrl-C again; `/exit` if still alive. |
+| Escape modal | Esc; after the admission box also Ctrl-C to clear held input. |
+| Shutdown | `/exit` (flushes), 5 s wait, SIGTERM, SIGKILL after 3 s. |
+| Timeout | Cancel, return partial text + `timeout`, still shut down gracefully. |
+| Crash/EOF | `crash` with the pane tail. |
+| End paid session | `/end-session`, wait for `Ending session.`. |
+
+Always reap the child; leave no PTY or tmux session behind.
+
+### 5.7 Error classification
+
+| Code | Trigger |
+| --- | --- |
+| `freebuff_not_installed` | not on `PATH`. |
+| `signed_out` | `Press ENTER to login` (`login-modal.tsx:370`). |
+| `rate_limited` | 429 `free_mode_rate_limited` or the branded copy (`error-handling.ts:127-155`). |
+| `spend_limit` | `FREEBUFF_TURN_SPEND_LIMIT_ERROR_CODE` copy (`error-handling.ts:136-141`). |
+| `needs_user_confirmation` | admission box. |
+| `session_takeover_required` | takeover box. |
+| `composer_not_empty` | empty-composer proof failed. |
+| `timeout` | cap exceeded. |
+| `crash` | non-zero exit / PTY EOF mid-turn. |
+| `unknown_confirmation` | unrecognized `Enter:` prompt. |
+
+Return the code plus the last ~40 ANSI-stripped lines; redact emails, tokens and
+`Authorization`-shaped strings.
+
+### 5.8 Not automated in v0.1
+
+Pickers (`/model`, `/reasoning`, `/byok`), login, ads and ad proposals, spend confirmation, takeover,
+`--trust-agents` without opt-in, any read or forward of `credentials.json`/`log.jsonl`, and concurrent
+turns in one PTY.
+
+### 5.9 Config-dir policy
+
+- **Tests / fake CLI**: a temp `FREEBUFF_CONFIG_DIR` always.
+- **Product**: the user's real config so login, ads, quota and history stay theirs; log the resolved
+  path (presence only). Do not create a parallel profile that would look like a second client.
+
+### 5.10 Fake-CLI fixture requirements
+
+One PTY script with env-selected modes, covering every branch:
+
+1. **Boot**: logo then a footer with `for history` + `/model to change` after a delay; a slow-boot
+   mode (~45 s) for the boot timeout.
+2. **Login gate**: `Press ENTER to login...` and wait → `signed_out`.
+3. **Landing**: `Pick a model to start` / `Start coding for free`, accepting a prompt.
+4. **Echo turn**: after Enter, stream tokens, then write `chat-messages.json` (last element
+   `variant:'ai'`, `isComplete:true`) plus `chat-meta.json` after N ms — disk lags screen on purpose.
+5. **Admission**: the first send prints `Enter: confirm and send` / `Esc: back to draft` and requires
+   Enter.
+6. **Retry/takeover**: `Enter: retry` then success after K retries; a separate takeover mode errors.
+7. **Dirty composer**: refuses to clear → `composer_not_empty`.
+8. **Rate/spend limit**: the branded copy → `rate_limited` / `spend_limit`.
+9. **Hang**: accept the prompt, never finish → timeout + cancel path.
+10. **Crash**: exit 1 mid-turn after partial output.
+11. **Exit**: `/exit` flushes and exits 0 in <200 ms.
+12. **Chat dir**: create `projects/<slug>/chats/<iso-id>/` with `:`→`-`, plus a newer *empty* dir at
+    launch, to prove file-mtime ranking.
+13. **ANSI**: colours and cursor moves to exercise the stripper.
+14. **Corruption**: `null`/torn `chat-messages.json` must not read as a finished turn.
+
+Assertions the suite must make: the correct code per mode; no stray Enter in confirmation modes; the
+real config dir is never read; the child is reaped; no leftovers; a fake email/token is redacted.
+
+---
+
+## 6. Open questions / live checks
+
+These need a signed-in, allowlisted binary:
+
+1. Cold-boot time on slow links (does the download push `for history` past 120 s?).
+2. A reliable empty-composer check (T3 Code failed at this).
+3. Lag between the final screen and `isComplete` on disk.
+4. Admission copy matrix across models/regions (full vs limited access).
+5. Real 429 copy on a limited account.
+6. Whether `/end-session` always releases server-side, and what a failed release prints.
+7. Two official CLIs on one account → takeover? (we assume one PTY per session).
+8. `--acp`: impossible to check until an allowlisted build ships it (#1799).
+9. Product config dir + bridge spawn: do login/ads behave normally (no second-client refusal)?
+
+Maintainer smoke test (manual, signed in):
+
+```
+freebuff doctor                 # exit 0
+freebuff --cwd <tmp repo>       # confirm 'for history'
+# type "reply with the word seven" → streaming + chat-messages.json isComplete
+/end-session                    # 'Ending session.', no lingering session
+```
+
+---
+
+## Sources
+
+- Snapshot `CodebuffAI/freebuff@ebd3b20e`: `cli/src/{cli-args.ts,entry.ts,index.tsx}`,
+  `cli/src/utils/{config-dir.ts,run-state-storage.ts,chat-meta.ts,error-handling.ts,exit-cleanly.ts}`,
+  `cli/src/{project-files.ts,types/chat.ts,commands/command-registry.ts,login/plain-login.ts,doctor/index.ts}`,
+  `cli/src/components/{freebuff-chat-controls.tsx,login-modal.tsx,chat-header.tsx}`,
+  `cli/release-core/launcher.js`, `freebuff/e2e/{utils/freebuff-session.ts,tests/live-turn.e2e.test.ts}`.
+- npm `freebuff@0.2.39` tarball. Issues #319 #947 #1477 #1799 #1934; PRs #1611 #1672 #1789 #1808 #1809.
+- Local launcher `0.0.180` (comparison only).
