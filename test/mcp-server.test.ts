@@ -218,6 +218,15 @@ test('tool errors are structured and safe: slash prompt, unknown turn, empty can
     const emptyCancel = await h.client.callTool({ name: 'freebuff_cancel', arguments: {} });
     assert.equal(emptyCancel.isError, true);
     assert.equal(structured(emptyCancel).error.code, 'invalid_input');
+
+    // Both the text block and structured payload redact secrets that can arrive via error messages.
+    const secretDir = path.join(os.tmpdir(), 'freebuff-missing-dev@example.com');
+    const secretError = await h.client.callTool({ name: 'freebuff_start', arguments: { prompt: 'hello', cwd: secretDir } });
+    assert.equal(secretError.isError, true);
+    assert.equal(structured(secretError).error.code, 'invalid_input');
+    assert.doesNotMatch(textOf(secretError), /dev@example\.com/);
+    assert.match(textOf(secretError), /\[redacted-email\]/);
+    assert.doesNotMatch(JSON.stringify(structured(secretError)), /dev@example\.com/);
   } finally {
     await h.close();
   }

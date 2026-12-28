@@ -5,7 +5,7 @@ import * as z from 'zod/v4';
 import { Bridge, type BridgeOptions } from './bridge.js';
 import { asBridgeError, type BridgeError } from './errors.js';
 import { debugLog, errorLog } from './log.js';
-import { redactValue } from './redact.js';
+import { redactString, redactValue } from './redact.js';
 import { VERSION } from './version.js';
 import type { BridgeEvent, TurnResult } from './types.js';
 
@@ -25,7 +25,7 @@ function errorResult(error: BridgeError): ToolResult {
     content: [
       {
         type: 'text',
-        text: `Freebuff bridge error (${error.code}): ${error.message}${error.hint ? `\nHint: ${error.hint}` : ''}`,
+        text: `Freebuff bridge error (${error.code}): ${redactString(error.message)}${error.hint ? `\nHint: ${redactString(error.hint)}` : ''}`,
       },
     ],
     structuredContent: { ok: false, error: redactValue(error.toJSON()) },
