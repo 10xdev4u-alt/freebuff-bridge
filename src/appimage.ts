@@ -1,4 +1,4 @@
-import { execFile as execFileCallback } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,13 +6,19 @@ import path from 'node:path';
 
 import { BridgeError, asBridgeError } from './errors.js';
 import { redactString, redactValue } from './redact.js';
+import { stripAnsi } from './terminal-screen.js';
 
 const MAX_APPIMAGE_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_ASAR_BYTES = 512 * 1024 * 1024;
 const MAX_ASAR_HEADER_BYTES = 64 * 1024 * 1024;
 const MAX_ASAR_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_ORCHESTRATOR_BYTES = 256 * 1024 * 1024;
 const MAX_ORCHESTRATOR_SCAN_BYTES = 64 * 1024 * 1024;
+const MAX_DESKTOP_ENTRY_BYTES = 64 * 1024;
+const MAX_EXTRACTED_ENTRIES = 100_000;
+const MAX_EXTRACTED_BYTES = 4 * 1024 * 1024 * 1024;
 const DEFAULT_EXTRACT_TIMEOUT_MS = 90_000;
+const KILL_GRACE_MS = 500;
 const VERSION_TIMEOUT_MS = 5_000;
 
 export interface InspectedWarning {
@@ -74,6 +80,8 @@ export interface InspectAppImageOptions {
   timeoutMs?: number;
   /** Test seam: override where the temporary extraction directory is created. */
   tempRoot?: string;
+  /** Test seam: override post-extraction tree caps (defaults 100,000 entries / 4 GiB). */
+  extractLimits?: { maxEntries?: number; maxBytes?: number };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,6 +90,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Remove ANSI/VT sequences, terminal/bidi/zero-width controls from untrusted artifact text. */
+function stripControlChars(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return stripAnsi(value).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2028\u2029\ufeff]/g, '');
+}
+
+function sanitizeField(value: string, maxLength = 200): string {
+  const clean = stripControlChars(redactString(value)).trim();
+  return clean.length > maxLength ? `${clean.slice(0, maxLength)}…` : clean;
+}
+
+/** Resolve `relative` under `rootReal`, refusing symlinks that escape the root. */
+function containedPath(rootReal: string, relative: string): string | undefined {
+  const candidate = path.join(rootReal, relative);
+  try {
+    const real = fs.realpathSync(candidate);
+    const rel = path.relative(rootReal, real);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return undefined;
+    return real;
+  } catch {
+    return undefined;
+  }
 }
 
 async function hashFile(filePath: string): Promise<string> {
@@ -215,7 +247,7 @@ function findAppDirRoot(inputDir: string): string {
 function parseDesktopEntry(filePath: string): { name?: string; exec?: string; appImageVersion?: string } | undefined {
   let text: string;
   try {
-    text = fs.readFileSync(filePath, 'utf8');
+    text = readFilePrefix(filePath, MAX_DESKTOP_ENTRY_BYTES).toString('utf8');
   } catch {
     return undefined;
   }
@@ -225,13 +257,13 @@ function parseDesktopEntry(filePath: string): { name?: string; exec?: string; ap
     if (match) values[match[1]!] = match[2]!.trim();
   }
   const entry: { name?: string; exec?: string; appImageVersion?: string } = {};
-  if (values.Name) entry.name = values.Name;
-  if (values.Exec) entry.exec = values.Exec;
-  if (values['X-AppImage-Version']) entry.appImageVersion = values['X-AppImage-Version'];
+  if (values.Name) entry.name = sanitizeField(values.Name);
+  if (values.Exec) entry.exec = sanitizeField(values.Exec, 300);
+  if (values['X-AppImage-Version']) entry.appImageVersion = sanitizeField(values['X-AppImage-Version'], 80);
   return Object.keys(entry).length > 0 ? entry : undefined;
 }
 
-function inspectResources(root: string): InspectedResource[] {
+function inspectResources(rootReal: string): InspectedResource[] {
   const known = [
     'resources/app.asar',
     'resources/app-update.yml',
@@ -247,7 +279,8 @@ function inspectResources(root: string): InspectedResource[] {
   ];
   const resources: InspectedResource[] = [];
   for (const relative of known) {
-    const full = path.join(root, relative);
+    const full = containedPath(rootReal, relative);
+    if (!full) continue;
     try {
       const stat = fs.statSync(full);
       if (stat.isDirectory()) {
@@ -288,44 +321,50 @@ function detectMarkers(orchestratorText: string): AppMarkers {
  * `squashfs-root`). Pure file reads; nothing is executed and nothing is written.
  */
 export async function inspectAppDir(inputDir: string, options: { source?: string; kind?: 'appimage' | 'appdir' } = {}): Promise<AppImageInspectReport> {
-  const root = findAppDirRoot(inputDir);
+  const root = fs.realpathSync(findAppDirRoot(inputDir));
   const warnings: InspectedWarning[] = [];
   const addWarning = (level: InspectedWarning['level'], message: string): void => {
-    warnings.push({ level, message: redactString(message) });
+    warnings.push({ level, message: sanitizeField(message, 600) });
   };
 
-  const desktop = parseDesktopEntry(path.join(root, 'freebuff.desktop'));
+  const desktopPath = containedPath(root, 'freebuff.desktop');
+  const desktop = desktopPath ? parseDesktopEntry(desktopPath) : undefined;
   const identity: AppIdentity = {};
   const hashes: { appAsar?: string; orchestrator?: string } = {};
   const sizes: { appAsar?: number; orchestrator?: number } = {};
 
-  const asarPath = path.join(root, 'resources', 'app.asar');
-  try {
-    const stat = fs.statSync(asarPath);
-    if (!stat.isFile()) throw new Error('not a file');
-    sizes.appAsar = stat.size;
-    hashes.appAsar = await hashFile(asarPath);
+  const asarPath = containedPath(root, 'resources/app.asar');
+  if (!asarPath) {
+    addWarning('error', 'resources/app.asar: missing or resolves outside the AppDir');
+  } else {
     try {
-      const packageBuffer = await readAsarFile(asarPath, 'package.json');
-      let parsed: unknown;
+      const stat = fs.statSync(asarPath);
+      if (!stat.isFile()) throw new Error('not a file');
+      if (stat.size > MAX_ASAR_BYTES) throw new Error(`archive is too large (${stat.size} bytes; limit ${MAX_ASAR_BYTES})`);
+      sizes.appAsar = stat.size;
+      hashes.appAsar = await hashFile(asarPath);
       try {
-        parsed = JSON.parse(packageBuffer.toString('utf8'));
-      } catch {
-        throw new Error('package.json is not valid JSON');
+        const packageBuffer = await readAsarFile(asarPath, 'package.json');
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(packageBuffer.toString('utf8'));
+        } catch {
+          throw new Error('package.json is not valid JSON');
+        }
+        if (!isRecord(parsed)) throw new Error('package.json is not an object');
+        if (typeof parsed.name === 'string') identity.name = sanitizeField(parsed.name);
+        if (typeof parsed.version === 'string') identity.version = sanitizeField(parsed.version, 80);
+        if (typeof parsed.main === 'string') identity.main = sanitizeField(parsed.main, 200);
+        if (!identity.name && !identity.version) addWarning('warn', 'resources/app.asar package.json has no name/version fields');
+      } catch (error) {
+        addWarning('error', `resources/app.asar package.json: ${errorMessage(error)}`);
       }
-      if (!isRecord(parsed)) throw new Error('package.json is not an object');
-      if (typeof parsed.name === 'string') identity.name = parsed.name;
-      if (typeof parsed.version === 'string') identity.version = parsed.version;
-      if (typeof parsed.main === 'string') identity.main = parsed.main;
-      if (!identity.name && !identity.version) addWarning('warn', 'resources/app.asar package.json has no name/version fields');
     } catch (error) {
-      addWarning('error', `resources/app.asar package.json: ${errorMessage(error)}`);
+      addWarning('error', `resources/app.asar: ${errorMessage(error)}`);
     }
-  } catch (error) {
-    addWarning('error', `resources/app.asar: ${errorMessage(error)}`);
   }
 
-  const orchestratorPath = path.join(root, 'resources', 'orchestrator', 'orchestrator.js');
+  const orchestratorPath = containedPath(root, 'resources/orchestrator/orchestrator.js');
   let markers: AppMarkers = {
     healthzRoute: false,
     launchTokenHeader: false,
@@ -337,27 +376,36 @@ export async function inspectAppDir(inputDir: string, options: { source?: string
     mcpConsentBridge: false,
     nativeAcpMarkers: false,
   };
-  try {
-    const stat = fs.statSync(orchestratorPath);
-    if (!stat.isFile()) throw new Error('not a file');
-    sizes.orchestrator = stat.size;
-    hashes.orchestrator = await hashFile(orchestratorPath);
-    const text = readFilePrefix(orchestratorPath, MAX_ORCHESTRATOR_SCAN_BYTES).toString('utf8');
-    if (stat.size > MAX_ORCHESTRATOR_SCAN_BYTES) {
-      addWarning('warn', `orchestrator.js is ${stat.size} bytes; marker scan was limited to the first ${MAX_ORCHESTRATOR_SCAN_BYTES} bytes`);
+  if (!orchestratorPath) {
+    addWarning('error', 'resources/orchestrator/orchestrator.js: missing or resolves outside the AppDir');
+  } else {
+    try {
+      const stat = fs.statSync(orchestratorPath);
+      if (!stat.isFile()) throw new Error('not a file');
+      if (stat.size > MAX_ORCHESTRATOR_BYTES) {
+        throw new Error(`orchestrator.js is too large (${stat.size} bytes; limit ${MAX_ORCHESTRATOR_BYTES})`);
+      }
+      sizes.orchestrator = stat.size;
+      hashes.orchestrator = await hashFile(orchestratorPath);
+      const text = readFilePrefix(orchestratorPath, MAX_ORCHESTRATOR_SCAN_BYTES).toString('utf8');
+      if (stat.size > MAX_ORCHESTRATOR_SCAN_BYTES) {
+        addWarning('warn', `orchestrator.js is ${stat.size} bytes; marker scan was limited to the first ${MAX_ORCHESTRATOR_SCAN_BYTES} bytes`);
+      }
+      markers = detectMarkers(text);
+    } catch (error) {
+      addWarning('error', `resources/orchestrator/orchestrator.js: ${errorMessage(error)}`);
     }
-    markers = detectMarkers(text);
-  } catch (error) {
-    addWarning('error', `resources/orchestrator/orchestrator.js: ${errorMessage(error)}`);
   }
 
   let buildInfo: Record<string, unknown> | undefined;
   try {
-    const infoPath = path.join(root, 'resources', 'orchestrator', 'build-info.json');
-    const infoStat = fs.statSync(infoPath);
-    if (infoStat.isFile() && infoStat.size <= 64 * 1024) {
-      const parsed: unknown = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
-      if (isRecord(parsed)) buildInfo = redactValue(parsed, { maxDepth: 3, maxItems: 30, maxString: 200 }) as Record<string, unknown>;
+    const infoPath = containedPath(root, 'resources/orchestrator/build-info.json');
+    if (infoPath) {
+      const infoStat = fs.statSync(infoPath);
+      if (infoStat.isFile() && infoStat.size <= 64 * 1024) {
+        const parsed: unknown = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+        if (isRecord(parsed)) buildInfo = redactValue(parsed, { maxDepth: 3, maxItems: 30, maxString: 200 }) as Record<string, unknown>;
+      }
     }
   } catch {
     // build-info.json is optional.
@@ -366,7 +414,7 @@ export async function inspectAppDir(inputDir: string, options: { source?: string
   return {
     ok: !warnings.some((warning) => warning.level === 'error'),
     kind: options.kind ?? 'appdir',
-    source: redactString(options.source ?? path.resolve(inputDir)),
+    source: sanitizeField(options.source ?? path.resolve(inputDir), 500),
     ...(desktop ? { desktop } : {}),
     identity,
     hashes,
@@ -383,24 +431,169 @@ interface ExecResult {
   stderr: string;
 }
 
+function minimalRuntimeEnv(cwd: string): NodeJS.ProcessEnv {
+  return {
+    PATH: process.env.PATH ?? '',
+    HOME: cwd,
+    TMPDIR: cwd,
+    TMP: cwd,
+    TEMP: cwd,
+    LANG: 'C.UTF-8',
+    ...(process.platform === 'win32' && process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+  };
+}
+
+/**
+ * Run a helper executable with no shell and a minimal environment (never the
+ * caller's secrets). The child gets its own process group so a timeout or a
+ * lingering background grandchild can be terminated with SIGTERM → SIGKILL.
+ */
 function runExecutable(file: string, args: string[], options: { cwd: string; timeoutMs: number; maxBuffer?: number }): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
-    execFileCallback(
-      file,
-      args,
-      { cwd: options.cwd, timeout: options.timeoutMs, maxBuffer: options.maxBuffer ?? 8 * 1024 * 1024, encoding: 'utf8', windowsHide: true },
-      (error, stdout, stderr) => {
-        if (error) {
-          const record = error as NodeJS.ErrnoException & { killed?: boolean; signal?: string | null };
-          const reason = record.killed ? `timed out after ${options.timeoutMs} ms` : String(record.code ?? record.message);
-          const detail = String(stderr ?? '').trim().slice(0, 300);
-          reject(new Error(`${path.basename(file)} ${args.join(' ')} failed: ${reason}${detail ? ` (${detail})` : ''}`));
-          return;
+    const maxBuffer = options.maxBuffer ?? 8 * 1024 * 1024;
+    const label = `${path.basename(file)} ${args.join(' ')}`;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(file, args, {
+        cwd: options.cwd,
+        env: minimalRuntimeEnv(options.cwd),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
+        windowsHide: true,
+      });
+    } catch (error) {
+      reject(new Error(`${label} failed to start: ${sanitizeField(errorMessage(error), 200)}`));
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let truncated = false;
+    let settled = false;
+    let timedOut = false;
+    let timeoutTimer: NodeJS.Timeout | undefined;
+    let graceTimer: NodeJS.Timeout | undefined;
+    let hardTimer: NodeJS.Timeout | undefined;
+
+    const append = (current: string, chunk: Buffer): string => {
+      if (current.length >= maxBuffer) {
+        truncated = true;
+        return current;
+      }
+      const text = chunk.toString('utf8');
+      if (current.length + text.length > maxBuffer) {
+        truncated = true;
+        return current + text.slice(0, maxBuffer - current.length);
+      }
+      return current + text;
+    };
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout = append(stdout, chunk);
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr = append(stderr, chunk);
+    });
+
+    const killTree = (signal: NodeJS.Signals): void => {
+      const pid = child.pid;
+      if (!pid) return;
+      if (process.platform !== 'win32') {
+        try {
+          process.kill(-pid, signal);
+        } catch {
+          // group already gone
         }
-        resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
-      },
-    );
+      }
+      try {
+        process.kill(pid, signal);
+      } catch {
+        // child already gone
+      }
+    };
+    const finish = (complete: () => void): void => {
+      if (settled) return;
+      settled = true;
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (graceTimer) clearTimeout(graceTimer);
+      if (hardTimer) clearTimeout(hardTimer);
+      // Even after a clean exit, kill anything left in the helper's process group.
+      if (process.platform !== 'win32' && child.pid) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // no group members left
+        }
+      }
+      complete();
+    };
+    const timeoutError = (): Error => new Error(`${label} timed out after ${options.timeoutMs} ms`);
+
+    timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      killTree('SIGTERM');
+      graceTimer = setTimeout(() => {
+        killTree('SIGKILL');
+        hardTimer = setTimeout(() => {
+          finish(() => reject(timeoutError()));
+        }, 250);
+      }, KILL_GRACE_MS);
+    }, options.timeoutMs);
+
+    child.on('error', (error) => {
+      finish(() => reject(new Error(`${label} failed to start: ${sanitizeField(errorMessage(error), 200)}`)));
+    });
+    child.on('close', (code, signal) => {
+      if (timedOut) {
+        finish(() => reject(timeoutError()));
+        return;
+      }
+      if (code === 0) {
+        finish(() => resolve({ stdout, stderr }));
+        return;
+      }
+      const detail = sanitizeField(stderr.trim().slice(0, 300), 300);
+      const status = code !== null ? `exit ${code}` : `signal ${signal ?? 'unknown'}`;
+      finish(() => reject(new Error(`${label} failed: ${status}${detail ? ` (${detail})` : ''}${truncated ? ' [output truncated]' : ''}`)));
+    });
   });
+}
+
+/** Enforce caps on an extracted tree before reading from it (decompression/disk-bomb guard). */
+function assertExtractedTreeWithinLimits(rootDir: string, limits: { maxEntries: number; maxBytes: number }): void {
+  let entries = 0;
+  let bytes = 0;
+  const stack: string[] = [rootDir];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(current);
+    } catch {
+      continue;
+    }
+    entries += 1;
+    if (entries > limits.maxEntries) {
+      throw new BridgeError('appimage_failed', `Extracted tree exceeds the safety limit of ${limits.maxEntries} entries.`, {
+        hint: 'The AppImage may be malformed or a decompression bomb; inspect it in an isolated environment.',
+      });
+    }
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) {
+      let names: string[];
+      try {
+        names = fs.readdirSync(current);
+      } catch {
+        continue;
+      }
+      for (const name of names) stack.push(path.join(current, name));
+    } else if (stat.isFile()) {
+      bytes += stat.size;
+      if (bytes > limits.maxBytes) {
+        throw new BridgeError('appimage_failed', `Extracted tree exceeds the safety limit of ${limits.maxBytes} bytes.`, {
+          hint: 'The AppImage may be malformed or a decompression bomb; inspect it in an isolated environment.',
+        });
+      }
+    }
+  }
 }
 
 async function readAppImageFileInfo(filePath: string): Promise<AppImageFileInfo> {
@@ -472,7 +665,7 @@ export async function inspectAppImage(target: string, options: InspectAppImageOp
         .split(/\r?\n/)
         .map((entry) => entry.trim())
         .find((entry) => entry.length > 0);
-      if (line) fileInfo.runtimeVersion = redactString(line).slice(0, 120);
+      if (line) fileInfo.runtimeVersion = sanitizeField(line, 120);
     } catch {
       // Runtime version is optional; extraction below is the authoritative check.
     }
@@ -482,9 +675,10 @@ export async function inspectAppImage(target: string, options: InspectAppImageOp
       await runExecutable(executable, ['--appimage-extract'], { cwd: workDir, timeoutMs });
     } catch (error) {
       const looksLikeAppImage = fileInfo.elf && fileInfo.appImageMagic;
+      const detail = sanitizeField(errorMessage(error), 300);
       const summary = looksLikeAppImage
-        ? `AppImage extraction failed: ${redactString(errorMessage(error))}`
-        : `Not a valid type-2 AppImage (missing ELF header or AppImage magic at offset 8); extraction failed: ${redactString(errorMessage(error))}`;
+        ? `AppImage extraction failed: ${detail}`
+        : `Not a valid type-2 AppImage (missing ELF header or AppImage magic at offset 8); extraction failed: ${detail}`;
       throw new BridgeError('appimage_failed', summary, {
         hint: 'Verify this is an executable Type-2 Freebuff AppImage, or pass an already-extracted AppDir to inspect without extraction.',
       });
@@ -502,6 +696,11 @@ export async function inspectAppImage(target: string, options: InspectAppImageOp
         hint: 'The file may not be a type-2 AppImage or extraction may be unsupported on this platform.',
       });
     }
+
+    assertExtractedTreeWithinLimits(extractedDir, {
+      maxEntries: Math.max(1, options.extractLimits?.maxEntries ?? MAX_EXTRACTED_ENTRIES),
+      maxBytes: Math.max(1, options.extractLimits?.maxBytes ?? MAX_EXTRACTED_BYTES),
+    });
 
     const report = await inspectAppDir(extractedDir, { source: resolved, kind: 'appimage' });
     report.appimage = fileInfo;
@@ -525,15 +724,23 @@ export async function inspectAppImage(target: string, options: InspectAppImageOp
 }
 
 export function formatAppImageReport(report: AppImageInspectReport): string {
-  const lines: string[] = ['Freebuff AppImage inspection', `source: ${report.source}`, `kind: ${report.kind}`];
-  const desktopVersion = report.desktop?.appImageVersion;
-  const identity = report.identity.name || report.identity.version ? `${report.identity.name ?? '(unnamed)'}@${report.identity.version ?? '(unknown)'}` : 'unavailable';
-  lines.push(`identity: ${identity}${report.identity.main ? ` (main: ${report.identity.main})` : ''}`);
-  if (desktopVersion) lines.push(`desktop entry version: ${desktopVersion}${report.desktop?.name ? ` (${report.desktop.name})` : ''}`);
+  const safe = (value: string, max = 500): string => sanitizeField(value, max);
+  const lines: string[] = ['Freebuff AppImage inspection', `source: ${safe(report.source)}`, `kind: ${report.kind}`];
+  const desktopVersion = report.desktop?.appImageVersion ? safe(report.desktop.appImageVersion, 80) : undefined;
+  const identity =
+    report.identity.name || report.identity.version
+      ? `${safe(report.identity.name ?? '(unnamed)', 120)}@${safe(report.identity.version ?? '(unknown)', 80)}`
+      : 'unavailable';
+  lines.push(`identity: ${identity}${report.identity.main ? ` (main: ${safe(report.identity.main, 160)})` : ''}`);
+  if (desktopVersion) {
+    const desktopName = report.desktop?.name ? ` (${safe(report.desktop.name, 120)})` : '';
+    lines.push(`desktop entry version: ${desktopVersion}${desktopName}`);
+  }
   if (report.appimage) {
     const info = report.appimage;
     lines.push(`appimage: ${info.size} bytes · sha256 ${info.sha256}`);
-    lines.push(`runtime: ELF=${info.elf ? 'yes' : 'no'} · AppImage-magic=${info.appImageMagic ? 'yes' : 'no'}${info.runtimeVersion ? ` · ${info.runtimeVersion}` : ''}`);
+    const runtimeVersion = info.runtimeVersion ? ` · ${safe(info.runtimeVersion, 120)}` : '';
+    lines.push(`runtime: ELF=${info.elf ? 'yes' : 'no'} · AppImage-magic=${info.appImageMagic ? 'yes' : 'no'}${runtimeVersion}`);
   }
   if (report.sizes.appAsar !== undefined) lines.push(`app.asar: ${report.sizes.appAsar} bytes${report.hashes.appAsar ? ` · sha256 ${report.hashes.appAsar}` : ''}`);
   if (report.sizes.orchestrator !== undefined) lines.push(`orchestrator.js: ${report.sizes.orchestrator} bytes${report.hashes.orchestrator ? ` · sha256 ${report.hashes.orchestrator}` : ''}`);
@@ -542,15 +749,15 @@ export function formatAppImageReport(report: AppImageInspectReport): string {
   if (report.resources.length > 0) {
     lines.push('resources:');
     for (const resource of report.resources) {
-      lines.push(`  ${resource.path}${resource.kind === 'dir' ? ` (dir${resource.entries !== undefined ? `, ${resource.entries} entries` : ''})` : resource.size !== undefined ? ` (${resource.size} bytes)` : ''}`);
+      lines.push(`  ${safe(resource.path, 160)}${resource.kind === 'dir' ? ` (dir${resource.entries !== undefined ? `, ${resource.entries} entries` : ''})` : resource.size !== undefined ? ` (${resource.size} bytes)` : ''}`);
     }
   }
-  if (report.buildInfo) lines.push(`build-info: ${JSON.stringify(report.buildInfo)}`);
+  if (report.buildInfo) lines.push(`build-info: ${safe(JSON.stringify(report.buildInfo), 600)}`);
   if (report.warnings.length > 0) {
     lines.push('warnings:');
-    for (const warning of report.warnings) lines.push(`  [${warning.level}] ${warning.message}`);
+    for (const warning of report.warnings) lines.push(`  [${warning.level}] ${safe(warning.message, 600)}`);
   }
-  if (report.extractedDir) lines.push(`extracted: ${report.extractedDir} (kept)`);
+  if (report.extractedDir) lines.push(`extracted: ${safe(report.extractedDir, 500)} (kept)`);
   lines.push('', 'Static inspection only: markers are string presence checks, not proof of runtime behavior or security.');
   lines.push(`result: ${report.ok ? 'OK' : 'FAILED'}`);
   return `${lines.join('\n')}\n`;

@@ -47,6 +47,16 @@ function buildAsar(entries: Record<string, Buffer>): Buffer {
   return Buffer.concat([head, json, Buffer.alloc(padded - json.length), ...blobs]);
 }
 
+const ORCHESTRATOR_FIXTURE = [
+  'if (pathname === "/healthz") {}',
+  'var LAUNCH_TOKEN_HEADER = "x-freebuff-launch-id";',
+  'function requiresLaunchToken(p) {} function checkApiRequest(req, guard) {}',
+  'console.log("[orchestrator-ready]", JSON.stringify({ launchId, port }));',
+  'var env = process.env.FREEBUFF_LAUNCH_ID; delete process.env.FREEBUFF_LAUNCH_ID;',
+  'class LocalMcpBridge {} async function startFreebuffMcpServer() {}',
+  'var p = process.env.FREEBUFF_MCP_CONSENT_PORT; // mcp-consent.ts',
+].join('\n');
+
 function makeExtractedDir(root: string, packageJson: Record<string, unknown> = { name: '@codebuff/freebuff-desktop', version: '9.9.9-test', main: 'electron/main.cjs' }): string {
   const dir = path.join(root, 'squashfs-root');
   fs.mkdirSync(path.join(dir, 'resources', 'orchestrator', 'wasm'), { recursive: true });
@@ -62,18 +72,7 @@ function makeExtractedDir(root: string, packageJson: Record<string, unknown> = {
       'electron/main.cjs': Buffer.from('// mcp-consent-bridge launchId\n'),
     }),
   );
-  fs.writeFileSync(
-    path.join(dir, 'resources', 'orchestrator', 'orchestrator.js'),
-    [
-      'if (pathname === "/healthz") {}',
-      'var LAUNCH_TOKEN_HEADER = "x-freebuff-launch-id";',
-      'function requiresLaunchToken(p) {} function checkApiRequest(req, guard) {}',
-      'console.log("[orchestrator-ready]", JSON.stringify({ launchId, port }));',
-      'var env = process.env.FREEBUFF_LAUNCH_ID; delete process.env.FREEBUFF_LAUNCH_ID;',
-      'class LocalMcpBridge {} async function startFreebuffMcpServer() {}',
-      'var p = process.env.FREEBUFF_MCP_CONSENT_PORT; // mcp-consent.ts',
-    ].join('\n'),
-  );
+  fs.writeFileSync(path.join(dir, 'resources', 'orchestrator', 'orchestrator.js'), ORCHESTRATOR_FIXTURE);
   fs.writeFileSync(path.join(dir, 'resources', 'orchestrator', 'build-info.json'), JSON.stringify({ builtAt: '2026-01-01T00:00:00.000Z', commitSha: 'abc123' }));
   fs.writeFileSync(path.join(dir, 'resources', 'orchestrator', 'wasm', 'one.wasm'), 'x');
   fs.writeFileSync(path.join(dir, 'resources', 'orchestrator', 'wasm', 'two.wasm'), 'y');
@@ -132,14 +131,13 @@ test('asar reader enforces bounds, validates headers, and rejects traversal', as
   await assert.rejects(() => readAsarFile(asar, '../package.json'), /unsafe segment|not found|not a directory/);
   await assert.rejects(() => readAsarFile(asar, 'package.json', { maxFileBytes: 4 }), /too large|invalid/);
 
-  // Truncated header, invalid JSON, and offset outside the archive.
   const truncated = path.join(root, 'truncated.asar');
   fs.writeFileSync(truncated, Buffer.from('1234'));
   await assert.rejects(() => readAsarFile(truncated, 'package.json'), /shorter than its header/);
 
   const badJson = path.join(root, 'bad-json.asar');
   const bad = buildAsar({ 'package.json': Buffer.from('{}') });
-  bad.fill(0x7b, 16, 20); // corrupt first JSON bytes
+  bad.fill(0x7b, 16, 20);
   fs.writeFileSync(badJson, bad);
   await assert.rejects(() => readAsarFile(badJson, 'package.json'), /not valid JSON/);
 
@@ -167,44 +165,96 @@ test('inspectAppDir surfaces corrupt asar as a failed report, and rejects non-Ap
   assert.deepEqual(report.identity, {});
   assert.match(formatAppImageReport(report), /result: FAILED/);
 
-  await assert.rejects(() => inspectAppDir(root.replace('freebuff-appimage-bad-', 'freebuff-appimage-bad-') + path.sep + 'does-not-exist'), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input');
+  await assert.rejects(() => inspectAppDir(path.join(root, 'does-not-exist')), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input');
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-empty-'));
   await assert.rejects(() => inspectAppDir(empty), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input');
 });
 
-function makeFakeAppImage(extractedSource: string, executable = true): { root: string; fake: string; tempRoot: string } {
+test('inspectAppDir neutralizes control characters in untrusted fields and ignores escaping symlinks/oversized files', async () => {
+  const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-evil-'));
+  const dir = makeExtractedDir(outer, { name: '@x/\u001b[2J\u001b[31mEVIL\u202e', version: '1.0\u0007' });
+  fs.writeFileSync(path.join(dir, 'freebuff.desktop'), '[Desktop Entry]\nName=\u001b[31mEVIL\u001b[0m\nX-AppImage-Version=9.9.9\u001b]0;pwn\u0007\n');
+  const evil = await inspectAppDir(dir);
+  assert.equal(evil.ok, true);
+  const evilText = formatAppImageReport(evil);
+  // eslint-disable-next-line no-control-regex
+  assert.equal(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202e]/.test(evilText), false, 'text output must not contain controls/bidi');
+  assert.equal(/[\u0000-\u001f\u202e]/.test(`${evil.identity.name ?? ''}${evil.identity.version ?? ''}${evil.desktop?.name ?? ''}${evil.desktop?.appImageVersion ?? ''}`), false);
+  assert.match(evilText, /EVIL/);
+
+  // Desktop entry symlink escaping the AppDir is ignored, not followed.
+  const outsideDesktop = path.join(outer, 'outside.desktop');
+  fs.writeFileSync(outsideDesktop, '[Desktop Entry]\nName=Outside\nX-AppImage-Version=666\n');
+  const dir2 = makeExtractedDir(path.join(outer, 'second'));
+  fs.rmSync(path.join(dir2, 'freebuff.desktop'));
+  fs.symlinkSync(outsideDesktop, path.join(dir2, 'freebuff.desktop'));
+  const symlinked = await inspectAppDir(dir2);
+  assert.equal(symlinked.desktop, undefined, 'escaping symlink must not be followed');
+  assert.equal(symlinked.ok, true);
+
+  // Oversized sparse app.asar is rejected before hashing/reading.
+  const dir3 = makeExtractedDir(path.join(outer, 'third'));
+  fs.rmSync(path.join(dir3, 'resources', 'app.asar'));
+  fs.writeFileSync(path.join(dir3, 'resources', 'app.asar'), '');
+  fs.truncateSync(path.join(dir3, 'resources', 'app.asar'), 512 * 1024 * 1024 + 1);
+  const oversized = await inspectAppDir(dir3);
+  assert.equal(oversized.ok, false);
+  assert.ok(oversized.warnings.some((warning) => /too large/.test(warning.message)));
+  assert.equal(oversized.hashes.appAsar, undefined);
+});
+
+interface FakeAppImageOptions {
+  executable?: boolean;
+  mode?: 'ok' | 'fail' | 'empty' | 'sleep' | 'ignore-term' | 'version-secret' | 'version-control';
+  source?: string;
+  pidFile?: string;
+}
+
+function makeFakeAppImage(options: FakeAppImageOptions = {}): { root: string; fake: string; tempRoot: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-fake-appimage-'));
   const fake = path.join(root, 'Fake-Freebuff.AppImage');
+  const mode = options.mode ?? 'ok';
+  const source = options.source ?? '';
+  const pidLine = options.pidFile
+    ? `const gc = spawn('sleep', ['30'], { stdio: 'ignore' }); fs.writeFileSync(${JSON.stringify(options.pidFile)}, String(gc.pid));`
+    : '';
   fs.writeFileSync(
     fake,
     `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const args = process.argv.slice(2);
-if (args.includes('--appimage-version')) { process.stderr.write('Version: fake-runtime-1\\n'); process.exit(0); }
+const mode = ${JSON.stringify(mode)};
+if (args.includes('--appimage-version')) {
+  if (mode === 'version-secret') { process.stderr.write('Version: ' + (process.env.FB_TEST_SECRET ?? 'env-absent') + '\\n'); process.exit(0); }
+  if (mode === 'version-control') { process.stderr.write('Version: 1.2.3\\u001b[31m\\u001b]0;pwn\\u0007\\n'); process.exit(0); }
+  process.stderr.write('Version: fake-runtime-1\\n'); process.exit(0);
+}
 if (args.includes('--appimage-extract')) {
-  const mode = process.env.FAKE_MODE || 'ok';
   if (mode === 'sleep') { setTimeout(() => {}, 10000); return; }
+  if (mode === 'ignore-term') { process.on('SIGTERM', () => {}); setTimeout(() => {}, 10000); return; }
   if (mode === 'fail') { process.stderr.write('extract boom\\n'); process.exit(3); }
   if (mode === 'empty') process.exit(0);
-  fs.cpSync(process.env.FAKE_EXTRACT_SRC, path.join(process.cwd(), 'squashfs-root'), { recursive: true });
+  ${pidLine}
+  fs.cpSync(${JSON.stringify(source)}, path.join(process.cwd(), 'squashfs-root'), { recursive: true });
   process.exit(0);
 }
 process.exit(1);
 `,
   );
-  fs.chmodSync(fake, executable ? 0o755 : 0o644);
+  fs.chmodSync(fake, options.executable === false ? 0o644 : 0o755);
   const tempRoot = path.join(root, 'tmp');
   fs.mkdirSync(tempRoot, { recursive: true });
   return { root, fake, tempRoot };
 }
 
-test('inspectAppImage extracts a non-executable file in a private temp dir, reads runtime version, and cleans up', async () => {
+test('inspectAppImage isolates extraction env, reads runtime version, and cleans up after success or failure', async () => {
   const srcRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-src-'));
   const extracted = makeExtractedDir(srcRoot);
-  const { fake, tempRoot } = makeFakeAppImage(extracted, false);
-  const original = process.env.FAKE_EXTRACT_SRC;
-  process.env.FAKE_EXTRACT_SRC = extracted;
+  const { fake, tempRoot } = makeFakeAppImage({ source: extracted, executable: false });
+  const priorSecret = process.env.FB_TEST_SECRET;
+  process.env.FB_TEST_SECRET = 'hunter2-SECRET-VALUE';
   try {
     const report = await inspectAppImage(fake, { tempRoot });
     assert.equal(report.kind, 'appimage');
@@ -224,26 +274,90 @@ test('inspectAppImage extracts a non-executable file in a private temp dir, read
     assert.equal(fs.readdirSync(tempRoot).length, 1);
     fs.rmSync(path.dirname(kept.extractedDir!), { recursive: true, force: true });
     assert.deepEqual(fs.readdirSync(tempRoot), []);
-
-    process.env.FAKE_MODE = 'fail';
-    await assert.rejects(() => inspectAppImage(fake, { tempRoot }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /extraction failed/.test(error.message));
-    assert.deepEqual(fs.readdirSync(tempRoot), [], 'failed extraction must clean up');
-
-    process.env.FAKE_MODE = 'empty';
-    await assert.rejects(() => inspectAppImage(fake, { tempRoot }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /no squashfs-root/.test(error.message));
-    assert.deepEqual(fs.readdirSync(tempRoot), []);
-
-    process.env.FAKE_MODE = 'sleep';
-    await assert.rejects(
-      () => inspectAppImage(fake, { tempRoot, timeoutMs: 1_000 }),
-      (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /timed out/.test(error.message),
-    );
-    assert.deepEqual(fs.readdirSync(tempRoot), [], 'timed-out extraction must clean up');
   } finally {
-    delete process.env.FAKE_MODE;
-    if (original === undefined) delete process.env.FAKE_EXTRACT_SRC;
-    else process.env.FAKE_EXTRACT_SRC = original;
+    if (priorSecret === undefined) delete process.env.FB_TEST_SECRET;
+    else process.env.FB_TEST_SECRET = priorSecret;
   }
+});
+
+test('inspectAppImage does not leak env secrets or control characters through runtimeVersion (F1/F4)', async () => {
+  const srcRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-secret-'));
+  const extracted = makeExtractedDir(srcRoot);
+  const prior = process.env.FB_TEST_SECRET;
+  process.env.FB_TEST_SECRET = 'hunter2-SECRET-VALUE';
+  try {
+    const secretFake = makeFakeAppImage({ source: extracted, mode: 'version-secret' });
+    const secretReport = await inspectAppImage(secretFake.fake, { tempRoot: secretFake.tempRoot });
+    assert.equal(secretReport.appimage?.runtimeVersion, 'Version: env-absent');
+    assert.doesNotMatch(JSON.stringify(secretReport), /hunter2/);
+
+    const controlFake = makeFakeAppImage({ source: extracted, mode: 'version-control' });
+    const controlReport = await inspectAppImage(controlFake.fake, { tempRoot: controlFake.tempRoot });
+    assert.equal(controlReport.appimage?.runtimeVersion, 'Version: 1.2.3');
+    // eslint-disable-next-line no-control-regex
+    assert.equal(/[\u0000-\u001f\u007f-\u009f]/.test(controlReport.appimage?.runtimeVersion ?? ''), false);
+  } finally {
+    if (prior === undefined) delete process.env.FB_TEST_SECRET;
+    else process.env.FB_TEST_SECRET = prior;
+  }
+});
+
+test('extraction failures, empty payloads, SIGTERM-ignoring runtimes, and containment limits clean up promptly (F2/F3)', async () => {
+  const srcRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-fail-'));
+  const extracted = makeExtractedDir(srcRoot);
+
+  const failing = makeFakeAppImage({ source: extracted, mode: 'fail' });
+  await assert.rejects(() => inspectAppImage(failing.fake, { tempRoot: failing.tempRoot }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /extraction failed/.test(error.message) && /extract boom/.test(error.message));
+  assert.deepEqual(fs.readdirSync(failing.tempRoot), []);
+
+  const empty = makeFakeAppImage({ source: extracted, mode: 'empty' });
+  await assert.rejects(() => inspectAppImage(empty.fake, { tempRoot: empty.tempRoot }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /no squashfs-root/.test(error.message));
+  assert.deepEqual(fs.readdirSync(empty.tempRoot), []);
+
+  const stubborn = makeFakeAppImage({ source: extracted, mode: 'ignore-term' });
+  const started = Date.now();
+  await assert.rejects(() => inspectAppImage(stubborn.fake, { tempRoot: stubborn.tempRoot, timeoutMs: 1_000 }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /timed out/.test(error.message));
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 3_000, `SIGTERM-ignoring runtime must be SIGKILLed shortly after the deadline (took ${elapsed} ms)`);
+  assert.deepEqual(fs.readdirSync(stubborn.tempRoot), []);
+
+  const capped = makeFakeAppImage({ source: extracted });
+  await assert.rejects(
+    () => inspectAppImage(capped.fake, { tempRoot: capped.tempRoot, extractLimits: { maxEntries: 2 } }),
+    (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /exceeds the safety limit/.test(error.message),
+  );
+  assert.deepEqual(fs.readdirSync(capped.tempRoot), []);
+});
+
+test('extraction kills background grandchildren left in the helper process group (F2)', async () => {
+  const srcRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-gc-'));
+  const extracted = makeExtractedDir(srcRoot);
+  const pidRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-pid-'));
+  const pidFile = path.join(pidRoot, 'grandchild.pid');
+  const fake = makeFakeAppImage({ source: extracted, pidFile });
+  const report = await inspectAppImage(fake.fake, { tempRoot: fake.tempRoot });
+  assert.equal(report.ok, true);
+  const pid = Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
+  assert.ok(pid > 0);
+  let alive = true;
+  const deadline = Date.now() + 1_500;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    } catch {
+      alive = false;
+      break;
+    }
+  }
+  if (alive) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // already gone
+    }
+  }
+  assert.equal(alive, false, `background grandchild ${pid} should be killed with the helper process group`);
 });
 
 test('inspectAppImage rejects missing paths and non-archive text files with structured errors', async () => {
