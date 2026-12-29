@@ -59,4 +59,5 @@ job is to find what everyone else missed, with links and receipts.
 | 2026-12-28 | Stacked build PRs opened: #17 MCP, #19 ACP, #20 CLI/doctor, #21 CI; threat model #18 and live-smoke runbook #16. |
 | 2026-12-28 | Pi independently verified the release candidate (PR #23, issue #22): 85/85 tests at `6184304`, CLI/doctor, raw MCP/ACP handshakes, pack checks; hosted Actions blocked by account billing. |
 | 2026-12-28 | Capy's final adversarial pass: 13 findings tracked; core atomic session cap (`d4247ee`) brings the final stack to 86/86 tests. |
-| 2026-12-28 | Release docs PR #24: CHANGELOG, SECURITY, release notes, final README; `v0.1.0` private preview tagged after the stack merges. |
+| 2026-12-28 | Release docs PR #24: CHANGELOG, SECURITY, release notes, final README; `v0.1.0` private preview merged to `main` and tagged. |
+| 2026-12-29 | Repo made public; `dev` branch created from `main`; branch protection enabled on `main` and `dev`; v0.2.0 milestone opened for Freebuff Desktop 0.0.213 AppImage research + offline inspector (#25–#30). |
