@@ -24,15 +24,24 @@ It does **not** add a Desktop backend to the bridge and does not extract launch 
 - If the input file has no execute bit, a copy is made inside the temp dir and chmodded; the
   inspected original is never modified.
 - Extraction is bounded by a timeout (default 90 s, min 1 s via API) and 8 MB stdout/stderr capture.
-  The temp dir is removed on success, failure, and timeout. `--keep-extracted` leaves it in place and
-  prints the `squashfs-root` path.
-- No shell is used (`execFile` with literal arguments), no network calls are made, no environment
+  The helper runs with its own process group and a **minimal environment** (`PATH`, `HOME`/`TMPDIR`
+  pointed at the temp dir, `LANG`; never the caller's env or secrets). On timeout it receives
+  SIGTERM, then SIGKILL after a short grace period; the whole process group is killed after exit so
+  background grandchildren cannot survive.
+- The extracted tree must stay within **100,000 entries / 4 GiB** (checked before inspection); larger
+  trees are rejected and removed. The temp dir is removed on success, failure, and timeout.
+  `--keep-extracted` leaves it in place and prints the `squashfs-root` path.
+- No shell is used (`spawn` with literal arguments), no network calls are made, no environment
   secrets are printed, no `~/.config`/`~/.freebuff`/Desktop userData files are read, and no launch
   tokens or `/api/*` endpoints are touched.
-- Input caps: AppImage ≤ 2 GiB, `app.asar` ≤ 512 MiB, asar header ≤ 64 MiB, `package.json` ≤ 16 MiB,
-  marker scan ≤ first 64 MiB of `orchestrator.js` (hash covers the whole file).
+- AppDir reads stay inside the AppDir after realpath resolution (symlinks escaping the root are
+  ignored), cap untrusted text fields, strip ANSI/control/bidi characters from values shown in text
+  output, and bound hashing/reading: AppImage ≤ 2 GiB, `app.asar` ≤ 512 MiB, asar header ≤ 64 MiB,
+  `package.json` ≤ 16 MiB, `orchestrator.js` ≤ 256 MiB, desktop file ≤ 64 KiB, marker scan ≤ first
+  64 MiB of `orchestrator.js` (hash covers the whole file).
 - Trust note: extracting a file runs the AppImage's native runtime. Only inspect AppImages you trust,
-  or extract in a throwaway VM/container; use `--app-dir` when you want zero execution.
+  or extract in a throwaway VM/container; use `--app-dir` when you want zero execution. Static
+  inspection is not a sandbox or a security certification.
 
 ## What it reports
 
@@ -113,6 +122,10 @@ markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-
 - Not a signature verifier or sandbox: AppImages are not code-signed by this tool.
 - Only known files are inspected; bundled binaries are reported by size/hash, not executed or
   version-probed. The Electron binary itself is not searched for extra HTTP surfaces.
-- Hash/size checks and markers describe the inspected bytes only.
+- Hash/size checks and markers describe the inspected bytes only. Untrusted fields are control/ANSI
+  sanitized and length-capped for display.
 - No Desktop `/api/*` calls and no launch-token extraction: Desktop 0.0.213 gates all `/api/*` routes
   behind a per-launch token delivered over stdin.
+- File extraction still executes the AppImage's native runtime to unpack itself; the 90 s timeout and
+  100k-entry/4 GiB post-extraction checks bound impact after extraction, not every possible kernel or
+  SquashFS bug. Use `--app-dir` or an isolated VM for hostile files.
