@@ -25,39 +25,30 @@ credential file was opened.
 | Fact | Value |
 | --- | --- |
 | SHA-256 | `2cc970a4de87de0c9368289373132b57616b22b081b6aa2dc545264b48455884` |
-| Size | 252,278,660 B (240.60 MiB) |
-| Format | ELF 64-bit LSB x86-64, AppImage type-2 payload at offset 8 (`AI\x02` magic) |
+| Size / format | 252,278,660 B (240.60 MiB); ELF 64-bit LSB x86-64, type-2 payload at offset 8 (`AI\x02`) |
 | AppImage runtime | `effcebc` (`--appimage-version`) |
-| `.desktop` | `X-AppImage-Version=0.0.213`, `Exec=AppRun --no-sandbox %U`, `MimeType=x-scheme-handler/freebuff;` |
+| `.desktop` | `X-AppImage-Version=0.0.213`, `Exec=AppRun --no-sandbox %U` |
 | asar `package.json` | `@codebuff/freebuff-desktop` `0.0.213`, `main: electron/main.cjs`, `type: module` |
-| Build stamp | `resources/orchestrator/build-info.json`: `commitSha f44313e77959816abc277a2b982fdd49236291a5`, `builtAt 2026-12-24T23:31:53.921Z`, `apiOrigin https://www.codebuff.com`, `webOrigin https://freebuff.com` |
-| Updater feed | `resources/app-update.yml`: `provider: generic`, `url: https://freebuff.com/api/desktop/updates/linux-x64/` |
+| Build stamp | `build-info.json`: `commitSha f44313e77959816abc277a2b982fdd49236291a5`, `builtAt 2026-12-24T23:31:53.921Z`, origins `codebuff.com` / `freebuff.com` |
+| Updater feed | `app-update.yml`: `provider: generic`, `https://freebuff.com/api/desktop/updates/linux-x64/` |
 
-The `/tmp` copy and the original in `~/Downloads` hash identically, so the extracted tree is faithful to
-the downloaded artifact.
+The `/tmp` copy and the `~/Downloads` original hash identically, so the extracted tree is faithful.
 
-**Verified** — the layout carries its own toolchain, which is why it is far larger than a plain Electron app:
+**Verified** — the layout carries its own toolchain, which is why it dwarfs a plain Electron app:
 
 | Component | Path | Size |
 | --- | --- | --- |
 | Electron binary | `squashfs-root/freebuff` | 234,638,664 B |
 | App bundle (asar) | `resources/app.asar` | 23,550,953 B |
 | Orchestrator bundle | `resources/orchestrator/orchestrator.js` | 12,025,919 B |
-| Bundled Bun | `resources/bun/bun` (reports `1.4.2`) | 79,500,640 B |
-| Bundled Node | `resources/node/node` (reports `v24.22.3`) | 126,891,984 B |
-| Bundled git | `resources/git/` | ~54 MiB |
-| tree-sitter WASM | `resources/orchestrator/wasm/` (11 grammars) | ~17 MiB |
-| Ripgrep | `resources/orchestrator/vendor/ripgrep/` | ~5.2 MiB |
-| Renderer UI | `resources/orchestrator/ui/` | ~7.2 MiB |
+| Bundled Bun / Node | `resources/bun/bun` (`1.4.2`), `resources/node/node` (`v24.22.3`) | 79,500,640 / 126,891,984 B |
+| git / WASM / ripgrep / UI | `resources/git/`, `orchestrator/wasm/`, `vendor/ripgrep/`, `orchestrator/ui/` | ~54 / 17 / 5.2 / 7.2 MiB |
 | electron-updater | `resources/electron-updater.cjs` | 539,412 B |
 
-The asar itself is small (`electron/` 3.5 MiB, `node_modules/` 20 MiB, `src/` one SVG) because the
-orchestrator — the actual server and agent runtime — is a **separate** bundle under `resources/`, not
-inside `app.asar`. `app-asar/node_modules/@codebuff/` holds only `sdk` and `transcript`; the 97 `.cjs`
-files that matter for launch live in `app-asar/electron/`.
-
-**Inferred** — dual runtimes are deliberate: Node runs Electron's own paths, Bun runs the orchestrator,
-and `resources/git` exists so agent tooling works on machines with no system git.
+The asar is small (`electron/` 3.5 MiB, `node_modules/` 20 MiB, `src/` one SVG) because the orchestrator —
+the server and agent runtime — is a **separate** bundle under `resources/`. `@codebuff/` holds only `sdk`
+and `transcript`. **Inferred**: dual runtimes are deliberate (Node for Electron paths, Bun for the
+orchestrator), and `resources/git` exists so agent tooling works without system git.
 
 ---
 
@@ -65,14 +56,11 @@ and `resources/git` exists so agent tooling works on machines with no system git
 
 **Verified** — `MAIN` mints a launch identity, spawns the orchestrator, and hands it secrets over **stdin**.
 
-### 2.1 Launch identity is minted per start
+### 2.1 One minted id, one stdin line
 
-`MAIN:1051` — `const launchId = randomUUID()`. A fresh UUID per launch, never persisted, never derived
-from config. It is the only thing that authenticates the local HTTP API (§3).
-
-### 2.2 Secrets travel on one stdin line, never in `env`
-
-`MAIN:1131-1135` carries the rationale verbatim:
+`MAIN:1051` — `const launchId = randomUUID()`: a fresh UUID per launch, never persisted, never derived from
+config, and the only thing that authenticates the local HTTP API (§3). It travels on stdin with the bridge
+tokens because, as `MAIN:1131-1135` puts it:
 
 > "Another process of the same user reads a child's STARTING environment with `ps eww <pid>` (macOS) or
 > `/proc/<pid>/environ` (Linux) … and published bridges read FREEBUFF_LAUNCH_ID exactly that way. The
@@ -87,12 +75,11 @@ from the inherited environment before `spawn`, then one JSON line is written and
 ```
 
 The `env` that does reach the child (`MAIN:1136-1178`) is ports and non-secrets only: `PORT`,
-`FREEBUFF_SHELL_LIFETIME_PORT`, `FREEBUFF_DESKTOP_STATE_PATH`, `FREEBUFF_PROFILE_LOCK_WAIT_MS`,
-`FREEBUFF_APP_VERSION`, optional `FREEBUFF_UI_DIR`, `FREEBUFF_ORCHESTRATOR_BUNDLE_DIR`,
-`FREEBUFF_DESKTOP_UI_ORIGIN`, `CODEBUFF_WASM_DIR`, `FREEBUFF_GIT_DIR`, signing state, and the two bridge
-**ports**. No token ever appears here.
+`FREEBUFF_SHELL_LIFETIME_PORT`, `FREEBUFF_DESKTOP_STATE_PATH`, `FREEBUFF_APP_VERSION`, `FREEBUFF_UI_DIR`,
+`FREEBUFF_ORCHESTRATOR_BUNDLE_DIR`, `CODEBUFF_WASM_DIR`, `FREEBUFF_GIT_DIR`, signing state, and the two
+bridge **ports**. No token ever appears here.
 
-### 2.3 The orchestrator reads it once, then forgets it
+### 2.2 The orchestrator reads it once, then forgets it
 
 **Verified** — `ORCH:276624-276637` (src/server/launch-bootstrap.ts at `ORCH:177394`): the child reads
 stdin until a newline, capped at `LAUNCH_BOOTSTRAP_MAX_BYTES = 8192` (`ORCH:177395`) with a 5 s timeout,
@@ -102,7 +89,7 @@ pauses stdin, and requires `shellLifetimeToken` or exits 1. `parseLaunchBootstra
 `ORCH:276658` — `var LAUNCH_ID = bootstrap?.launchId ?? ENV_LAUNCH_ID`; the env fallback is read at
 `ORCH:276610` and deleted on the next line (`ORCH:276611`, `delete process.env.FREEBUFF_LAUNCH_ID`).
 
-### 2.4 Why `FREEBUFF_LAUNCH_ID` is no longer a bridge entry point
+### 2.3 Why `FREEBUFF_LAUNCH_ID` is no longer a bridge entry point
 
 **Verified** — three independent facts kill the old trick of scraping the launch id from the environment:
 
@@ -114,7 +101,7 @@ pauses stdin, and requires `shellLifetimeToken` or exits 1. `parseLaunchBootstra
 **Inferred** — any bridge still documenting "read `FREEBUFF_LAUNCH_ID` from `/proc/<pid>/environ`" is
 describing an older build. On 0.0.213 that read yields nothing. This is a hardening aimed *at* bridges.
 
-### 2.5 Ready line, redaction, and the launch cookie
+### 2.4 Ready line, redaction, and the launch cookie
 
 **Verified** — `ORCH:277672` prints `[orchestrator-ready] {"launchId":…,"pid":…,"port":…}` on stdout.
 `MAIN:1233` accepts it only when `launchId`, `pid`, and `port` all match what it spawned. `MAIN:1282`:
@@ -130,10 +117,9 @@ Once `/healthz` answers, `MAIN:1262` plants the id as a cookie (`app-asar/electr
 name `freebuff_launch_<port>`, `path=/api`, `httpOnly: true`, `sameSite: 'strict'`, `secure: false`, no
 expiry. The port is in the name because cookies ignore ports and a second instance must not clobber the first.
 
-**Verified** — startup has two budgets (`app-asar/electron/orchestrator-startup.cjs`): 30 s from spawn to the
-ready line, then a separate budget for `/healthz`. The orchestrator emits `[orchestrator-phase] <step>` for
-nine boot phases (`started`, `bootstrap`, `profile_lock`, `auth`, `recover_setups`, `terminals`, `listen`,
-`projects_boot_start`, `projects_boot_end`) so a timeout can name the step it died in.
+**Verified** — startup has two budgets (`app-asar/electron/orchestrator-startup.cjs`): 30 s spawn→ready line,
+then a separate `/healthz` budget. `[orchestrator-phase] <step>` names one of nine boot phases (`bootstrap`,
+`profile_lock`, `auth`, `terminals`, `listen`, `projects_boot_*`, …) so a timeout says where it died.
 
 ---
 
@@ -155,23 +141,18 @@ authenticate, since neither can set headers.
 
 **Verified** — `apiGuard(port)` (`ORCH:277550`) allows `http://127.0.0.1:<port>`, `http://localhost:<port>`,
 plus `UI_ORIGIN` for a dev UI, with `launchToken: LAUNCH_ID`. `isAllowedApiRequest` treats a **missing**
-`Origin` as allowed (`if (!origin) return !0`) and admits `sec-fetch-site` of `same-origin` or `none` only.
-That is deliberate: curl works, remote pages and DNS rebinding do not. It authenticates nothing by itself —
-the token does that.
+`Origin` as allowed (`if (!origin) return !0`) and admits `sec-fetch-site` of `same-origin` or `none` only:
+curl works, remote pages and DNS rebinding do not. It authenticates nothing by itself — the token does that.
 
 **Verified** — `/healthz` is guarded *separately* and more strictly (`ORCH:277578`): header only, never the
-cookie, 401 `invalid launch id` on mismatch. On success it returns `{ ok: true, launchId, pid, port }`, i.e.
-it echoes the secret back to a caller that already proved possession. With no `LAUNCH_ID` (hand-run server)
-it returns a bare `ok`.
+cookie, 401 `invalid launch id` on mismatch. On success it echoes `{ ok: true, launchId, pid, port }` back to
+a caller that already proved possession; with no `LAUNCH_ID` (hand-run server) it returns a bare `ok`.
 
-**Verified** — there is **no** launch-token handoff file. `grep` for `mcp-handoff` and `mcp-connection`
-across `ORCH` and every `.cjs` in `app-asar/electron/` returns zero hits. The token has exactly two live
-copies: Electron main's memory and the orchestrator's memory after the stdin read. No third process can
-learn it through a supported interface.
-
-**Inferred** — this is a hard stop for any "Desktop as backend" design: obtaining the token requires either
-reading another process's memory or driving Electron itself, both outside our guardrails (`AGENTS.md`).
-No bypass is claimed or attempted here.
+**Verified** — there is **no** launch-token handoff file: `grep` for `mcp-handoff`/`mcp-connection` across
+`ORCH` and every `.cjs` in `app-asar/electron/` returns zero hits. The token has exactly two live copies,
+Electron main and the orchestrator after the stdin read — no third process can learn it through a supported
+interface. **Inferred**: this is a hard stop for any "Desktop as backend" design, since obtaining it means
+reading another process's memory or driving Electron, both outside our guardrails (`AGENTS.md`).
 
 ---
 
@@ -194,20 +175,12 @@ command'; a human looking at a native dialog is." Access control mirrors `cdp-br
 loopback `Host` check, and a per-boot random bearer handed over on stdin (`mcpConsentToken`, `MAIN:1201`),
 never in `env`.
 
-Routes (`mcp-consent-bridge.cjs:765-790`):
-
-| Route | Method | Purpose |
-| --- | --- | --- |
-| `/healthz` | GET | Liveness plus `hookProposals`/`computerGuide` capability flags; no token needed |
-| `/confirm` | POST | Raise a native dialog; the human decides — the token only buys the ability to ask |
-| `/secret` | POST | Read a connector secret from the OS-keychain-backed store |
-| `/hooks/propose`, `/hooks/check` | POST | Hook approval proposals and checks |
-| `/computer/guide` | POST | macOS permission guide for computer use |
-
-**Verified** — it is a **keyed store, never an encrypt/decrypt oracle**: a caller may ask for a value under a
-key it may name, never decrypt bytes it supplies; key names are validated against one narrow shape.
-**Inferred** — a trust boundary *inside* Freebuff, relevant to us only as how Desktop gets secrets on demand
-without agents inheriting connector tokens.
+**Verified** — routes (`mcp-consent-bridge.cjs:765-790`): `GET /healthz` (liveness + capability flags, no
+token), `POST /confirm` (raise a native dialog; the token only buys the ability to ask), `POST /secret`
+(connector secret from the OS-keychain-backed store), `POST /hooks/propose`, `/hooks/check`,
+`/computer/guide`. It is a **keyed store, never an encrypt/decrypt oracle**: a caller may ask for a value
+under a key it may name, never decrypt bytes it supplies. **Inferred** — a trust boundary *inside* Freebuff,
+relevant to us only as how Desktop gets secrets without agents inheriting connector tokens.
 
 ### 4.2 `LocalMcpBridge`: publishing the user's servers, not serving us
 
@@ -222,16 +195,13 @@ Freebuff's chats and cloud. It exposes nothing that could drive Freebuff.
 ### 4.3 `harness/mcp-server.ts`: thread tools for the agent's own turn
 
 **Verified** — `startFreebuffMcpServer` (`ORCH:204752`) binds `127.0.0.1:0` (`ORCH:204842`), mints a session
-`randomUUID()` and a second `randomUUID()` as the bearer, and enforces loopback `Host` plus exact
-`Authorization: Bearer <token>` (401 otherwise). It speaks JSON-RPC 2.0 with
-`DEFAULT_PROTOCOL_VERSION = "2025-06-18"` (`ORCH:204699`), implements exactly `initialize`,
-`notifications/initialized`, `ping`, `tools/list`, `tools/call` (everything else `-32601`), and reports
-`serverInfo: { name: "freebuff", version: "1.0.0" }`.
-
-Its tool list is `THREAD_TOOL_SPECS` (`ORCH:197241`): `suggestPrompts`, `askUser`, `readThreadContext`,
-`revealFile`, `terminal{Open,List,Read,Write}`, `requestElevation`, `registerPreview`, browser and preview
-tools, plus `exitPlanSpec` in plan mode. `ask_questions` and `exit_plan` get cancellation-aware dispatch
-(`ORCH:204753-204770`).
+`randomUUID()` and a second as the bearer, and enforces loopback `Host` plus exact `Authorization: Bearer`
+(401 otherwise). It speaks JSON-RPC 2.0 with `DEFAULT_PROTOCOL_VERSION = "2025-06-18"` (`ORCH:204699`),
+implements exactly `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call` (else
+`-32601`), and reports `serverInfo: { name: "freebuff", version: "1.0.0" }`. Its `THREAD_TOOL_SPECS`
+(`ORCH:197241`) are thread tools — `askUser`, `readThreadContext`, `revealFile`, `terminal*`,
+`requestElevation`, `registerPreview`, browser/preview tools, `exitPlanSpec` — with cancellation-aware
+dispatch for `ask_questions` and `exit_plan` (`ORCH:204753-204770`).
 
 **Inferred** — random token per turn, ephemeral port, lifetime bounded by the harness turn (`ORCH:205257`,
 `ORCH:244777`). A private channel between a Freebuff harness and Freebuff's own UI, not a stable control
@@ -253,7 +223,7 @@ ACP exists only **as a client**:
 | `liveAcpConnections` / `liveAcpConnectionCount()` | `ORCH:203846`, used at `ORCH:277668` |
 | Antigravity harness spawns `<agy> acp --disable-telemetry …` | `ORCH:204171`, `205258`, `273617` |
 | `AcpRequestError`, `ACP_AUTH_REQUIRED = -32000` | `ORCH:203849-203858` |
-| Harness classes `CloudHarness`, `DeviceHarness`, `AntigravityHarness`, `ClaudeCodeHarness`, `CodexHarness` | `ORCH:188187`, `193779`, `205145`, `243785`, `244696` |
+| Harnesses: `Cloud`, `Device`, `Antigravity`, `ClaudeCode`, `Codex` | `ORCH:188187`, `193779`, `205145`, `243785`, `244696` |
 
 **Inferred** — the direction is inverted from what a bridge needs. Freebuff *is* an ACP client that drives
 Antigravity and wraps other agents through harness adapters; it never *is* an ACP server a host could drive.
@@ -270,10 +240,10 @@ in 0.0.213, and upstream `--acp` design work (CodebuffAI/freebuff#1799) remains 
 
 Desktop is not a supported external backend in 0.0.213: no launch token is obtainable without reading
 another process's memory or driving Electron (both forbidden); `/api/*` is guarded on every route and
-`/healthz` additionally requires the raw header; there is no handoff file and no external MCP endpoint; and
-ACP is client-only, so there is no protocol surface to speak. That leaves the shipped CLI TUI over a PTY —
-the v0.1 runner contract in [upstream-protocol.md](upstream-protocol.md) §5 — as the only integration Freebuff
-itself supports. Nothing here changes the v0.1 design; it confirms it.
+`/healthz` also requires the raw header; there is no handoff file and no external MCP endpoint; ACP is
+client-only, so there is no protocol surface to speak. The shipped CLI TUI over a PTY — the v0.1 runner
+contract in [upstream-protocol.md](upstream-protocol.md) §5 — is therefore the only integration Freebuff
+supports. Nothing here changes the v0.1 design; it confirms it.
 
 ### 6.2 What a v0.2 `appimage inspect` may report (offline only)
 
@@ -315,11 +285,8 @@ chmod +x Freebuff.AppImage && sha256sum Freebuff.AppImage
 ./Freebuff.AppImage --appimage-version
 ./Freebuff.AppImage --appimage-extract >/dev/null
 
-cat squashfs-root/freebuff.desktop
-cat squashfs-root/resources/orchestrator/build-info.json
-squashfs-root/resources/bun/bun --version
-squashfs-root/resources/node/node --version
-
+cat squashfs-root/freebuff.desktop squashfs-root/resources/orchestrator/build-info.json
+squashfs-root/resources/bun/bun --version; squashfs-root/resources/node/node --version
 npx --yes @electron/asar extract squashfs-root/resources/app.asar app-asar
 
 O=squashfs-root/resources/orchestrator/orchestrator.js
@@ -339,10 +306,9 @@ No app launch and no network call is needed for any of the above.
 ## 8. Open questions
 
 1. ~~Does 0.0.213 expose an external MCP or ACP server?~~ **Answered: no.** Verified absent.
-2. Is the stdin bootstrap the only secret channel in *every* 0.0.x build, or do older builds still set
-   `FREEBUFF_LAUNCH_ID` in the environment? Only 0.0.213 was inspected.
-3. Does the `freebuff` Electron binary itself contain a second HTTP surface outside the asar and
-   orchestrator? Not exhaustively checked; the two account for every documented route.
+2. Is the stdin bootstrap the only secret channel in *every* 0.0.x build? Only 0.0.213 was inspected.
+3. Does the `freebuff` Electron binary carry a second HTTP surface outside the asar and orchestrator? Not
+   exhaustively checked; the two account for every documented route.
 4. When upstream ships `--acp` (#1799), is it a server or still client-only? Unknown today.
 
 ## Sources
