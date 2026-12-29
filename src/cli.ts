@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runAcpCommand } from './acp-server.js';
 import { runMcpCommand } from './mcp-server.js';
 import { VERSION } from './version.js';
 
@@ -37,8 +38,8 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === 'acp') {
-    process.stderr.write('freebuff-bridge: ACP is not wired in this build yet.\n');
-    return 1;
+    await runAcpCommand({ env: process.env });
+    return 0;
   }
   if (command === 'doctor') {
     process.stderr.write('freebuff-bridge: doctor is not wired in this build yet.\n');
