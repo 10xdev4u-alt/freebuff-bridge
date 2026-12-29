@@ -6,11 +6,23 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.1.0` private preview (2026-12-28).** The upstream CLI has no official `--acp` or
-> headless mode as of `freebuff@0.2.39` ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)).
-> This preview drives the installed official CLI through a PTY. Tests use a deterministic fake CLI
-> plus the official MCP/ACP SDK clients; a live signed-in Freebuff smoke run is still on the
-> maintainer checklist. Nothing is published to npm.
+> **Status: `v0.1.0` released (2026-12-28); `dev` is working toward `v0.2.0`.** The upstream CLI has
+> no official `--acp` or headless mode as of `freebuff@0.2.39`
+> ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
+> installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
+> SDK clients; a live signed-in Freebuff smoke run is still on the maintainer checklist. Nothing is
+> published to npm.
+
+## Branching and releases
+
+- **`main`** — production only: verified, tagged releases. Currently `v0.1.0`.
+- **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
+  and merge with merge commits.
+- After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
+  (`vX.Y.Z`) with a GitHub Release.
+
+Both `main` and `dev` are branch-protected (PR required, no force pushes, no deletions). See
+[AGENTS.md](AGENTS.md) for the exact loop and [docs/ci.md](docs/ci.md) for verification gates.
 
 ## Why
 

@@ -28,19 +28,32 @@ Concurrency cancels superseded runs on the same ref. Permissions are read-only (
 No repository secrets are used. `npm audit` is not in CI because it depends on the registry's live
 advisory database; run it manually when changing dependencies.
 
-## Branch protection
+## Branch protection and the release gate
 
-The repo is private on a plan where classic branch protection / rulesets may be unavailable. If the
-API rejects enabling required checks, the merge rule remains procedural (documented in
-[AGENTS.md](../AGENTS.md)):
+Classic branch protection is enabled on **`main`** and **`dev`** (2026-12-29):
 
-- Every change lands through a PR with a linked issue.
-- CI must be green on the PR's head commit (or a documented infra failure).
-- A review comment / approval and a merge commit are required; no direct pushes after bootstrap.
-- Branches are deleted after merge.
+- Pull request required before merging; required approving-review count is `0` because the same
+  maintainer account authors and merges (a review comment with findings/approval is still required
+  by workflow).
+- Force pushes disabled; branch deletions disabled; linear history not required (merge commits are
+  preserved). Administrators may bypass only for an emergency.
+- Required status checks are **not** enabled while hosted Actions are billing-blocked; the required
+  checks are the local equivalent below, pasted into every PR.
 
-If plan features allow, enable a ruleset requiring the `Node 22` and `Node 24` checks, pull
-requests, and linear history disabled (merge commits are preserved).
+Flow:
+
+```text
+feature/docs branch ──PR + review──▶ dev ──(batch verified locally)──▶ release PR dev → main ──▶ tag vX.Y.Z + Release
+```
+
+After a release, `dev` is fast-forwarded to `main` while both point at the same verified commit.
+
+## Hosted Actions status
+
+Workflow runs on this account currently fail before starting with
+`The job was not started because recent account payments have failed or your spending limit needs to be increased`.
+That is a GitHub billing limit, not a workflow failure. When billing is restored, enable required
+checks for `Node 22` and `Node 24` on `main` and `dev` and let the workflow provide the gate.
 
 ## Local equivalent
 

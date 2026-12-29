@@ -4,15 +4,15 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x (private preview) | yes |
+| 0.2.x (`dev` / upcoming) | yes |
+| 0.1.x (released) | security fixes only |
 | older / unpublished | no |
 
 ## Reporting a vulnerability
 
-This is a private repository. Report vulnerabilities through GitHub's private vulnerability
-reporting / Security Advisories on `10xdev4u-alt/freebuff-bridge` (Security → Report a
-vulnerability), or open a minimal issue that describes the impact without including exploit details
-or secrets.
+This is a public repository. Report vulnerabilities privately through GitHub Security Advisories on
+`10xdev4u-alt/freebuff-bridge` (Security → Report a vulnerability). If advisories are unavailable,
+open a minimal issue that describes the impact without exploit details, secrets, or personal data.
 
 Please include:
 
@@ -27,7 +27,7 @@ report. The maintainers will never ask for your Freebuff login or credential fil
 
 In scope:
 
-- `freebuff-bridge` source, CLI, MCP server, ACP agent, doctor, and packaging.
+- `freebuff-bridge` source, CLI, MCP server, ACP agent, doctor, AppImage inspector, and packaging.
 - Guardrail violations: reading/replaying Freebuff credentials, calling Freebuff backend endpoints,
   imitating official client identity, bypassing login/ads/quota/approvals, or auto-confirming
   takeover/unknown prompts.

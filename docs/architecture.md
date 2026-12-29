@@ -187,11 +187,21 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - No upstream `--acp` (not shipped in `freebuff@0.2.39`); the ACP frontend is a bridge-side
   implementation for hosts such as T3 Code and Zed.
 
+## Repository workflow
+
+- `main` = production releases only (tagged `vX.Y.Z`).
+- `dev` = integration branch for features, fixes, research, docs.
+- Feature branches open PRs to `dev`; after a verified batch, a release PR merges `dev → main` and
+  is tagged. Full rules: [AGENTS.md](../AGENTS.md). CI and branch protection: [ci.md](ci.md).
+
 ## Related documents
 
 - [Threat model](security/threat-model.md) — assets, trust boundaries, threat catalogue, adversarial
   review register.
+- [AppImage 0.0.213 teardown](research/appimage-0.0.213.md) — Desktop AppImage architecture, API
+  guard, MCP/ACP surfaces.
+- [AppImage inspector](appimage.md) — offline `appimage inspect` command.
 - [Live smoke runbook](runbooks/live-smoke.md) — signed-in maintainer verification procedure.
 - [Independent v0.1.0 verification](verification/v0.1.0-independent.md) — clean-room report from Pi.
-- [CI](ci.md) — workflow, local equivalent, branch-protection fallback.
+- [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
