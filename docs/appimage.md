@@ -47,7 +47,7 @@ It does **not** add a Desktop backend to the bridge and does not extract launch 
 
 | Field | Meaning |
 | --- | --- |
-| `kind` / `source` | `appimage` for an extracted file, `appdir` for a directory; redacted input path. |
+| `kind` / `source` | `appimage` for an extracted file, `appdir` for a directory; input path as provided (the inspector does not redact it). |
 | `appimage` | File size, SHA-256, ELF header yes/no, AppImage type-2 magic (`AI\x02`) yes/no, runtime version if `--appimage-version` answered. |
 | `desktop` | `Name`, `Exec`, `X-AppImage-Version` from `freebuff.desktop` when present. |
 | `identity` | `name`, `version`, `main` parsed from `package.json` stored inside `resources/app.asar` (read directly from the asar header; nothing is unpacked to disk). |
