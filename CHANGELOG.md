@@ -6,6 +6,24 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Offline AppImage inspector** (`#29`): `freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]` reports
+  version/identity, SHA-256 hashes, runtime version, bundled resources, and static API-guard/MCP/ACP
+  markers without running the Electron app or orchestrator; reads `package.json` from `app.asar`
+  with a bounded, traversal-safe header parser; extracts file inputs in a private temp dir via the
+  AppImage runtime and cleans up on success/failure/timeout. See `docs/appimage.md`.
+- **Freebuff Desktop 0.0.213 research** (`#26`): `docs/research/appimage-0.0.213.md` teardown of the
+  Electron main → Bun orchestrator architecture, stdin-only launch secrets, the all-`/api/*`
+  launch-token guard, the three inward-facing MCP surfaces, and client-only ACP.
+- **Branch workflow and public repo** (`#25`, `#31`): public repository; protected `main`
+  (production releases only) and `dev` (integration) branches; feature/docs PRs target `dev`; release
+  PRs merge `dev → main` after verification.
+
+### Security
+
+- AppImage inspector threat-model addendum and adversarial review (`#28`).
+
 ## [0.1.0] — 2026-12-28
 
 First private preview. Drives the official Freebuff CLI (`freebuff@0.2.39`, which has no `--acp` or

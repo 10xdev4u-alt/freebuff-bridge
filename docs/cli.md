@@ -1,12 +1,13 @@
 # CLI
 
-`freebuff-bridge` is one executable with three modes. `mcp` and `acp` speak JSON-RPC on stdio;
-`doctor` is read-only and prints a human or JSON report.
+`freebuff-bridge` is one executable with four modes. `mcp` and `acp` speak JSON-RPC on stdio;
+`doctor` and `appimage inspect` are read-only and print human or JSON reports.
 
 ```sh
 freebuff-bridge --help
 freebuff-bridge --version
 freebuff-bridge doctor [--json] [--probe]
+freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
 freebuff-bridge mcp
 freebuff-bridge acp
 ```
@@ -83,6 +84,16 @@ The npm `freebuff` package is a launcher that can download/update the native bin
 `doctor --probe` therefore runs only when requested, uses an 8s timeout, and reports a warning
 instead of failing if the probe errors. Secret values, credential files, and config-dir contents are
 never read or printed.
+
+## `appimage inspect`
+
+Offline static inspection of a Freebuff Desktop AppImage or extracted AppDir:
+`freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]`.
+Reports identity, hashes, runtime version, bundled resources, and static guard/MCP/ACP markers
+without starting the Electron app or orchestrator. File inputs run only the AppImage runtime's
+`--appimage-extract` (and `--appimage-version`) inside a private temp dir; directory inputs execute
+nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`ok: false`,
+2 = usage error. Full details, safety model, and limits: [appimage.md](appimage.md).
 
 ## Protocol modes
 
