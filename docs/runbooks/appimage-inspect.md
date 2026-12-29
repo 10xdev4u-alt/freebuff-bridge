@@ -25,6 +25,8 @@ Expected on success: exit `0`, `ok: true`, no warnings, `result: OK`, and the id
 
 ## 3. Zero-execution inspection (preferred for untrusted files)
 
+**The only risky step is the one-time `--appimage-extract`:** it runs the AppImage's native runtime (not app code, but still executable code from the artifact). For untrusted files, prefer `--app-dir` on an already-extracted AppDir, or extract only in a throwaway VM/container/unprivileged user. Do not extract on your host just to inspect.
+
 If you must extract, do it in a throwaway environment (VM/container or unprivileged user), then inspect the AppDir without running the AppImage runtime:
 
 ```sh
