@@ -1,5 +1,7 @@
 # Freebuff Bridge
 
+[![CI](https://github.com/10xdev4u-alt/freebuff-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/10xdev4u-alt/freebuff-bridge/actions/workflows/ci.yml)
+
 **One local bridge, two protocols.** Expose the official [Freebuff](https://freebuff.com) CLI to
 MCP tools and ACP hosts such as [T3 Code](https://t3.codes) and Zed — without touching Freebuff's
 credentials, ads, session limits, or backend endpoints.

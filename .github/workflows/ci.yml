@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        # node-pty ships prebuilt binaries for Linux x64 and tsx/esbuild work
+        # without lifecycle scripts; skipping them avoids npm 12 script gating.
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test (fake Freebuff TUI, no credentials or live calls)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack dry-run
+        run: npm pack --dry-run
+
+      - name: Verify package contents
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const out = execFileSync("npm", ["pack", "--dry-run", "--json"], { encoding: "utf8" });
+            const parsed = JSON.parse(out);
+            const entry = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
+            const files = entry.files.map((f) => f.path);
+            const required = ["dist/cli.js", "dist/acp-server.js", "dist/mcp-server.js", "dist/doctor.js", "README.md", "LICENSE"];
+            const missing = required.filter((file) => !files.includes(file));
+            const forbidden = files.filter((file) => file.startsWith("test/") || file.startsWith("src/") || file.includes("node_modules"));
+            if (missing.length || forbidden.length) {
+              console.error({ missing, forbidden });
+              process.exit(1);
+            }
+            console.log(`pack contents OK (${files.length} files)`);
+          '
