@@ -481,8 +481,12 @@ export async function inspectAppImage(target: string, options: InspectAppImageOp
     try {
       await runExecutable(executable, ['--appimage-extract'], { cwd: workDir, timeoutMs });
     } catch (error) {
-      throw new BridgeError('appimage_failed', `AppImage extraction failed: ${redactString(errorMessage(error))}`, {
-        hint: 'Verify this is an executable Freebuff AppImage, or pass an already-extracted AppDir to inspect without extraction.',
+      const looksLikeAppImage = fileInfo.elf && fileInfo.appImageMagic;
+      const summary = looksLikeAppImage
+        ? `AppImage extraction failed: ${redactString(errorMessage(error))}`
+        : `Not a valid type-2 AppImage (missing ELF header or AppImage magic at offset 8); extraction failed: ${redactString(errorMessage(error))}`;
+      throw new BridgeError('appimage_failed', summary, {
+        hint: 'Verify this is an executable Type-2 Freebuff AppImage, or pass an already-extracted AppDir to inspect without extraction.',
       });
     }
 

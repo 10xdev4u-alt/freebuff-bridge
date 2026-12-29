@@ -251,7 +251,10 @@ test('inspectAppImage rejects missing paths and non-archive text files with stru
   await assert.rejects(() => inspectAppImage(path.join(root, 'nope')), (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input');
   const text = path.join(root, 'notes.txt');
   fs.writeFileSync(text, 'hello');
-  await assert.rejects(() => inspectAppImage(text, { tempRoot: path.join(root, 'tmp') }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed');
+  await assert.rejects(
+    () => inspectAppImage(text, { tempRoot: path.join(root, 'tmp') }),
+    (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /Not a valid type-2 AppImage/.test(error.message),
+  );
   assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
 });
 
