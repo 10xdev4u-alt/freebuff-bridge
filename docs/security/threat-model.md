@@ -2,7 +2,7 @@
 
 **Owner:** Capy · **Issue:** #8 · **Baseline:** core PR #14 (first pass `5e2459e`, re-reviewed
 `3fe8448`, `f2bea96`, final `d4247ee`), MCP PR #17 (`039fdbd`), ACP PR #19 (`ebab844`), stack tip
-`ci/10-ci-checks` (`36d8ff7`) · **Date:** 2026-12-28.
+`ci/10-ci-checks` (`36d8ff7`) · **Date:** 2026-12-28 (final red-team pass 2026-12-29).
 
 This document is the security baseline for the bridge. It states what we protect, where trust
 changes hands, what an attacker can try, and which abuse cases the project refuses to implement.
@@ -280,7 +280,10 @@ First pass on PR #14 (`5e2459e`), then fixes in `0331d62`, `1ddc3f4`, `3fe8448`,
 `f2bea96`, `d4247ee`, frontend fixes `755c36b` (MCP) / `ce47b2f` (ACP); re-reviews posted
 2026-12-28 against the stack tip `ci/10-ci-checks` (`560d714`, final `36d8ff7`). PR #14 merged to
 `main` at `2e6b2f5`; the final pass re-verified #13 both at `d4247ee` and on merged `main`
-(`2e6b2f5`), with `f2bea96` re-run as the pre-fix negative control.
+(`2e6b2f5`), with `f2bea96` re-run as the pre-fix negative control. A final independent red-team
+pass on 2026-12-29 re-ran the #13 five-way `Promise.allSettled` `createSession` burst at `d4247ee`
+(2 fulfilled / 3 `session_limit` / 2 sessions alive) and the full stack-tip suite at `36d8ff7`
+(86/86 tests, typecheck clean, 0 vulns).
 
 | Ref | Severity | Finding | Status | Where |
 | --- | --- | --- | --- | --- |
@@ -296,7 +299,7 @@ First pass on PR #14 (`5e2459e`), then fixes in `0331d62`, `1ddc3f4`, `3fe8448`,
 | #10 | Medium | `maxSessions` was not a hard cap for concurrently active sessions. Hard check added in `Bridge.createSession` with `session_limit` (`f2bea96`), and the remaining concurrency race closed by `pendingSessionStarts` (`d4247ee`, #13). Sequential and burst repros now enforce the cap. | **Resolved** — `f2bea96`, `d4247ee` | `src/bridge.ts` |
 | #11 | Medium | ACP passed `autoPrune: false`, which skipped pruning and therefore the `maxSessions` cap; repeated `session/new` could spawn unbounded PTYs | **Resolved** — the hard cap check runs even when `autoPrune` is false (`f2bea96`) and is now atomic under concurrency (`d4247ee`); sequential and burst repros enforce the cap | `f2bea96`, `d4247ee` (`src/bridge.ts`, `src/acp-server.ts`) |
 | #12 | Low | MCP `errorResult()` text block and ACP `requestErrorFromBridge` messages used unredacted `error.message`/`hint` (structured content was redacted) | **Resolved** — `redactString` now applied to MCP text/hints and to ACP messages/hints/details, with regression tests | `755c36b` (`src/mcp-server.ts`), `ce47b2f` (`src/acp-server.ts`) |
-| #13 | Medium | The `maxSessions` check in `Bridge.createSession` read `sessions.size` before `await session.start()`, so concurrent calls all passed the check and spawned past the cap | **Resolved** — `pendingSessionStarts` slot reserved synchronously before PTY boot, released in `finally`; check is `sessions.size + pendingSessionStarts >= maxSessions`; 5-way burst test added. Re-verified `d4247ee` + stack tip `36d8ff7`: `maxSessions=2`, 5 parallel calls → **2 fulfilled, 2 sessions alive** | `d4247ee` (`src/bridge.ts`) |
+| #13 | Medium | The `maxSessions` check in `Bridge.createSession` read `sessions.size` before `await session.start()`, so concurrent calls all passed the check and spawned past the cap | **Resolved** — synchronous `pendingSessionStarts` reservation before PTY boot (released in `finally`; check is `sessions.size + pendingSessionStarts >= maxSessions`) + 5-way `Promise.allSettled` burst test. Re-verified `d4247ee` + stack tip `36d8ff7` (2026-12-28) and again in the final red-team pass (2026-12-29): `maxSessions=2`, 5 parallel `createSession` calls → **2 fulfilled, 3 `session_limit`, 2 sessions alive**; 5 parallel `startTurn` on one session → 1 fulfilled, 4 `turn_in_progress` | `d4247ee` (`src/bridge.ts`) |
 
 **First-pass review evidence (`5e2459e`):** `npm ci --ignore-scripts` (0 vulns), `npm run typecheck`
 (clean), `npm test` 53/53 pass, and targeted repros from `/tmp/review-capy` (not committed):
@@ -321,6 +324,13 @@ clean, **86/86** tests pass. #13 burst repro (`maxSessions=2`, 5 parallel `creat
 `runTurnAndWait` gives the same result. Negative control: the identical repro at `f2bea96`
 (pre-fix) still yields 5 fulfilled / 5 alive, confirming the burst test catches the race. #1
 multiline repro still completes. All findings #1–#13 are resolved.
+
+**Final red-team verification (`d4247ee` / stack tip `36d8ff7`, 2026-12-29, `/tmp/fb-final-capy`):**
+`npm ci --ignore-scripts` 0 vulns, typecheck clean; core `test/bridge.test.ts` 11/11 pass and stack
+tip `npm test` **86/86** pass. Burst repro (`maxSessions=2`, `pollIntervalMs=25`, 5 parallel
+`Promise.allSettled` `createSession`): **2 fulfilled, 3 rejected with `BridgeError`
+`session_limit`, `listSessions().length === 2`**; 5 parallel `startTurn` on one session: **1
+fulfilled, 4 rejected with `turn_in_progress`**. No source edits were made in this pass.
 
 **Blockers:** none. No open High, Medium, or Low findings remain in this register.
 
@@ -351,6 +361,10 @@ multiline repro still completes. All findings #1–#13 are resolved.
 | Final stack tip `ci/10-ci-checks` (`36d8ff7`): npm ci, typecheck, tests | 2026-12-28 | 0 vulns; clean; **86 pass / 0 fail** `[V]` |
 | #13 burst fix at `d4247ee` | 2026-12-28 | `maxSessions=2`, 5 parallel `createSession` → **2 fulfilled, 3 `session_limit`, 2 sessions alive**; 5 parallel `runTurnAndWait` → same (2 fulfilled, 3 `session_limit`, 2 alive) `[V]` |
 | #13 negative control at `f2bea96` | 2026-12-28 | same burst repro before the fix → **5 fulfilled, 5 sessions alive** `[V]` |
+| Final red-team #14 (`d4247ee`): `npm ci`, typecheck, `test/bridge.test.ts` | 2026-12-29 | 0 vulns; clean; **11 pass / 0 fail** `[V]` |
+| #13 five-way `Promise.allSettled` burst at `d4247ee` | 2026-12-29 | `maxSessions=2`, 5 parallel `createSession` → **2 fulfilled, 3 `session_limit`, 2 sessions alive** `[V]` |
+| #13 parallel `startTurn` at `d4247ee` | 2026-12-29 | 5 parallel starts on one session → **1 fulfilled, 4 `turn_in_progress`** `[V]` |
+| Stack tip `ci/10-ci-checks` (`36d8ff7`): `npm ci`, `npm audit`, typecheck, `npm test` | 2026-12-29 | 0 vulns; clean; **86 pass / 0 fail** `[V]` |
 | Fake-CLI-only caveat | — | no live signed-in turn was run on this device; see `docs/runbooks/live-smoke.md` |
 
 Update this table when #14/#17/#19 merge and after the live smoke run.
