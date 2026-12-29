@@ -8,6 +8,23 @@
   "engines": {
     "node": ">=22"
   },
+  "keywords": [
+    "freebuff",
+    "mcp",
+    "acp",
+    "agent-client-protocol",
+    "model-context-protocol",
+    "t3-code",
+    "zed"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/10xdev4u-alt/freebuff-bridge.git"
+  },
+  "homepage": "https://github.com/10xdev4u-alt/freebuff-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/10xdev4u-alt/freebuff-bridge/issues"
+  },
   "bin": {
     "freebuff-bridge": "dist/cli.js"
   },
@@ -23,7 +40,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "pretest": "npm run build",
     "test": "tsx --test test/*.test.ts",
-    "start": "node dist/cli.js"
+    "start": "node dist/cli.js",
+    "doctor": "node dist/cli.js doctor"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.16.1",
