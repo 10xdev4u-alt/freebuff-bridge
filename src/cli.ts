@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { runAcpCommand } from './acp-server.js';
+import { formatAppImageReport, inspectAppImage } from './appimage.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
+import { asBridgeError } from './errors.js';
 import { runMcpCommand } from './mcp-server.js';
 import { VERSION } from './version.js';
 
@@ -10,6 +12,8 @@ Usage:
   freebuff-bridge mcp                 Serve MCP over stdio
   freebuff-bridge acp                 Serve ACP v1 over stdio (T3 Code, Zed)
   freebuff-bridge doctor [options]    Check the local environment (read-only)
+  freebuff-bridge appimage inspect <AppImage|AppDir> [options]
+                                      Offline static inspection of a Freebuff Desktop AppImage
   freebuff-bridge --help              Show this help
   freebuff-bridge --version           Print the version
 
@@ -17,9 +21,14 @@ Doctor options:
   --json     Machine-readable JSON report (no env values or credentials)
   --probe    Also run \`freebuff --version\` with an 8s timeout (the npm launcher may download a binary)
 
+AppImage inspect options:
+  --json            Machine-readable JSON report
+  --keep-extracted  Keep the extracted squashfs-root and print its path (file input only)
+  --app-dir <dir>   Accepted as \`appimage inspect --app-dir <dir>\` too; equivalent to passing <dir>
+
 Exit codes:
-  0  success, or doctor passed (warnings allowed)
-  1  doctor found a failing check
+  0  success, or doctor / appimage inspect passed (warnings allowed)
+  1  doctor found a failing check, or inspection failed
   2  usage error
 
 Environment:
@@ -85,6 +94,56 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
     const report = await runDoctor({ env: process.env, probe });
     out(json ? `${JSON.stringify(report, null, 2)}\n` : formatDoctorReport(report));
     return report.ok ? 0 : 1;
+  }
+
+  if (command === 'appimage') {
+    if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h' || rest[0] === 'help') {
+      out(USAGE);
+      return 0;
+    }
+    if (rest[0] !== 'inspect') {
+      err(`freebuff-bridge: unknown appimage subcommand "${rest[0]}". Run freebuff-bridge appimage --help.\n`);
+      return 2;
+    }
+    let json = false;
+    let keepExtracted = false;
+    const positionals: string[] = [];
+    const inspectArgs = rest.slice(1);
+    for (let index = 0; index < inspectArgs.length; index += 1) {
+      const arg = inspectArgs[index]!;
+      if (arg === '--json') json = true;
+      else if (arg === '--keep-extracted') keepExtracted = true;
+      else if (arg === '--help' || arg === '-h') {
+        out(USAGE);
+        return 0;
+      } else if (arg === '--app-dir') {
+        const value = inspectArgs[index + 1];
+        if (!value || value.startsWith('-')) {
+          err('freebuff-bridge: --app-dir requires a directory path.\n');
+          return 2;
+        }
+        positionals.push(value);
+        index += 1;
+      } else if (arg.startsWith('-')) {
+        err(`freebuff-bridge: unknown appimage inspect option "${arg}". Run freebuff-bridge appimage --help.\n`);
+        return 2;
+      } else {
+        positionals.push(arg);
+      }
+    }
+    if (positionals.length !== 1) {
+      err('freebuff-bridge: appimage inspect requires exactly one AppImage file or AppDir path. Run freebuff-bridge appimage --help.\n');
+      return 2;
+    }
+    try {
+      const report = await inspectAppImage(positionals[0]!, { keepExtracted });
+      out(json ? `${JSON.stringify(report, null, 2)}\n` : formatAppImageReport(report));
+      return report.ok ? 0 : 1;
+    } catch (error) {
+      const bridgeError = asBridgeError(error, 'appimage_failed');
+      err(`freebuff-bridge: appimage inspect failed (${bridgeError.code}): ${bridgeError.message}${bridgeError.hint ? `\nHint: ${bridgeError.hint}` : ''}\n`);
+      return 1;
+    }
   }
 
   err(`freebuff-bridge: unknown command "${command}". Run freebuff-bridge --help.\n`);
