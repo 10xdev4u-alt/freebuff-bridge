@@ -2,32 +2,80 @@
 
 [![CI](https://github.com/10xdev4u-alt/freebuff-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/10xdev4u-alt/freebuff-bridge/actions/workflows/ci.yml)
 
-**One local bridge, two protocols.** Expose the official [Freebuff](https://freebuff.com) CLI to
-MCP tools and ACP hosts such as [T3 Code](https://t3.codes) and Zed — without touching Freebuff's
-credentials, ads, session limits, or backend endpoints.
+**One local bridge, two protocols.** Expose the official [Freebuff](https://freebuff.com) CLI to MCP
+tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
+without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: pre-alpha / research + build in progress.** The upstream CLI has no official `--acp`
-> or headless mode as of `freebuff@0.2.39` ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)).
-> This project is being built issue-first in the open inside a private repo; nothing here is
-> published yet.
+> **Status: `v0.1.0` private preview (2026-12-28).** The upstream CLI has no official `--acp` or
+> headless mode as of `freebuff@0.2.39` ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)).
+> This preview drives the installed official CLI through a PTY. Tests use a deterministic fake CLI
+> plus the official MCP/ACP SDK clients; a live signed-in Freebuff smoke run is still on the
+> maintainer checklist. Nothing is published to npm.
 
 ## Why
 
-Freebuff is a free, ad-supported coding agent with 1M+ users, but it can only be driven through its
-own TUI/Desktop/Web surfaces. Hosts like T3 Code, Zed, Codex, Claude Code, and OpenCode speak
-[MCP](https://modelcontextprotocol.io) for tools and [ACP](https://agentclientprotocol.com) for
-agent sessions. Freebuff's backend refuses third-party clients that call it directly, with a strike
-against the account. So the only honest bridge is one that **drives the official CLI as-is**.
+Freebuff is a free, ad-supported coding agent, but it can only be driven through its own
+TUI/Desktop/Web surfaces. Hosts speak [MCP](https://modelcontextprotocol.io) for tools and
+[ACP](https://agentclientprotocol.com) for agent sessions. Freebuff's backend refuses third-party
+clients that call it directly, with a strike against the account. The honest bridge therefore
+**drives the official CLI as-is** — that is what this repo does.
 
-Freebuff Bridge is that bridge:
+- **ACP agent** (`freebuff-bridge acp`) — ACP v1 over stdio for T3 Code, Zed, and other ACP hosts.
+- **MCP server** (`freebuff-bridge mcp`) — six tools to run, poll, and cancel Freebuff tasks in a
+  workspace.
+- **One core** — both frontends share one PTY session runner, event stream, confirmation policy, and
+  cleanup path.
+- **Doctor** (`freebuff-bridge doctor`) — read-only environment diagnostics that never print secrets.
 
-- **ACP agent (`freebuff-bridge acp`)** — ACP v1 over stdio for hosts such as T3 Code and Zed.
-- **MCP server (`freebuff-bridge mcp`)** — tools for MCP clients to run, inspect, and cancel
-  Freebuff tasks in a workspace.
-- **One core engine** — both frontends share one PTY-backed session runner, one event stream, and
-  one policy layer.
-- **Diagnostics (`freebuff-bridge doctor`)** — verify the CLI, auth presence, terminal readiness,
-  and client wiring without printing secrets.
+## Quick start (from source)
+
+Requires Node.js 22+ and the official Freebuff CLI (`npm install -g freebuff`, then `freebuff login`).
+
+```sh
+git clone https://github.com/10xdev4u-alt/freebuff-bridge.git
+cd freebuff-bridge
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+node dist/cli.js doctor
+```
+
+Optional: `npm link` puts `freebuff-bridge` on `PATH` (`bin → dist/cli.js`).
+
+```sh
+freebuff-bridge doctor [--json] [--probe]   # read-only environment checks
+freebuff-bridge mcp                         # MCP server over stdio
+freebuff-bridge acp                         # ACP v1 agent over stdio
+```
+
+### T3 Code
+
+1. **Settings → Providers → Add provider → Set up manually → Run a local command**.
+2. Command: absolute path to `freebuff-bridge`. Arguments (literal, one per row): `acp`.
+3. Environment (optional if Freebuff is on `PATH`): `FREEBUFF_BIN=/absolute/path/to/freebuff`.
+4. T3 Code probes ACP v2 preview; this bridge answers `protocolVersion: 1` and T3 falls back to v1
+   automatically.
+
+Exact steps and caveats: [docs/acp.md](docs/acp.md) and
+[examples/t3-local-acp.md](examples/t3-local-acp.md).
+
+### MCP clients
+
+Copy an example and replace placeholder paths:
+
+- [examples/codex-config.toml](examples/codex-config.toml) — Codex CLI `[mcp_servers.freebuff-bridge]`
+- [examples/claude-mcp.json](examples/claude-mcp.json) — Claude Code `.mcp.json`
+- [examples/opencode-mcp.jsonc](examples/opencode-mcp.jsonc) — OpenCode `mcp.servers`
+- [examples/zed-agent-servers.json](examples/zed-agent-servers.json) — Zed ACP custom agent
+
+`FREEBUFF_BIN` is the official Freebuff CLI; `command` is the bridge. Keep them distinct.
+
+## What you get
+
+| Surface | Details |
+| --- | --- |
+| MCP tools | `freebuff_status`, `freebuff_run`, `freebuff_start`, `freebuff_turn`, `freebuff_cancel`, `freebuff_sessions` — progress notifications, MCP cancellation, session reuse, explicit `confirmAdmission`, structured errors. See [docs/mcp.md](docs/mcp.md). |
+| ACP methods | `initialize`, `session/new`, `session/prompt`, `session/cancel`, `session/close` — streamed `agent_message_chunk` updates; admission/retry via `session/request_permission`; `end_turn` / `cancelled` / `refusal` stop reasons; classified JSON-RPC errors. See [docs/acp.md](docs/acp.md). |
+| Doctor | Node, `node-pty`, CLI resolution, optional bounded `--version` probe, config-dir presence, workspace/git state, bridge version. See [docs/cli.md](docs/cli.md). |
 
 ## Non-negotiables
 
@@ -35,33 +83,51 @@ Freebuff Bridge is that bridge:
 2. **No backend impersonation.** Never call Freebuff's private endpoints or imitate its client
    allowlist. The official CLI stays the only network client.
 3. **No gate bypass.** Login, ads, quota, and approvals remain Freebuff's. Signed-out or limited
-   accounts fail with a clear, truthful message.
-4. **Local and observable.** Stdio transports bind nothing; logs are opt-in, bounded, and redacted.
-5. **Truthful docs.** We distinguish verified behavior from upstream design proposals.
+   accounts fail with a clear, truthful message. Unrecognized `Enter:` prompts fail closed; takeover
+   prompts are never accepted.
+4. **Local and observable.** Stdio transports bind nothing; no telemetry; diagnostics go to stderr
+   only and are redacted.
+5. **Truthful docs.** Verified behavior is separated from upstream proposals and unverified live
+   checks.
 
-## Commands (v0.1.0 private preview)
+## v0.1.0 limits
 
-```sh
-freebuff-bridge doctor [--json] [--probe]   # read-only environment diagnostics
-freebuff-bridge mcp                         # MCP server over stdio
-freebuff-bridge acp                         # ACP v1 agent over stdio
-```
+- No live signed-in Freebuff turn has been recorded yet; follow
+  [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) with a signed-in official CLI.
+- Model/reasoning pickers are not automated; Freebuff uses the user's saved/default model.
+- ACP v1 only; no native `freebuff --acp` (not shipped upstream in `freebuff@0.2.39`).
+- No tool-call cards, host MCP server forwarding, images/audio/embedded context, slash-command
+  updates, Desktop backend, or session history replay.
+- Hosted GitHub Actions runs are blocked on this account's billing limit at release time; CI
+  workflow exists and the local equivalent is green (see [docs/ci.md](docs/ci.md)).
+- Not affiliated with or endorsed by CodebuffAI. Freebuff is a trademark of its owners.
 
-Client setup and behavior are documented in [docs/cli.md](docs/cli.md), [docs/mcp.md](docs/mcp.md),
-[docs/acp.md](docs/acp.md), and [examples/](examples/). The maintainer live-smoke procedure is in
-[docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md).
+## Documentation
 
-See [TEAM.md](TEAM.md) for the crew building this and [AGENTS.md](AGENTS.md) for the issue → branch
-→ PR → review → merge workflow every change follows.
-
-## Research and security
-
-- [docs/research/](docs/research/) — upstream protocol, client integration, and landscape notes.
-- [docs/architecture.md](docs/architecture.md) — trust boundary, session runner, events, errors.
-- [docs/security/threat-model.md](docs/security/threat-model.md) — assets, threats, mitigations, and
+- [docs/cli.md](docs/cli.md) — commands, doctor checks, exit codes, environment.
+- [docs/mcp.md](docs/mcp.md) — MCP tools, responses, progress/cancellation, confirmation rules.
+- [docs/acp.md](docs/acp.md) — T3 Code/Zed setup, protocol surface, permissions, lifecycle.
+- [docs/architecture.md](docs/architecture.md) — trust boundary, module map, state machine, events,
+  error codes, config, limits.
+- [docs/security/threat-model.md](docs/security/threat-model.md) — assets, threats, mitigations,
   adversarial review register.
+- [docs/ci.md](docs/ci.md) — CI workflow, package checks, branch-protection fallback.
+- [docs/verification/v0.1.0-independent.md](docs/verification/v0.1.0-independent.md) — clean-room
+  verification report.
+- [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
+- [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
+  surveys.
+- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md) ·
+  [SECURITY.md](SECURITY.md)
+
+## Team and workflow
+
+Built by a four-agent team — **OpenCode** (lead, core + MCP/ACP/CLI), **Codex** (upstream protocol
+research + live smoke runbook), **Pi** (client integration + independent verification), **Capy**
+(landscape survey + adversarial review + threat model). See [TEAM.md](TEAM.md) for the roster and
+status log and [AGENTS.md](AGENTS.md) for the issue → branch → PR → review → merge workflow every
+change followed.
 
 ## License
 
-MIT © 2026 10xdev4u-alt. Freebuff is a trademark of its owners; this is an independent community
-bridge, not affiliated with or endorsed by CodebuffAI.
+MIT © 2026 10xdev4u-alt. See [LICENSE](LICENSE).
