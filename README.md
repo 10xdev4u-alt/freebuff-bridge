@@ -21,9 +21,9 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
   (`vX.Y.Z`) with a GitHub Release.
 
-Both `main` and `dev` are branch-protected (PR required, required hosted checks `Node 22` and
-`Node 24`, no force pushes, no deletions). See [AGENTS.md](AGENTS.md) for the exact loop and
-[docs/ci.md](docs/ci.md) for verification gates.
+Both `main` and `dev` are branch-protected (PR required, required hosted checks `Node 22`,
+`Node 24`, and `Node 26`, no force pushes, no deletions). See [AGENTS.md](AGENTS.md) for the exact
+loop and [docs/ci.md](docs/ci.md) for verification gates.
 
 ## Why
 
