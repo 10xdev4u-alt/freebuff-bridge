@@ -186,7 +186,7 @@ Two mutually exclusive flags turn the diff into a gate for CI and release automa
 | Code | Meaning |
 | ---: | --- |
 | 0 | `inspect`: completed with `ok: true` (warnings allowed). `diff`: both inspections `ok` and no policy flag triggered (whether or not changes were found without a policy flag). |
-| 1 | Input invalid, extraction failed/timed out, or either inspection produced `error` warnings (`ok: false`); `diff` still prints its report with `result: FAILED` (takes precedence over exit 3). |
+| 1 | **Thrown failure** (invalid/missing input, extraction failed/timed out): error on stderr, no report on stdout. **Completed inspection with `error` warnings (`ok: false`)**: report still printed with `result: FAILED`. In `diff` either shape exits 1 and takes precedence over exit 3. |
 | 2 | Usage error (missing/extra target, unknown option or subcommand, both policy flags). |
 | 3 | `appimage diff` policy triggered: `--fail-on-change` with any change, or `--fail-on-signal` with at least one `expected: false` change. |
 

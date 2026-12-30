@@ -44,10 +44,15 @@ push-only CodeQL code scanning. Default `appimage diff` behavior and JSON schema
 ### Verification
 
 - 106 automated tests at release (101 + 5 release-check suites). `npm run verify:release --
-  --appimage <0.0.213>` → exit 0, **28/28 checks** (17 static, 3 commands, 4 pack, 4 AppImage);
+  --appimage <0.0.213>` → exit 0, **29/29 checks** (18 static, 3 commands, 4 pack, 4 AppImage);
   pack `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
   `dist/release-check.*`); real 0.0.213 AppImage inspect + diff-vs-self clean, SHA-256 unchanged,
   no temp leftovers.
+- CodeRabbit review of release PR #80 led to verified fixes in #85: gating examples use
+  `node dist/cli.js` + `mkdir -p out` + a fallback exit arm, the expected-tag example uses an
+  expected field, the link parser handles angle-bracket/balanced-parenthesis destinations, and
+  `test/cli.test.ts` pins are checked independently for `--version` and doctor report (new static
+  check). Re-run gate: **29/29**.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77/#82 and `dev`
   pushes `50b4147` (run `52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`),
   `40ef30c` (`52827214130`), `9da56cb` (`52829712074`), `fe5f0ce` (`52832082976`).
