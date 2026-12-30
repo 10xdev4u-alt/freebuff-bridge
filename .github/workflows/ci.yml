@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -56,7 +57,7 @@ jobs:
             const parsed = JSON.parse(out);
             const entry = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
             const files = entry.files.map((f) => f.path);
-            const required = ["dist/cli.js", "dist/acp-server.js", "dist/mcp-server.js", "dist/doctor.js", "README.md", "LICENSE"];
+            const required = ["dist/cli.js", "dist/acp-server.js", "dist/mcp-server.js", "dist/doctor.js", "dist/appimage.js", "README.md", "LICENSE"];
             const missing = required.filter((file) => !files.includes(file));
             const forbidden = files.filter((file) => file.startsWith("test/") || file.startsWith("src/") || file.includes("node_modules"));
             if (missing.length || forbidden.length) {
