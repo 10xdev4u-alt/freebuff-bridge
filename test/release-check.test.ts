@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+import {
+  collectMarkdownFiles,
+  escapeRegex,
+  extractMarkdownLinkTargets,
+  findMissingRelativeLinks,
+  runReleaseVerifyCli,
+  runStaticReleaseChecks,
+  validatePackJson,
+  type ReleaseCheck,
+} from '../src/release-check.js';
+
+function writeFile(root: string, rel: string, content: string): void {
+  const target = path.join(root, rel);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, `${content}\n`);
+}
+
+function makeFixture(version = '1.2.3'): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-release-check-'));
+  writeFile(root, 'package.json', JSON.stringify({ name: 'freebuff-bridge', version }, null, 2));
+  writeFile(
+    root,
+    'package-lock.json',
+    JSON.stringify({ name: 'freebuff-bridge', version, lockfileVersion: 3, packages: { '': { name: 'freebuff-bridge', version } } }, null, 2),
+  );
+  writeFile(root, 'src/version.ts', `export const VERSION = '${version}';`);
+  writeFile(root, 'src/app.ts', 'export const value = 1;');
+  writeFile(root, 'CHANGELOG.md', `# Changelog\n\n## [Unreleased]\n\n## [${version}] — 2026-01-02\n\n- test entry`);
+  writeFile(root, `docs/release-notes-v${version}.md`, `# Freebuff Bridge v${version} — test\n\nReleased 2026-01-02.`);
+  writeFile(root, 'docs/release-notes-v1.2.2.md', '# Freebuff Bridge v1.2.2 — previous\n');
+  writeFile(
+    root,
+    'README.md',
+    `# Freebuff Bridge\n\n> **Status: \`v${version}\` released (2026-01-02).**\n\n- **\`main\`** — production only. Currently \`v${version}\`.\n\nSee [docs](docs/cli.md) and [release notes](docs/release-notes-v${version}.md).`,
+  );
+  writeFile(
+    root,
+    'docs/cli.md',
+    `# CLI\n\n\`\`\`text\nfreebuff-bridge ${version} doctor\n\`\`\`\n\n\`\`\`json\n{ "bridge": { "name": "freebuff-bridge", "version": "${version}" } }\n\`\`\`\n\nv${version} is not published to npm.\n\nSee [README](../README.md).`,
+  );
+  writeFile(root, 'test/cli.test.ts', `// bridge ${version}\nassert.equal(version.stdout, '${version}\\n');\nassert.equal(report.bridge.version, '${version}');`);
+  writeFile(root, 'test/mcp-server.test.ts', `assert.match(textOf(result), /freebuff-bridge ${escapeRegex(version)}/);`);
+  writeFile(root, 'AGENTS.md', '# Agents\n\nSee [README](README.md).');
+  return root;
+}
+
+function check(checks: ReleaseCheck[], name: string): ReleaseCheck {
+  const match = checks.find((item) => item.name === name);
+  assert.ok(match, `expected check ${name} in ${checks.map((item) => item.name).join(', ')}`);
+  return match;
+}
+
+function captureCli(argv: string[]): { code: number; stdout: string; stderr: string } {
+  let stdout = '';
+  let stderr = '';
+  const code = runReleaseVerifyCli(argv, {
+    stdout: (chunk) => {
+      stdout += chunk;
+    },
+    stderr: (chunk) => {
+      stderr += chunk;
+    },
+  });
+  return { code, stdout, stderr };
+}
+
+test('static release checks pass on a consistent fixture', () => {
+  const root = makeFixture();
+  const checks = runStaticReleaseChecks(root);
+  assert.deepEqual(
+    checks.filter((item) => !item.ok),
+    [],
+    'all static checks should pass',
+  );
+  assert.equal(check(checks, 'version.package').detail, '1.2.3');
+  assert.equal(check(checks, 'version.package_lock_root').ok, true);
+  assert.equal(check(checks, 'version.package_lock_package').ok, true);
+  assert.equal(check(checks, 'version.source').ok, true);
+  assert.equal(check(checks, 'changelog.section').ok, true);
+  assert.equal(check(checks, 'release_notes.file').ok, true);
+  assert.equal(check(checks, 'readme.status').ok, true);
+  assert.equal(check(checks, 'readme.main').ok, true);
+  assert.equal(check(checks, 'cli_doc.doctor').ok, true);
+  assert.equal(check(checks, 'tests.cli_version').ok, true);
+  assert.equal(check(checks, 'tests.cli_doctor_version').ok, true);
+  assert.equal(check(checks, 'tests.mcp_version').ok, true);
+  assert.equal(check(checks, 'version.no_stale').ok, true);
+  assert.match(check(checks, 'docs.links').detail, /markdown files checked/);
+});
+
+test('static release checks catch version, changelog, release-note, stale and link drift', () => {
+  // package-lock root mismatch
+  const lockRoot = makeFixture();
+  const lockPath = path.join(lockRoot, 'package-lock.json');
+  fs.writeFileSync(lockPath, fs.readFileSync(lockPath, 'utf8').replace('"version": "1.2.3"', '"version": "9.9.9"'));
+  assert.equal(check(runStaticReleaseChecks(lockRoot), 'version.package_lock_root').ok, false);
+
+  // src/version.ts drift
+  const sourceRoot = makeFixture();
+  writeFile(sourceRoot, 'src/version.ts', "export const VERSION = '1.2.4';");
+  const sourceResult = check(runStaticReleaseChecks(sourceRoot), 'version.source');
+  assert.equal(sourceResult.ok, false);
+  assert.match(sourceResult.detail, /1\.2\.4.*expected 1\.2\.3/);
+
+  // tests not updated for the new version
+  const testsRoot = makeFixture();
+  writeFile(testsRoot, 'test/cli.test.ts', "assert.equal(version.stdout, '0.0.1\\n');");
+  writeFile(testsRoot, 'test/mcp-server.test.ts', 'assert.match(textOf(result), /freebuff-bridge 0\\.0\\.1/);');
+  const testsChecks = runStaticReleaseChecks(testsRoot);
+  assert.equal(check(testsChecks, 'tests.cli_version').ok, false);
+  assert.equal(check(testsChecks, 'tests.cli_doctor_version').ok, false);
+  assert.equal(check(testsChecks, 'tests.mcp_version').ok, false);
+
+  // only the --version assertion drifted while the doctor assertion still matches
+  const typoRoot = makeFixture();
+  const typoPath = path.join(typoRoot, 'test', 'cli.test.ts');
+  fs.writeFileSync(typoPath, fs.readFileSync(typoPath, 'utf8').replace("'1.2.3\\n'", "'1.2.4\\n'"));
+  const typoChecks = runStaticReleaseChecks(typoRoot);
+  assert.equal(check(typoChecks, 'tests.cli_version').ok, false);
+  assert.equal(check(typoChecks, 'tests.cli_doctor_version').ok, true);
+  assert.equal(check(typoChecks, 'tests.mcp_version').ok, true);
+
+  // missing release notes
+  const notesRoot = makeFixture();
+  fs.rmSync(path.join(notesRoot, 'docs', 'release-notes-v1.2.3.md'));
+  const notesResult = check(runStaticReleaseChecks(notesRoot), 'release_notes.file');
+  assert.equal(notesResult.ok, false);
+  assert.match(notesResult.detail, /docs\/release-notes-v1\.2\.3\.md/);
+
+  // changelog heading mismatch
+  const changelogRoot = makeFixture();
+  writeFile(changelogRoot, 'CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n## [1.2.3] - 2026-01-02\n');
+  const changelogResult = check(runStaticReleaseChecks(changelogRoot), 'changelog.section');
+  assert.equal(changelogResult.ok, false);
+
+  // broken relative link
+  const linkRoot = makeFixture();
+  fs.appendFileSync(path.join(linkRoot, 'README.md'), '\n[broken](docs/missing.md)\n');
+  const linkResult = check(runStaticReleaseChecks(linkRoot), 'docs.links');
+  assert.equal(linkResult.ok, false);
+  assert.match(linkResult.detail, /README\.md -> docs\/missing\.md/);
+
+  // stale prior version in source/test
+  const staleRoot = makeFixture();
+  fs.appendFileSync(path.join(staleRoot, 'src', 'app.ts'), '\nexport const old = "1.2.2";\n');
+  const staleResult = check(runStaticReleaseChecks(staleRoot), 'version.no_stale');
+  assert.equal(staleResult.ok, false);
+  assert.match(staleResult.detail, /src\/app\.ts contains prior version 1\.2\.2/);
+});
+
+test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-release-links-'));
+  writeFile(root, 'README.md', '# Readme');
+  writeFile(root, 'docs/guide.md', '# Guide\n\nSee [readme](../README.md#top), [web](https://example.com/x), [anchor](#section), [mail](mailto:a@b.c).');
+  const targets = extractMarkdownLinkTargets('[a](docs/x.md) [b](<docs/y.md>) [c](https://e.test)\n[ref]: ../z.md');
+  assert.deepEqual(targets, ['docs/x.md', 'docs/y.md', 'https://e.test', '../z.md']);
+  assert.deepEqual(
+    extractMarkdownLinkTargets('[spaced](<docs/missing guide.md>) [parens](docs/guide(v2).md) [title](docs/x.md "Title")'),
+    ['docs/missing guide.md', 'docs/guide(v2).md', 'docs/x.md'],
+  );
+  assert.deepEqual(collectMarkdownFiles(root), ['README.md', 'docs/guide.md']);
+  assert.deepEqual(findMissingRelativeLinks(root, 'docs/guide.md', fs.readFileSync(path.join(root, 'docs/guide.md'), 'utf8')), []);
+
+  writeFile(root, 'docs/guide(v2).md', '# Parens guide');
+  const missing = findMissingRelativeLinks(
+    root,
+    'docs/guide.md',
+    'See [one](missing.md) and [two](../nope.md#x) and [ok](guide(v2).md)\n[ref]: ../also-missing.md\n[spaced](<missing dir/x.md>) [parens](missing(v3).md) [title](missing.md "t")',
+  );
+  assert.deepEqual(missing, ['../also-missing.md', '../nope.md#x', 'missing dir/x.md', 'missing(v3).md', 'missing.md']);
+});
+
+test('validatePackJson enforces required files, forbidden paths, version and shape', () => {
+  const required = ['dist/cli.js', 'dist/acp-server.js', 'dist/mcp-server.js', 'dist/doctor.js', 'dist/appimage.js', 'README.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'package.json'];
+  const valid = [{ name: 'freebuff-bridge', version: '1.2.3', files: [...required.map((file) => ({ path: file })), { path: 'dist/appimage.d.ts' }] }];
+  assert.deepEqual(
+    validatePackJson(valid, '1.2.3').filter((item) => !item.ok),
+    [],
+  );
+
+  const missing = validatePackJson([{ name: 'freebuff-bridge', version: '1.2.3', files: required.filter((file) => file !== 'dist/appimage.js').map((file) => ({ path: file })) }], '1.2.3');
+  const missingCheck = check(missing, 'pack.required');
+  assert.equal(missingCheck.ok, false);
+  assert.match(missingCheck.detail, /dist\/appimage\.js/);
+
+  const forbidden = validatePackJson([{ name: 'freebuff-bridge', version: '1.2.3', files: [...required.map((file) => ({ path: file })), { path: 'test/appimage.test.ts' }, { path: 'node_modules/x/index.js' }] }], '1.2.3');
+  const forbiddenCheck = check(forbidden, 'pack.forbidden');
+  assert.equal(forbiddenCheck.ok, false);
+  assert.match(forbiddenCheck.detail, /test\/appimage\.test\.ts/);
+  assert.match(forbiddenCheck.detail, /node_modules\/x\/index\.js/);
+
+  assert.equal(check(validatePackJson(valid, '9.9.9'), 'pack.version').ok, false);
+  assert.equal(check(validatePackJson({}, '1.2.3'), 'pack.json').ok, false);
+});
+
+test('runReleaseVerifyCli handles --help, --skip-commands, failures and usage errors', () => {
+  const root = makeFixture();
+  const help = captureCli(['--help']);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /Usage: npm run verify:release/);
+  assert.match(help.stdout, /--appimage <path>/);
+
+  const passing = captureCli(['--root', root, '--skip-commands']);
+  assert.equal(passing.code, 0, passing.stdout + passing.stderr);
+  assert.equal(passing.stderr, '');
+  assert.match(passing.stdout, /\[PASS\] version\.package: 1\.2\.3/);
+  assert.match(passing.stdout, /summary: \d+ pass, 0 fail/);
+
+  const brokenRoot = makeFixture();
+  fs.rmSync(path.join(brokenRoot, 'docs', 'release-notes-v1.2.3.md'));
+  const failing = captureCli(['--root', brokenRoot, '--skip-commands']);
+  assert.equal(failing.code, 1);
+  assert.match(failing.stdout, /\[FAIL\] release_notes\.file:/);
+  assert.match(failing.stdout, /\[FAIL\] release_notes\.version:/);
+  assert.match(failing.stdout, /\[FAIL\] docs\.links:/);
+  assert.match(failing.stdout, /summary: \d+ pass, 3 fail/);
+
+  const unknown = captureCli(['--bogus']);
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.stderr, /unknown verify:release option/);
+  const missingValue = captureCli(['--appimage']);
+  assert.equal(missingValue.code, 2);
+  assert.match(missingValue.stderr, /--appimage requires a path/);
+});

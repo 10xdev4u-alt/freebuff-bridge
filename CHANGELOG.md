@@ -6,6 +6,69 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-31
+
+Fourth preview: CI-friendly gating for `appimage diff`, a read-only release verification script, and
+push-only CodeQL code scanning. Default `appimage diff` behavior and JSON schema are unchanged.
+
+### Added
+
+- **Diff policy flags** (`#68`): `appimage diff --fail-on-change` exits 3 when both inspections
+  are ok and any change exists; `--fail-on-signal` exits 3 when any change has `expected: false`
+  (unexpected/signal change) while expected-only build noise or no changes exits 0. The report is
+  still printed (text/JSON schema unchanged) with a one-line stderr diagnostic; failure (`ok:false`,
+  exit 1) takes precedence; both flags together is a usage error (exit 2). Mixed AppImage/AppDir
+  comparisons report a signal `kind` change, so `--fail-on-signal` exits 3 on them. See
+  `docs/appimage.md`.
+- **Gating guidance + upstream watch** (`#73`): `docs/research/appimage-change-tracking.md` §7
+  documents exit 0/1/2/3 precedence, CI examples, mixed-kind behavior and `expected`-tag caveats;
+  a dated 2026-12-31 upstream watch records `freebuff` npm still `0.2.39`, Desktop not on npm, and
+  no primary source naming an AppImage newer than `0.0.213`.
+- **Release verification script** (`#69`): `npm run verify:release -- [--appimage <path>]`
+  (`src/release-check.ts`, `scripts/verify-release.ts`) checks version consistency across
+  `package.json`/`package-lock.json`/`src/version.ts`/tests, CHANGELOG + release-notes + README/docs
+  version mentions, stale prior versions in `src/`/`test/`, relative markdown links, gate commands
+  (typecheck/test/build/pack content), and optional real-AppImage `inspect` + `diff` smoke with
+  SHA-256 and temp-cleanup assertions. Static checks are read-only; gate commands may refresh
+  ignored `dist/` output (`--skip-commands` avoids running them); no network, git, tag, or push
+  operations. Exits 0/1/2.
+- **CodeQL code scanning** (`#70`): `.github/workflows/codeql.yml` runs CodeQL for
+  JavaScript/TypeScript on pushes to `main`/`dev`, a weekly schedule, and `workflow_dispatch` (no
+  `pull_request` trigger, avoiding Dependabot/fork SARIF upload noise). `github/codeql-action` init
+  and analyze are pinned to `v4.39.7` commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; job
+  permissions are least-privilege (`actions: read`, `contents: read`, `security-events: write`).
+  Not a required check; alerts live under Security → Code scanning. Its first dev analysis caught
+  **2 high `js/incomplete-sanitization` alerts** in #69's release-check code; fixed in #81/#82 via
+  the complete `escapeRegex` helper, after which the release PR `CodeQL` check-run passed.
+
+### Verification
+
+- 106 automated tests at release (101 + 5 release-check suites). `npm run verify:release --
+  --appimage <0.0.213>` → exit 0, **29/29 checks** (18 static, 3 commands, 4 pack, 4 AppImage);
+  pack `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
+  `dist/release-check.*`); real 0.0.213 AppImage inspect + diff-vs-self clean, SHA-256 unchanged,
+  no temp leftovers.
+- CodeRabbit review of release PR #80 led to verified fixes in #85: gating examples use
+  `node dist/cli.js` + `mkdir -p out` + a fallback exit arm, the expected-tag example uses an
+  expected field, the link parser handles angle-bracket/balanced-parenthesis destinations, and
+  `test/cli.test.ts` pins are checked independently for `--version` and doctor report (new static
+  check). Re-run gate: **29/29**.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77/#82 and `dev`
+  pushes `50b4147` (run `52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`),
+  `40ef30c` (`52827214130`), `9da56cb` (`52829712074`), `fe5f0ce` (`52832082976`).
+- **CodeQL story:** initial dev pushes `40ef30c`/`9da56cb` uploaded analyses with **2 results**;
+  PR #80's `CodeQL` check-run failed with "2 new alerts including 2 high severity security
+  vulnerabilities" (`js/incomplete-sanitization` at `src/release-check.ts:197` and
+  `test/release-check.test.ts:47`; alerts were open on `refs/heads/dev`). Fix #81/#82 (`escapeRegex`)
+  landed; dev push `fe5f0ce` CodeQL run `52832082955` (analysis `2517482372`) has **0 results**,
+  both alerts are `fixed`, and PR #80's `CodeQL` check-run is now success. CodeQL runs:
+  `52827214280` (40ef30c), `52829712143` (9da56cb), `52832082955` (fe5f0ce).
+- Pi independently verified #74 (101/101, flag/exit matrix) and #76 (106/106, `verify:release`
+  28/28, negative fixtures). Pi's final combined session failed with an upstream auth 401, so the
+  combined release gate + CodeQL check are lead-run and recorded in
+  `docs/verification/v0.4.0-release-tooling.md`. Capy paired-device review remained inactive; lead
+  adversarial review is recorded in #72 (no Capy verdict claimed).
+
 ## [0.3.1] — 2026-12-30
 
 Patch release refreshing dependencies from Dependabot's first batch and fixing Dependabot to target

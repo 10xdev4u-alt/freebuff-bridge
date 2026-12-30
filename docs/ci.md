@@ -1,6 +1,7 @@
 # Continuous integration
 
-Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) · Code scanning:
+[`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) (push-only, weekly, manual)
 
 ## Triggers
 
@@ -43,10 +44,14 @@ advisory database; run it manually when changing dependencies.
   the config on `main`; the first four PRs were retargeted manually.)
 - **Node 26** is part of the matrix (matches the local Node 26.12.0) and is a required check on
   `main` and `dev`.
-- **CodeQL / code scanning — evaluated, deferred.** Workflow-based CodeQL needs
-  `security-events: write` and its SARIF upload can fail noisily on Dependabot/fork PRs; it is not
-  worth a flaky gate today. Revisit with GitHub's default setup or a validated push-only workflow.
-  `tsc --noEmit` (strict) plus the test suite remain the static gate.
+- **CodeQL / code scanning — push-only workflow.** `.github/workflows/codeql.yml` analyzes
+  JavaScript/TypeScript on pushes to `main` and `dev`, a weekly schedule, and `workflow_dispatch`
+  (no `pull_request` trigger, so Dependabot/fork PRs never hit SARIF upload permission issues).
+  `github/codeql-action/init` and `analyze` are pinned to `v4.39.7` commit
+  `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; job permissions are least-privilege (`actions: read`,
+  `contents: read`, `security-events: write`); `actions/checkout` reuses the `v7.0.1` pin above.
+  Code scanning is not a required check; alerts appear under Security → Code scanning.
+  `tsc --noEmit` (strict) plus the test suite remain the required static gate.
 
 ## Branch protection and the release gate
 
@@ -89,6 +94,41 @@ Hosted Actions is **live and green** on the public repository (2026-12-30):
   2026-12-30.
 - Historical note: v0.2.0 was verified while hosted runs were still blocked and used the local gate
   below; that limitation is recorded in the v0.2.0 release notes.
+
+## Release verification script
+
+`npm run verify:release -- [--skip-commands] [--appimage <path>] [--root <dir>]` (via
+`scripts/verify-release.ts`, `src/release-check.ts`) is a read-only pre-release gate that catches
+version/doc drift and package problems before a release PR:
+
+1. **Version consistency** — `package.json` === `package-lock.json` root + `packages[""]` ===
+   `src/version.ts` `VERSION`; semver shape; `CHANGELOG.md` has `## [<version>] — YYYY-MM-DD` and
+   `[Unreleased]`; `docs/release-notes-v<version>.md` exists and mentions the version;
+   `README.md` status/main lines and `docs/cli.md` doctor/JSON/packaging examples use the current
+   version; CLI/MCP tests pin the current version (independent `--version` and doctor-report
+   assertions in `test/cli.test.ts`); no prior release version (from `docs/release-notes-v*.md`)
+   appears in `src/` or `test/`.
+2. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
+   `SECURITY.md`, `docs/**/*.md`, and `examples/**/*.md`; ignores `http(s)`/`mailto`/anchors and
+   fails on missing local targets; inline destinations support `<angle brackets with spaces>` and
+   balanced parentheses, plus reference definitions.
+3. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
+   `npm run build`, then `npm pack --dry-run --json` content checks (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
+   `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no `src/`/`test/`/`node_modules`;
+   pack version matches).
+4. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
+   `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
+   unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
+
+Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
+The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
+the default gate commands may refresh ignored build output (`dist/`, pack cache) via
+`npm run build` / `npm pack` (`--skip-commands` avoids running them). Run it before every
+release PR, e.g.:
+
+```sh
+npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage
+```
 
 ## Local equivalent
 
@@ -161,3 +201,25 @@ blocked:
   6.26 s (`ok:true`, no warnings, no temp leftovers); original SHA-256 unchanged.
 - Release prep PR #66 and release PR #67 (this release) gate the change on the same required checks;
   `main` push CI must be green before tagging `v0.3.1`.
+
+### v0.4.0 release gate (2026-12-31, `npm run verify:release`)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **29 pass / 0 fail** (18 static, 3 commands, 4 pack, 4 AppImage); tests **106/106**; pack
+  `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
+  `dist/release-check.*`); real 0.0.213 inspect exit 0 (`ok:true`, no warnings), diff-vs-self exit 0
+  (`changed:false`), original SHA-256 `2cc970a4…455884` unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77/#82 and `dev`
+  pushes `50b4147` (`52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`), `40ef30c`
+  (`52827214130`), `9da56cb` (`52829712074`), `fe5f0ce` (`52832082976`).
+- **CodeQL:** dev push `40ef30c` run `52827214280` success; analysis `2517313335` had 2 results =
+  2 open high `js/incomplete-sanitization` alerts on `refs/heads/dev`, which GitHub's PR #80
+  `CodeQL` check-run surfaced ("2 new alerts including 2 high severity security vulnerabilities").
+  Fixed in #81/#82 (`escapeRegex`, merged `fe5f0ce`); dev push CodeQL run `52832082955` success,
+  analysis `2517482372` has **0 results**, both alerts `fixed`, and PR #80 `CodeQL` check-run is
+  success. (Initial default-branch alerts query showed 0 because `dev` is not the default branch.)
+- Release prep PR #79 and release PR #80 gate this version on the same required checks; `main`
+  push CI (and CodeQL on `main` push) must be green before tagging `v0.4.0`.
+- Pi independently verified #74/#76; Pi's final combined session failed upstream auth 401, so the
+  combined gate/CodeQL evidence above is lead-run. Capy paired-device review inactive; lead review
+  in #72. Full record: [verification/v0.4.0-release-tooling.md](verification/v0.4.0-release-tooling.md).

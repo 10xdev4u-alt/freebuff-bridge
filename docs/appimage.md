@@ -114,7 +114,7 @@ markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-
 ## Comparing two artifacts (`appimage diff`)
 
 ```sh
-freebuff-bridge appimage diff <before> <after> [--json]
+freebuff-bridge appimage diff <before> <after> [--json] [--fail-on-change] [--fail-on-signal]
 ```
 
 `appimage diff` runs the same offline inspection on both inputs (AppImage files or extracted AppDirs;
@@ -163,13 +163,32 @@ signatures (`file (N bytes)` / `dir (N entries)` / `(absent)`); and a sorted `wa
 output. See [docs/research/appimage-change-tracking.md](research/appimage-change-tracking.md) for
 how to read a diff (build noise vs meaningful signal, marker caveats).
 
+### Policy flags (`--fail-on-change`, `--fail-on-signal`)
+
+By default `appimage diff` exits 0 whenever both inspections are ok, even if changes were found.
+Two mutually exclusive flags turn the diff into a gate for CI and release automation:
+
+| Flag | Exit 3 when both inspections are ok and… | Exit 0 when both are ok and… |
+| --- | --- | --- |
+| `--fail-on-change` | `changed` is true (any change) | there are no changes |
+| `--fail-on-signal` | any change has `expected: false` (unexpected/signal change) | only `expected: true` build-noise changes, or no changes |
+
+- The report is still printed to stdout (text or `--json`, schema unchanged); a one-line diagnostic
+  goes to stderr when a policy triggers.
+- Precedence: usage errors exit 2 before inspection; inspection/extraction failure or either side
+  `ok: false` exits 1 even with a policy flag; exit 3 only applies when both sides are ok.
+- Passing both flags together is a usage error (exit 2).
+- Mixed AppImage/AppDir inputs report a `kind` change with `expected: false`, so `--fail-on-signal`
+  exits 3 on mixed-kind comparisons even when the shared fields match.
+
 ## Exit codes
 
 | Code | Meaning |
 | ---: | --- |
-| 0 | `inspect`: completed with `ok: true` (warnings allowed). `diff`: both inspections `ok` (whether or not changes were found). |
-| 1 | Input invalid, extraction failed/timed out, or either inspection produced `error` warnings (`ok: false`); `diff` still prints its report with `result: FAILED`. |
-| 2 | Usage error (missing/extra target, unknown option or subcommand). |
+| 0 | `inspect`: completed with `ok: true` (warnings allowed). `diff`: both inspections `ok` and no policy flag triggered (whether or not changes were found without a policy flag). |
+| 1 | **Thrown failure** (invalid/missing input, extraction failed/timed out): error on stderr, no report on stdout. **Completed inspection with `error` warnings (`ok: false`)**: report still printed with `result: FAILED`. In `diff` either shape exits 1 and takes precedence over exit 3. |
+| 2 | Usage error (missing/extra target, unknown option or subcommand, both policy flags). |
+| 3 | `appimage diff` policy triggered: `--fail-on-change` with any change, or `--fail-on-signal` with at least one `expected: false` change. |
 
 ## Limits
 

@@ -1,6 +1,6 @@
 # Reading `appimage diff` Results
 
-Status: research v2 · Owner: **Codex** · Issues: [#47](https://github.com/10xdev4u-alt/freebuff-bridge/issues/47), [#52](https://github.com/10xdev4u-alt/freebuff-bridge/issues/52) · 2026-12-30
+Status: research v3 · Owner: **Codex** · Issues: [#47](https://github.com/10xdev4u-alt/freebuff-bridge/issues/47), [#52](https://github.com/10xdev4u-alt/freebuff-bridge/issues/52), [#73](https://github.com/10xdev4u-alt/freebuff-bridge/issues/73) · 2026-12-31
 
 `freebuff-bridge appimage diff <before> <after>` compares two `AppImageInspectReport` objects. This
 document explains which field changes are **expected churn**, which are **meaningful signals**, how the
@@ -188,12 +188,142 @@ be masked. So an account-specific home path is not guaranteed redacted by conten
 
 ---
 
+## 7. Using diff as a gate
+
+**Verified** — PR [#74](https://github.com/10xdev4u-alt/freebuff-bridge/pull/74) head `d30c681` adds two
+mutually exclusive policy flags to `appimage diff`. `src/cli.ts` parses them before any inspection, prints
+the report either way (text or `--json`, schema unchanged), and only then decides the exit code.
+
+| Exit | When | Lead with |
+| --- | --- | --- |
+| `0` | Both inspections ok, and the active policy did not trip | Clean — for `--fail-on-change`, literally no changes |
+| `1` | Extraction/inspection failed, or either side has `ok: false` | A broken input, not a Freebuff finding |
+| `2` | Usage error: both flags together, wrong positional count, unknown option | Your invocation, not the artifact |
+| `3` | Both sides `ok`, and the active policy tripped | The gate firing — changes exist, or signal changes exist |
+
+**Precedence** (verified in `src/cli.ts`): `2` (argument parsing) → `1` (`!report.ok` returns before the
+policy check) → `3` → `0`. So a flag never masks a broken inspection, and a broken inspection never reads
+as a policy failure in CI logs. Note the two exit-1 shapes: a thrown failure (missing path, invalid
+input, extraction error) writes an error to stderr and **no report** to stdout; an inspection that
+completes with `ok: false` still prints a report with `result: FAILED` to stdout and exits 1.
+
+| Flag | Exits `3` when | Stays `0` when |
+| --- | --- | --- |
+| `--fail-on-change` | `report.changed` — any change at all, including expected-only churn | No changes |
+| `--fail-on-signal` | `changes.filter(c => !c.expected).length > 0` | Only `expected: true` rows, or no changes |
+
+On a trip, the report is still on stdout and one line goes to stderr — exact strings:
+
+```text
+freebuff-bridge: appimage diff policy triggered (--fail-on-change): 10 change(s) found.
+freebuff-bridge: appimage diff policy triggered (--fail-on-signal): 2 unexpected change(s) found.
+```
+
+### CI examples
+
+**Both positionals must be artifacts, not reports.** `diffAppImages` runs `inspectAppImage` on each
+argument (`src/appimage.ts`), so it takes an `.AppImage` file or an extracted AppDir directory. It cannot
+read a `--json` report from a previous run — feed it the artifacts themselves.
+
+**Signal gate — the default choice for tracking upstream.** A version bump, new hashes and a moved
+`size` pass; anything on the signal set (§1) fails.
+
+```bash
+mkdir -p out || exit 1
+set +e                      # exit 3 is a finding, not a crash — never let -e swallow the report
+node dist/cli.js appimage diff Freebuff-0.0.213.AppImage Freebuff-0.0.214.AppImage \
+  --fail-on-signal --json > out/diff.json 2> out/diff.err
+code=$?
+case "$code" in
+  0) echo "clean: expected churn only" ;;
+  3) echo "policy finding"; cat out/diff.err; jq '[.changes[] | select(.expected == false)]' out/diff.json ;;
+  1) echo "broken artifact or inspection failure"; cat out/diff.err; exit 1 ;;
+  2) echo "usage error — check the two paths and flags"; exit 2 ;;
+  *) echo "unexpected exit $code"; exit "$code" ;;
+esac
+```
+
+GitHub Actions equivalent (a `run:` block is bash by default, so the same `set +e` applies):
+
+```yaml
+- run: |
+    mkdir -p out || exit 1
+    set +e
+    node dist/cli.js appimage diff old/Freebuff.AppImage new/Freebuff.AppImage \
+      --fail-on-signal --json > out/diff.json 2> out/diff.err
+    code=$?
+    cat out/diff.err
+    case "$code" in
+      0) echo "no unexpected changes" ;;
+      3) echo "::error::unexpected Freebuff change"; jq -c '.changes[] | select(.expected==false)' out/diff.json; exit 1 ;;
+      1) echo "::error::inspection failed"; exit 1 ;;
+      2) echo "::error::bad invocation"; exit 1 ;;
+      *) echo "::error::unexpected exit $code"; exit 1 ;;
+    esac
+```
+
+Mapping `3` to a failing step is your call: the *gate* did its job, so fail the job and keep `out/diff.json`
+as the artifact. Note the `jq` filter — the report is still the full change list, `expected: true` rows
+included.
+
+**Change gate — for release review, not upstream watch.** `--fail-on-change` trips on the ten-field
+release treadmill every release, so it only earns its keep when you expect *no* new artifact —
+re-inspecting the same version twice, or asserting a repack is shape-identical. Compare two AppDirs or two
+AppImages; **never mix them**, or `kind` alone trips the policy:
+
+```bash
+set +e
+node dist/cli.js appimage diff cached/0.0.213.AppImage fresh/0.0.213.AppImage --fail-on-change
+code=$?
+# 0 = no change at all · 3 = something changed (read the report) · 1 = broken input · 2 = usage
+```
+
+Mix the kinds and the run is not comparable: either flag exits `3` on the `kind` row plus the
+`Input kinds differ (appdir vs appimage); appimage.* fields are not compared.` note. That `3` is not
+evidence of a Freebuff change — fix the inputs.
+
+**Expected tags are the whole mechanism.** `--fail-on-signal` is exactly "did anything leave the
+`expected: true` set", so the flag is only as good as the tagging in §1/§6. If upstream starts churning a
+field we tag `expected` today (say `identity.version` or `buildInfo.builtAt`), the gate goes quiet —
+that is a tagging bug to fix here, not a reason to reach for `--fail-on-change`.
+
+**Mixed kinds trip the signal gate by design.** `add('kind', …)` carries no `expected` argument, so a
+`kind` change is `expected: false`; `--fail-on-signal` exits `3` on any AppImage↔AppDir comparison even
+when every shared field matches. Verified in `src/appimage.ts`. Compare like with like, or expect a
+guaranteed `3`.
+
+**What the gate does not do.** It does not classify. A tripped `--fail-on-signal` says "something outside
+the expected set moved", not "upstream regressed" — a marker flip, a resource appearing, or a `warnings`
+change all land in the same bucket (§3, §6). Always read `out/diff.json` for the `expected: false` rows
+before writing a finding.
+
+---
+
+## Upstream watch (2026-12-31)
+
+Cheap primary-source checks only; no binary downloads, no appliance of the flags to new artifacts.
+
+| Signal | Source | Result |
+| --- | --- | --- |
+| `npm` CLI version | `npm view freebuff version dist-tags time.modified` | **Verified** — `0.2.39`, `latest` → `0.2.39`, registry modified `2026-12-11T20:10:44Z`. No npm release since this doc's baseline. |
+| Desktop package on npm | `npm view @codebuff/freebuff-desktop version` | **Verified absent** — `E404`. Desktop is not distributed through the public npm registry, so npm tells us nothing about AppImage releases. |
+| Upstream tags | `gh api repos/CodebuffAI/freebuff/tags` | **Verified** — newest tag `v1.0.679`; snapshot commit `ebd3b20e` is `2026-12-27T09:14:11Z`. Tags are unrelated to the Desktop `0.0.x` line. |
+| Upstream GitHub Releases | `gh api repos/CodebuffAI/freebuff/releases` | **Verified shape** — the only release objects are prereleases (`v1.0.420-beta.185`, `2025-10-21`); no non-prerelease release objects exist. Releases are not the shipping channel now. |
+| New Desktop/AppImage build | — | **Unavailable** — no primary source checked names an AppImage after `0.0.213`. Treat `0.0.213` as the current baseline until an official artifact hash is published. |
+
+Net: nothing upstream moved in a way this document must react to. Re-run the npm and tags commands above
+before the next baseline refresh; do not infer an AppImage bump from a `v1.0.x` tag.
+
+---
+
 ## Sources
 
 - `src/appimage.ts` @ PR [#51](https://github.com/10xdev4u-alt/freebuff-bridge/pull/51) head `334560b` —
   `AppImageInspectReport`, `detectMarkers`, `diffAppImageReports`, `resourceSignature`, `warningsSignature`.
+- `src/cli.ts` @ PR [#74](https://github.com/10xdev4u-alt/freebuff-bridge/pull/74) head `d30c681` —
+  `--fail-on-change` / `--fail-on-signal` parsing, mutual exclusion, policy precedence, stderr diagnostics.
+- `docs/appimage.md` @ same commit — the policy-flags and exit-code tables this section mirrors.
 - `src/redact.ts` @ same commit — `redactString`, `redactValue` caps.
-- `docs/appimage.md` — safety model, reported fields, marker disclaimer.
 - [appimage-0.0.213.md](appimage-0.0.213.md) — the 0.0.213 baseline values cited throughout.
 - `test/appimage.test.ts` — synthetic AppDir fixtures used by the inspector tests.
 
