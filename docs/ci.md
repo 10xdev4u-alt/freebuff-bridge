@@ -224,3 +224,23 @@ blocked:
 - Pi independently verified #74/#76; Pi's final combined session failed upstream auth 401, so the
   combined gate/CodeQL evidence above is lead-run. Capy paired-device review inactive; lead review
   in #72. Full record: [verification/v0.4.0-release-tooling.md](verification/v0.4.0-release-tooling.md).
+
+### v0.5.0 release gate (2026-12-31, saved-report baselines)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **29 pass / 0 fail** (18 static, 3 commands, 4 pack, 4 AppImage); tests **110/110**; 36 markdown
+  files link-checked; pack `freebuff-bridge-0.5.0.tgz` 59 files (106,924 B packed, 463,729 B
+  unpacked, includes `dist/release-check.*`); real 0.0.213 inspect exit 0 + diff-vs-self exit 0
+  (`changed:false`), SHA-256 `2cc970a4…455884` unchanged, no temp leftovers. Real baseline
+  roundtrip: `inspect --json` → 2,525-byte report → `diff report.json Freebuff-0.0.213.AppImage
+  --json` exit 0 in 6.13 s (`ok:true`, `changed:false`); report-vs-itself SAME with no execution.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #91 (`828e3a7`), #93
+  (`0b7112c`), #94 (`cd60f2b`), #95 (`20cb720`) and `dev` pushes `519d669` (CI `52840735794`,
+  CodeQL `52840735817`), `6fcb4bc` (CI `52842695181`, CodeQL `52842695348`), `01e4524` (CI
+  `52844604710`), `734cfee` (CI `52845345317`, CodeQL `52845345329`); CodeQL analyses 0 results.
+  Release prep PR #97 and release PR #98 gate this version; `main` push CI + CodeQL must be green
+  before tagging `v0.5.0`.
+- Team availability recorded honestly: Pi provider auth failed twice (401), Capy paired-device
+  inactive, Codex daily cap `$0.50` reached; #88 docs and the v0.5.0 verification record are
+  lead-authored; no independent Pi/Capy verdict is claimed. Lead review is in #90; full record:
+  [verification/v0.5.0-baseline-diff.md](verification/v0.5.0-baseline-diff.md).
