@@ -219,28 +219,63 @@ freebuff-bridge: appimage diff policy triggered (--fail-on-signal): 2 unexpected
 
 ### CI examples
 
+**Both positionals must be artifacts, not reports.** `diffAppImages` runs `inspectAppImage` on each
+argument (`src/appimage.ts`), so it takes an `.AppImage` file or an extracted AppDir directory. It cannot
+read a `--json` report from a previous run — feed it the artifacts themselves.
+
 **Signal gate — the default choice for tracking upstream.** A version bump, new hashes and a moved
 `size` pass; anything on the signal set (§1) fails.
 
-```yaml
-- run: npm ci && npm run build
-- run: mkdir -p out
-      && ./dist/cli.js appimage inspect "Freebuff-$NEW.AppImage" --json > out/after.json
-      && ./dist/cli.js appimage diff baseline-0.0.213.json out/after.json --json > out/diff.json
-      || code=$?; [ "${code:-0}" -le 1 ]   # 3 is the finding, 1 is a broken artifact
+```bash
+set +e                      # exit 3 is a finding, not a crash — never let -e swallow the report
+./dist/cli.js appimage diff Freebuff-0.0.213.AppImage Freebuff-0.0.214.AppImage \
+  --fail-on-signal --json > out/diff.json 2> out/diff.err
+code=$?
+case "$code" in
+  0) echo "clean: expected churn only" ;;
+  3) echo "policy finding"; cat out/diff.err; jq '[.changes[] | select(.expected == false)]' out/diff.json ;;
+  1) echo "broken artifact or inspection failure"; cat out/diff.err; exit 1 ;;
+  2) echo "usage error — check the two paths and flags"; exit 2 ;;
+  *) echo "unexpected exit $code"; exit "$code" ;;
+esac
 ```
 
-That `|| code=$?` idiom is deliberate: with a policy flag, `3` means "report produced, gate tripped", so
-you cannot use bare `set -e`. Capture, then branch on `0|1|2|3`.
+GitHub Actions equivalent (a `run:` block is bash by default, so the same `set +e` applies):
+
+```yaml
+- run: |
+    set +e
+    ./dist/cli.js appimage diff old/Freebuff.AppImage new/Freebuff.AppImage \
+      --fail-on-signal --json > out/diff.json 2> out/diff.err
+    code=$?
+    cat out/diff.err
+    case "$code" in
+      0) echo "no unexpected changes" ;;
+      3) echo "::error::unexpected Freebuff change"; jq -c '.changes[] | select(.expected==false)' out/diff.json; exit 1 ;;
+      1) echo "::error::inspection failed"; exit 1 ;;
+      2) echo "::error::bad invocation"; exit 1 ;;
+    esac
+```
+
+Mapping `3` to a failing step is your call: the *gate* did its job, so fail the job and keep `out/diff.json`
+as the artifact. Note the `jq` filter — the report is still the full change list, `expected: true` rows
+included.
 
 **Change gate — for release review, not upstream watch.** `--fail-on-change` trips on the ten-field
-release treadmill every single release, so it only earns its keep when you expect *no* new artifact —
-e.g. re-running the pipeline on the same version, or asserting a repack is byte-identical in shape:
+release treadmill every release, so it only earns its keep when you expect *no* new artifact —
+re-inspecting the same version twice, or asserting a repack is shape-identical. Compare two AppDirs or two
+AppImages; **never mix them**, or `kind` alone trips the policy:
 
 ```bash
-./dist/cli.js appimage diff cached/0.0.213.appdir fresh/0.0.213.AppImage --fail-on-change
-# exit 3 + "Input kinds differ (appdir vs appimage)" note → not comparable, fix the inputs
+set +e
+./dist/cli.js appimage diff cached/0.0.213.AppImage fresh/0.0.213.AppImage --fail-on-change
+code=$?
+# 0 = no change at all · 3 = something changed (read the report) · 1 = broken input · 2 = usage
 ```
+
+Mix the kinds and the run is not comparable: both flags exit `3` on the `kind` row plus the
+`Input kinds differ (appdir vs appimage); appimage.* fields are not compared.` note. That `3` is not
+evidence of a Freebuff change — fix the inputs.
 
 **Expected tags are the whole mechanism.** `--fail-on-signal` is exactly "did anything leave the
 `expected: true` set", so the flag is only as good as the tagging in §1/§6. If upstream starts churning a
