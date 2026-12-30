@@ -26,9 +26,10 @@ mutually exclusive flags turn it into a gate:
 - The full report is still printed to stdout (text or `--json`; JSON schema unchanged); a one-line
   diagnostic goes to stderr when a policy triggers
   (`freebuff-bridge: appimage diff policy triggered (--flag): N change(s) found.`).
-- Precedence: usage errors (exit 2, including both flags together before any inspection) →
-  invalid/extraction failure or either side `ok: false` (exit 1, report printed with
-  `result: FAILED`) → policy trigger (exit 3) → clean (exit 0).
+- Precedence: usage errors (exit 2, including both flags together before any inspection) → exit 1
+  (a **thrown** missing/invalid-input/extraction error prints an error on stderr with no stdout
+  report; a completed inspection with `ok: false` still prints its report with `result: FAILED`;
+  both take precedence over exit 3) → policy trigger (exit 3, report printed) → clean (exit 0).
 - Mixed AppImage/AppDir inputs report a `kind` change with `expected: false` and a note, so
   `--fail-on-signal` exits 3 on them even when every shared field matches; compare like with like.
 - `--fail-on-signal` is driven entirely by the `expected` tags documented in
@@ -48,9 +49,11 @@ Read-only pre-release verification (`src/release-check.ts` + `scripts/verify-rel
   `src/version.ts`; semver shape; `CHANGELOG.md` has `## [<version>] — YYYY-MM-DD` and
   `[Unreleased]`; `docs/release-notes-v<version>.md` exists and mentions the version; README
   status/main lines, `docs/cli.md` doctor/JSON/packaging examples and CLI/MCP tests all use the
-  current version; no prior release version appears in `src/` or `test/`.
+  current version (independent `--version` and doctor-report assertions in `test/cli.test.ts`);
+  no prior release version appears in `src/` or `test/`.
 - **Relative markdown links:** checks README/CHANGELOG/TEAM/AGENTS/SECURITY/docs/**/examples/**,
-  ignoring `http(s)`/`mailto`/anchors and failing on missing local targets.
+  ignoring `http(s)`/`mailto`/anchors and failing on missing local targets; inline destinations
+  support `<angle brackets with spaces>` and balanced parentheses, plus reference definitions.
 - **Gate commands** (unless `--skip-commands`): `npm run typecheck`, `npm test`, `npm run build`,
   and `npm pack --dry-run --json` content validation (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
   README/LICENSE/CHANGELOG/SECURITY/package.json; no `src/`/`test/`/`node_modules/`; version match).
@@ -126,7 +129,7 @@ Maintainers: `npm run verify:release -- --appimage <path>` before a release PR (
 ## Verification at release
 
 - **106 automated tests** (101 + 5 release-check suites); `npm run verify:release -- --appimage
-  ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`: exit 0, **28 pass / 0 fail** — 17 static
+  ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`: exit 0, **29 pass / 0 fail** — 18 static
   checks, typecheck/test/build, 4 pack checks, 4 real-AppImage checks. Pack
   `freebuff-bridge-0.4.0.tgz`: **59 files**, 100,177 bytes packed (428,529 bytes unpacked), includes
   `dist/release-check.*`; no `src/`, `test/`, or `node_modules/`.
@@ -140,13 +143,14 @@ Maintainers: `npm run verify:release -- --appimage <path>` before a release PR (
   after fix); alerts fixed; PR #80 `CodeQL` check-run success.
 - **Team verification:** Pi independently verified PR #74 (101/101 tests, full flag/exit matrix
   including real 0.0.213 vs itself, broken asar precedence, both-flag usage error) and PR #76
-  (106/106 tests, `verify:release` 28/28, four negative fixtures exit 1, read-only/network check;
-  its wording nit was fixed in `f4a7238`). Pi's final combined session hit an upstream auth 401
-  (`No access token found for Nous Portal login`), so the combined release gate and CodeQL check
-  were run by the lead and recorded in
+  (106/106 tests, `verify:release` 28/28 at that head, four negative fixtures exit 1,
+  read-only/network check; its wording nit was fixed in `f4a7238`). Pi's final combined session hit
+  an upstream auth 401 (`No access token found for Nous Portal login`), so the combined release
+  gate and CodeQL check were run by the lead and recorded in
   [docs/verification/v0.4.0-release-tooling.md](../docs/verification/v0.4.0-release-tooling.md).
-  Capy's paired-device review remained inactive; lead adversarial review is recorded in #72 and no
-  Capy verdict is claimed.
+  CodeRabbit's review of release PR #80 also found real doc/parser/assertion issues, fixed in #85
+  (29/29 gate after fixes). Capy's paired-device review remained inactive; lead adversarial review
+  is recorded in #72 and no Capy verdict is claimed.
 
 ## Known limits
 

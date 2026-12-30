@@ -91,17 +91,109 @@ function collectSourceAndTestFiles(root: string): string[] {
   return files.sort();
 }
 
-/** Extract raw link destinations from inline markdown links and reference definitions. */
+/** Extract link destinations from inline markdown links (incl. <...> and balanced parens) and reference definitions. */
 export function extractMarkdownLinkTargets(markdown: string): string[] {
   const targets: string[] = [];
-  const strip = (raw: string): string => (raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw);
-  const inline = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-  for (const match of markdown.matchAll(inline)) {
-    if (match[1]) targets.push(strip(match[1]));
+  const unescape = (raw: string): string => raw.replace(/\\([\\()<> ])/g, '$1');
+  let index = 0;
+  while (index < markdown.length) {
+    const openBracket = markdown.indexOf('[', index);
+    if (openBracket === -1) break;
+    let cursor = openBracket + 1;
+    let bracketDepth = 1;
+    while (cursor < markdown.length && bracketDepth > 0) {
+      const char = markdown[cursor]!;
+      if (char === '\\') {
+        cursor += 2;
+        continue;
+      }
+      if (char === '[') bracketDepth += 1;
+      else if (char === ']') bracketDepth -= 1;
+      cursor += 1;
+    }
+    if (bracketDepth !== 0 || markdown[cursor] !== '(') {
+      index = openBracket + 1;
+      continue;
+    }
+    cursor += 1;
+    while (cursor < markdown.length && /\s/.test(markdown[cursor]!)) cursor += 1;
+    let destination = '';
+    let parsed = false;
+    if (markdown[cursor] === '<') {
+      cursor += 1;
+      while (cursor < markdown.length) {
+        const char = markdown[cursor]!;
+        if (char === '\\' && cursor + 1 < markdown.length) {
+          destination += char + markdown[cursor + 1]!;
+          cursor += 2;
+          continue;
+        }
+        if (char === '>') {
+          cursor += 1;
+          parsed = true;
+          break;
+        }
+        if (char === '<' || char === '\n') break;
+        destination += char;
+        cursor += 1;
+      }
+    } else {
+      let parenDepth = 0;
+      parsed = true;
+      while (cursor < markdown.length) {
+        const char = markdown[cursor]!;
+        if (char === '\\' && cursor + 1 < markdown.length) {
+          destination += char + markdown[cursor + 1]!;
+          cursor += 2;
+          continue;
+        }
+        if (char === '(') {
+          parenDepth += 1;
+          destination += char;
+          cursor += 1;
+          continue;
+        }
+        if (char === ')') {
+          if (parenDepth === 0) break;
+          parenDepth -= 1;
+          destination += char;
+          cursor += 1;
+          continue;
+        }
+        if (parenDepth === 0 && /\s/.test(char)) break;
+        if (char === '<') {
+          parsed = false;
+          break;
+        }
+        destination += char;
+        cursor += 1;
+      }
+      if (parenDepth !== 0) parsed = false;
+    }
+    if (parsed) {
+      while (cursor < markdown.length && /\s/.test(markdown[cursor]!)) cursor += 1;
+      if (markdown[cursor] === '"' || markdown[cursor] === "'" || markdown[cursor] === '(') {
+        const closing = markdown[cursor] === '(' ? ')' : markdown[cursor]!;
+        cursor += 1;
+        while (cursor < markdown.length && markdown[cursor] !== closing) {
+          if (markdown[cursor] === '\\') cursor += 1;
+          cursor += 1;
+        }
+        if (cursor < markdown.length) cursor += 1;
+        while (cursor < markdown.length && /\s/.test(markdown[cursor]!)) cursor += 1;
+      }
+      if (markdown[cursor] === ')') {
+        if (destination) targets.push(unescape(destination));
+        index = cursor + 1;
+        continue;
+      }
+    }
+    index = openBracket + 1;
   }
-  const reference = /^\s*\[[^\]]+\]:\s*(\S+)/gm;
+  const reference = /^\s*\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))/gm;
   for (const match of markdown.matchAll(reference)) {
-    if (match[1]) targets.push(strip(match[1]));
+    const target = match[1] ?? match[2];
+    if (target) targets.push(unescape(target));
   }
   return targets;
 }
@@ -193,7 +285,10 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
 
   const cliTest = readText(path.join(root, 'test', 'cli.test.ts')) ?? '';
   const mcpTest = readText(path.join(root, 'test', 'mcp-server.test.ts')) ?? '';
-  add('tests.cli_version', cliTest.includes(`'${version}'`), `test/cli.test.ts pins ${version}`);
+  const versionAssertion = `version.stdout, '${version}\\n'`;
+  const doctorAssertion = `report.bridge.version, '${version}'`;
+  add('tests.cli_version', cliTest.includes(versionAssertion), `test/cli.test.ts --version assertion pins ${version}`);
+  add('tests.cli_doctor_version', cliTest.includes(doctorAssertion), `test/cli.test.ts doctor report assertion pins ${version}`);
   add('tests.mcp_version', mcpTest.includes(`freebuff-bridge ${escapeRegex(version)}`), `test/mcp-server.test.ts pins ${version}`);
 
   const priorVersions = listFilesRecursive(path.join(root, 'docs'), (file) => /^release-notes-v\d+\.\d+\.\d+\.md$/.test(path.basename(file)), root)

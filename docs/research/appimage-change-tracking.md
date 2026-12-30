@@ -203,7 +203,9 @@ the report either way (text or `--json`, schema unchanged), and only then decide
 
 **Precedence** (verified in `src/cli.ts`): `2` (argument parsing) → `1` (`!report.ok` returns before the
 policy check) → `3` → `0`. So a flag never masks a broken inspection, and a broken inspection never reads
-as a policy failure in CI logs.
+as a policy failure in CI logs. Note the two exit-1 shapes: a thrown failure (missing path, invalid
+input, extraction error) writes an error to stderr and **no report** to stdout; an inspection that
+completes with `ok: false` still prints a report with `result: FAILED` to stdout and exits 1.
 
 | Flag | Exits `3` when | Stays `0` when |
 | --- | --- | --- |
@@ -227,8 +229,9 @@ read a `--json` report from a previous run — feed it the artifacts themselves.
 `size` pass; anything on the signal set (§1) fails.
 
 ```bash
+mkdir -p out || exit 1
 set +e                      # exit 3 is a finding, not a crash — never let -e swallow the report
-./dist/cli.js appimage diff Freebuff-0.0.213.AppImage Freebuff-0.0.214.AppImage \
+node dist/cli.js appimage diff Freebuff-0.0.213.AppImage Freebuff-0.0.214.AppImage \
   --fail-on-signal --json > out/diff.json 2> out/diff.err
 code=$?
 case "$code" in
@@ -244,8 +247,9 @@ GitHub Actions equivalent (a `run:` block is bash by default, so the same `set +
 
 ```yaml
 - run: |
+    mkdir -p out || exit 1
     set +e
-    ./dist/cli.js appimage diff old/Freebuff.AppImage new/Freebuff.AppImage \
+    node dist/cli.js appimage diff old/Freebuff.AppImage new/Freebuff.AppImage \
       --fail-on-signal --json > out/diff.json 2> out/diff.err
     code=$?
     cat out/diff.err
@@ -254,6 +258,7 @@ GitHub Actions equivalent (a `run:` block is bash by default, so the same `set +
       3) echo "::error::unexpected Freebuff change"; jq -c '.changes[] | select(.expected==false)' out/diff.json; exit 1 ;;
       1) echo "::error::inspection failed"; exit 1 ;;
       2) echo "::error::bad invocation"; exit 1 ;;
+      *) echo "::error::unexpected exit $code"; exit 1 ;;
     esac
 ```
 
@@ -268,7 +273,7 @@ AppImages; **never mix them**, or `kind` alone trips the policy:
 
 ```bash
 set +e
-./dist/cli.js appimage diff cached/0.0.213.AppImage fresh/0.0.213.AppImage --fail-on-change
+node dist/cli.js appimage diff cached/0.0.213.AppImage fresh/0.0.213.AppImage --fail-on-change
 code=$?
 # 0 = no change at all · 3 = something changed (read the report) · 1 = broken input · 2 = usage
 ```
@@ -279,8 +284,8 @@ evidence of a Freebuff change — fix the inputs.
 
 **Expected tags are the whole mechanism.** `--fail-on-signal` is exactly "did anything leave the
 `expected: true` set", so the flag is only as good as the tagging in §1/§6. If upstream starts churning a
-field we tag `expected` today (say `identity.main`), the gate goes quiet — that is a tagging bug to fix
-here, not a reason to reach for `--fail-on-change`.
+field we tag `expected` today (say `identity.version` or `buildInfo.builtAt`), the gate goes quiet —
+that is a tagging bug to fix here, not a reason to reach for `--fail-on-change`.
 
 **Mixed kinds trip the signal gate by design.** `add('kind', …)` carries no `expected` argument, so a
 `kind` change is `expected: false`; `--fail-on-signal` exits `3` on any AppImage↔AppDir comparison even

@@ -105,11 +105,13 @@ version/doc drift and package problems before a release PR:
    `src/version.ts` `VERSION`; semver shape; `CHANGELOG.md` has `## [<version>] — YYYY-MM-DD` and
    `[Unreleased]`; `docs/release-notes-v<version>.md` exists and mentions the version;
    `README.md` status/main lines and `docs/cli.md` doctor/JSON/packaging examples use the current
-   version; CLI/MCP tests pin the current version; no prior release version (from
-   `docs/release-notes-v*.md`) appears in `src/` or `test/`.
+   version; CLI/MCP tests pin the current version (independent `--version` and doctor-report
+   assertions in `test/cli.test.ts`); no prior release version (from `docs/release-notes-v*.md`)
+   appears in `src/` or `test/`.
 2. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
    `SECURITY.md`, `docs/**/*.md`, and `examples/**/*.md`; ignores `http(s)`/`mailto`/anchors and
-   fails on missing local targets.
+   fails on missing local targets; inline destinations support `<angle brackets with spaces>` and
+   balanced parentheses, plus reference definitions.
 3. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
    `npm run build`, then `npm pack --dry-run --json` content checks (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
    `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no `src/`/`test/`/`node_modules`;
@@ -203,7 +205,7 @@ blocked:
 ### v0.4.0 release gate (2026-12-31, `npm run verify:release`)
 
 - `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
-  0, **28 pass / 0 fail** (17 static, 3 commands, 4 pack, 4 AppImage); tests **106/106**; pack
+  0, **29 pass / 0 fail** (18 static, 3 commands, 4 pack, 4 AppImage); tests **106/106**; pack
   `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
   `dist/release-check.*`); real 0.0.213 inspect exit 0 (`ok:true`, no warnings), diff-vs-self exit 0
   (`changed:false`), original SHA-256 `2cc970a4…455884` unchanged, no temp leftovers.
