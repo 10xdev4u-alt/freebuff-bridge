@@ -207,10 +207,15 @@ blocked:
   `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
   `dist/release-check.*`); real 0.0.213 inspect exit 0 (`ok:true`, no warnings), diff-vs-self exit 0
   (`changed:false`), original SHA-256 `2cc970a4…455884` unchanged, no temp leftovers.
-- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77 and `dev`
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77/#82 and `dev`
   pushes `50b4147` (`52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`), `40ef30c`
-  (`52827214130`); **CodeQL dev push run `52827214280` success** (analysis `2517313335`: 87 rules,
-  2 results; alerts API 0 open), CI push run `52827214130` green.
+  (`52827214130`), `9da56cb` (`52829712074`), `fe5f0ce` (`52832082976`).
+- **CodeQL:** dev push `40ef30c` run `52827214280` success; analysis `2517313335` had 2 results =
+  2 open high `js/incomplete-sanitization` alerts on `refs/heads/dev`, which GitHub's PR #80
+  `CodeQL` check-run surfaced ("2 new alerts including 2 high severity security vulnerabilities").
+  Fixed in #81/#82 (`escapeRegex`, merged `fe5f0ce`); dev push CodeQL run `52832082955` success,
+  analysis `2517482372` has **0 results**, both alerts `fixed`, and PR #80 `CodeQL` check-run is
+  success. (Initial default-branch alerts query showed 0 because `dev` is not the default branch.)
 - Release prep PR #79 and release PR #80 gate this version on the same required checks; `main`
   push CI (and CodeQL on `main` push) must be green before tagging `v0.4.0`.
 - Pi independently verified #74/#76; Pi's final combined session failed upstream auth 401, so the

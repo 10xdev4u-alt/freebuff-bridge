@@ -74,11 +74,18 @@ Read-only pre-release verification (`src/release-check.ts` + `scripts/verify-rel
   `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (peeled from the annotated tag; tag object is
   `faf3e3d…`); `actions/checkout` reuses CI's `v7.0.1` commit
   `3d3c42e5aac5ba805825da76410c181273ba90b1`.
-- Live on `dev` push `40ef30c`: CodeQL run `52827214280` **success** (all steps including upload);
-  analysis `2517313335` reports `rules_count: 87`, `results_count: 2`, no error; the code-scanning
-  alerts API currently returns **0 open alerts** (the two analysis results are not open alerts —
-  see Security → Code scanning for details). CodeQL is not a required check; strict `tsc --noEmit`
-  + 106 tests remain the required static gate.
+- Live on `dev`: push `40ef30c` run `52827214280` **success**; analysis `2517313335` reported
+  `rules_count: 87`, `results_count: 2`. Those two results were real **high-severity
+  `js/incomplete-sanitization` alerts** in the new release-check code (`.replace(/\./g, '\\.')` at
+  `src/release-check.ts:197` and `test/release-check.test.ts:47`). On release PR #80, GitHub's
+  `CodeQL` check-run surfaced them as "2 new alerts including 2 high severity security
+  vulnerabilities" and failed; they were open on `refs/heads/dev` (the default-branch alerts query
+  showed 0 because `dev` is not the default branch).
+  - **Fixed in #81/#82:** export and reuse the complete `escapeRegex` helper (escapes backslash and
+    all regex metacharacters) in both places. Dev push `fe5f0ce` CodeQL run `52832082955` completed
+    successfully; analysis `2517482372` has `results_count: 0`, both alerts are `fixed`, and PR
+    #80's `CodeQL` check-run is now **success**.
+- CodeQL is not a required check; strict `tsc --noEmit` + 106 tests remain the required static gate.
 
 ### 4. Gating guidance + upstream watch
 
@@ -126,9 +133,11 @@ Maintainers: `npm run verify:release -- --appimage <path>` before a release PR (
 - **Real 0.0.213 AppImage** (SHA-256 `2cc970a4…455884`): `appimage inspect --json` exit 0, `ok: true`,
   no warnings; `appimage diff <path> <path> --json` exit 0, `ok: true`, `changed: false`, no temp
   leftovers; original SHA-256 unchanged.
-- **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` checks green on PRs #74, #75, #76, #77 and
-  `dev` pushes `50b4147` (run `52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`),
-  `40ef30c` (`52827214130`); CodeQL dev push run `52827214280` succeeded.
+- **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` checks green on PRs #74, #75, #76, #77,
+  #82 and `dev` pushes `50b4147` (run `52820339531`), `88cd89b` (`52824857552`), `ddb228c`
+  (`52826110497`), `40ef30c` (`52827214130`), `9da56cb` (`52829712074`), `fe5f0ce` (`52832082976`).
+  CodeQL runs: `52827214280` (40ef30c), `52829712143` (9da56cb), `52832082955` (fe5f0ce, 0 results
+  after fix); alerts fixed; PR #80 `CodeQL` check-run success.
 - **Team verification:** Pi independently verified PR #74 (101/101 tests, full flag/exit matrix
   including real 0.0.213 vs itself, broken asar precedence, both-flag usage error) and PR #76
   (106/106 tests, `verify:release` 28/28, four negative fixtures exit 1, read-only/network check;
@@ -148,9 +157,10 @@ Maintainers: `npm run verify:release -- --appimage <path>` before a release PR (
 - **`verify:release` is a repo-consistency gate, not a security audit or independent verification**;
   it shells out to local npm scripts, needs `tsx`/dev dependencies installed, and `--appimage`
   expects a built `dist/cli.js`.
-- **CodeQL results are not inspected in detail:** run succeeded with 2 analysis results and 0 open
-  alerts via API; review Security → Code scanning for the actual results. CodeQL is not required on
-  PRs by design (push-only).
+- **CodeQL is push-only and not a required PR check:** its first run did its job — 2 high alerts
+  were found and fixed before release (#81/#82), and PR #80's CodeQL check-run now passes. Fork/
+  Dependabot CodeQL PR runs are intentionally not used; manual `workflow_dispatch` runs only from
+  the default branch.
 - **Capy verdict pending** (paired-device inactive for #46/#72); **Pi final combined report
   unavailable** due to upstream auth failure — both are stated rather than papered over.
 - Not published to npm; no Desktop backend, no launch-token extraction, no Desktop `/api/*` calls.
