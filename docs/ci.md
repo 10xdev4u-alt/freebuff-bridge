@@ -32,12 +32,15 @@ advisory database; run it manually when changing dependencies.
 
 ## Supply-chain hardening (2026-12-30)
 
-- **Actions are pinned to full commit SHAs** with version comments: `actions/checkout@v4.4.0`
-  (`11d5960a326750d5838078e36cf38b85af677262`) and `actions/setup-node@v4.4.0`
-  (`49933ea5288caeca8642d1e84afbd3f7d6820020`). Mutable tags are not used.
-- **Dependabot** (`.github/dependabot.yml`) opens weekly version-update PRs for the
-  `github-actions` and `npm` ecosystems (open PR limit 5; minor/patch npm updates grouped, majors
-  separate). Dependabot PRs go through the same required checks and review.
+- **Actions are pinned to full commit SHAs** with version comments: `actions/checkout@v7.0.1`
+  (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `actions/setup-node@v7.2.0`
+  (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`). Mutable tags are not used; Dependabot updates the
+  pins by PR.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly version-update PRs **targeting `dev`** for
+  the `github-actions` and `npm` ecosystems (open PR limit 5; minor/patch grouped, majors separate
+  for both). Dependabot PRs go through the same required checks and review. (Dependabot reads its
+  config from the default branch, so `target-branch: dev` applies to new PRs after a release lands
+  the config on `main`; the first four PRs were retargeted manually.)
 - **Node 26** is part of the matrix (matches the local Node 26.12.0) and is a required check on
   `main` and `dev`.
 - **CodeQL / code scanning — evaluated, deferred.** Workflow-based CodeQL needs
@@ -143,3 +146,18 @@ blocked:
 - Capy's paired-device review delegation timed out twice (empty transcripts); the lead adversarial
   review is recorded in issue #46 and in the v0.3.0 release notes. No independent Capy verdict is
   claimed for v0.3.0.
+
+### v0.3.1 release gate (2026-12-30, hosted + local)
+
+- Dependabot PRs retargeted to `dev`: PR #59 (`3562743`, run `52806735149`), PR #60 (`34a55c7`, run
+  `52806788180`), PR #61 (`bb669e9`, run `52806799046`), PR #62 (`57946f9`, run `52806806240`), and
+  config/docs PR #64 (`bea1450`, run `52808483391`) — all green on `Node 22`/`Node 24`/`Node 26`
+  (plus Dependabot config check on #64).
+- Post-merge `dev` pushes: `f43cbf0` (run `52808850867`) success; `1564139` (run `52809506189`)
+  success; intermediate `1e76050` was cancelled by concurrency as designed.
+- Local on `dev` `1564139`: 25 packages, 0 vulnerabilities; typecheck clean; **100/100 tests**
+  (`duration_ms 30270.72`); build clean; pack 56 files (89,108 B packed, 382,237 B unpacked, includes
+  `dist/appimage.js`); real 0.0.213 AppImage inspect exit 0 in 5.36 s and diff vs itself exit 0 in
+  6.26 s (`ok:true`, no warnings, no temp leftovers); original SHA-256 unchanged.
+- Release prep PR #66 and release PR #67 (this release) gate the change on the same required checks;
+  `main` push CI must be green before tagging `v0.3.1`.

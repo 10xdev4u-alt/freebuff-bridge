@@ -6,6 +6,35 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-30
+
+Patch release refreshing dependencies from Dependabot's first batch and fixing Dependabot to target
+`dev`. No CLI or runtime behavior changes are intended.
+
+### Changed
+
+- **Dependencies:** `node-pty 1.2.0-beta.15 → 1.2.0-beta.19` (runtime PTY fixes);
+  `typescript 5.9.3 → 7.1.2` and `@types/node 24.19.5 → 26.6.12` (dev-only; strict typecheck, build,
+  and 100 tests pass on Node 22/24/26); GitHub Actions SHA pins refreshed to `actions/checkout`
+  `v7.0.1` (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `actions/setup-node` `v7.2.0`
+  (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`), both verified against upstream tags.
+- **Dependabot:** `.github/dependabot.yml` now sets `target-branch: dev` for both `github-actions`
+  and `npm`, and restricts the `github-actions` group to minor/patch updates so action majors open
+  individually. The first four Dependabot PRs (#59–#62) had targeted `main`; they were retargeted to
+  `dev` manually. Dependabot reads config from the default branch, so `target-branch: dev` applies to
+  new PRs once this release lands on `main`.
+
+### Verification
+
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` and the Dependabot config check passed on
+  PRs #59–#64 before merge to `dev`; the `dev` push after #61 and the release prep/release PR runs
+  are green.
+- Local gate on `dev` `1564139` (Node v26.12.0 / npm 12.2.1): `npm ci` → 25 packages;
+  `npm audit --omit=dev` → 0 vulnerabilities; typecheck clean; **100/100 tests** (`duration_ms
+  30270.72`); build clean; pack 56 files (89,108 B packed, 382,237 B unpacked, no `src/`/`test/`);
+  real 0.0.213 AppImage inspect exit 0 in 5.36 s and diff vs itself exit 0 in 6.26 s (`ok: true`,
+  no warnings, no temp leftovers); original SHA-256 `2cc970a4…455884` unchanged.
+
 ## [0.3.0] — 2026-12-30
 
 Third preview: offline change tracking between Desktop AppImages (`appimage diff`), a
