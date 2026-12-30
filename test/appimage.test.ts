@@ -655,4 +655,87 @@ test('CLI appimage diff supports --json, text, changed/same, and strict usage/fa
   assert.equal(help.code, 0);
   assert.match(help.stdout, /appimage diff <before> <after>/);
   assert.match(help.stdout, /AppImage diff options:/);
+  assert.match(help.stdout, /--fail-on-change/);
+  assert.match(help.stdout, /--fail-on-signal/);
+});
+
+test('CLI appimage diff policy flags exit 3 on changes or unexpected signals with failure/usage precedence', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-policy-'));
+  const baseA = makeExtractedDir(path.join(root, 'a'), { name: '@codebuff/freebuff-desktop', version: '1.1.1', main: 'electron/main.cjs' });
+  // Same package.json length: only identity.version and hashes.appAsar change, both expected build noise.
+  const expectedB = makeExtractedDir(path.join(root, 'b'), { name: '@codebuff/freebuff-desktop', version: '2.2.2', main: 'electron/main.cjs' });
+  const signalA = makeExtractedDir(path.join(root, 'c'));
+  const signalB = makeExtractedDir(path.join(root, 'd'));
+  fs.writeFileSync(
+    path.join(signalB, 'resources', 'orchestrator', 'orchestrator.js'),
+    ORCHESTRATOR_FIXTURE.replace('if (pathname === "/healthz") {}', ''),
+  );
+  const broken = makeExtractedDir(path.join(root, 'e'));
+  fs.writeFileSync(path.join(broken, 'resources', 'app.asar'), 'not an asar');
+
+  // No changes: either policy passes with exit 0 and empty stderr.
+  const sameChange = await runCli(['appimage', 'diff', baseA, baseA, '--fail-on-change']);
+  assert.equal(sameChange.code, 0, sameChange.stderr);
+  assert.equal(sameChange.stderr, '');
+  assert.match(sameChange.stdout, /changes: none/);
+  const sameSignal = await runCli(['appimage', 'diff', baseA, baseA, '--fail-on-signal', '--json']);
+  assert.equal(sameSignal.code, 0, sameSignal.stderr);
+  assert.equal(sameSignal.stderr, '');
+  assert.equal(JSON.parse(sameSignal.stdout).changed, false);
+
+  // Expected-only changes: report shows CHANGED with exit 0 by default and under --fail-on-signal;
+  // --fail-on-change triggers exit 3 (text and JSON output still printed).
+  const expectedReport = await runCli(['appimage', 'diff', baseA, expectedB, '--json']);
+  assert.equal(expectedReport.code, 0, expectedReport.stderr);
+  const expectedJson = JSON.parse(expectedReport.stdout);
+  assert.equal(expectedJson.changed, true);
+  assert.deepEqual(expectedJson.changes.map((change: { path: string }) => change.path), ['hashes.appAsar', 'identity.version']);
+  assert.ok(expectedJson.changes.every((change: { expected: boolean }) => change.expected === true));
+
+  const expectedSignal = await runCli(['appimage', 'diff', baseA, expectedB, '--fail-on-signal']);
+  assert.equal(expectedSignal.code, 0, expectedSignal.stderr);
+  assert.equal(expectedSignal.stderr, '');
+  assert.match(expectedSignal.stdout, /result: CHANGED/);
+  assert.match(expectedSignal.stdout, /identity\.version: "1\.1\.1" -> "2\.2\.2" \[expected\]/);
+
+  const expectedChangeFail = await runCli(['appimage', 'diff', baseA, expectedB, '--fail-on-change']);
+  assert.equal(expectedChangeFail.code, 3);
+  assert.match(expectedChangeFail.stdout, /result: CHANGED/);
+  assert.match(expectedChangeFail.stderr, /policy triggered \(--fail-on-change\): 2 change\(s\) found\./);
+
+  const expectedChangeFailJson = await runCli(['appimage', 'diff', baseA, expectedB, '--json', '--fail-on-change']);
+  assert.equal(expectedChangeFailJson.code, 3);
+  assert.equal(JSON.parse(expectedChangeFailJson.stdout).changed, true);
+  assert.match(expectedChangeFailJson.stderr, /policy triggered \(--fail-on-change\)/);
+
+  // Marker flip is an unexpected/signal change: --fail-on-signal exits 3, default stays 0.
+  const signalDefault = await runCli(['appimage', 'diff', signalA, signalB]);
+  assert.equal(signalDefault.code, 0, signalDefault.stderr);
+  assert.equal(signalDefault.stderr, '');
+  assert.match(signalDefault.stdout, /result: CHANGED/);
+
+  const signalFail = await runCli(['appimage', 'diff', signalA, signalB, '--fail-on-signal']);
+  assert.equal(signalFail.code, 3);
+  assert.match(signalFail.stdout, /markers\.healthzRoute: yes -> no/);
+  assert.match(signalFail.stderr, /policy triggered \(--fail-on-signal\): \d+ unexpected change\(s\) found\./);
+
+  const signalChangeFail = await runCli(['appimage', 'diff', signalA, signalB, '--fail-on-change']);
+  assert.equal(signalChangeFail.code, 3);
+  assert.match(signalChangeFail.stderr, /policy triggered \(--fail-on-change\)/);
+
+  // Both flags are a usage error (exit 2), even when inputs exist.
+  const both = await runCli(['appimage', 'diff', baseA, expectedB, '--fail-on-change', '--fail-on-signal']);
+  assert.equal(both.code, 2);
+  assert.equal(both.stdout, '');
+  assert.match(both.stderr, /--fail-on-change and --fail-on-signal are mutually exclusive/);
+
+  // Failed inspection (ok:false) keeps exit 1 precedence over policy flags; report is still printed.
+  const failedChange = await runCli(['appimage', 'diff', baseA, broken, '--fail-on-change']);
+  assert.equal(failedChange.code, 1);
+  assert.match(failedChange.stdout, /result: FAILED/);
+  assert.equal(failedChange.stderr, '');
+  const failedSignal = await runCli(['appimage', 'diff', baseA, broken, '--json', '--fail-on-signal']);
+  assert.equal(failedSignal.code, 1);
+  assert.equal(JSON.parse(failedSignal.stdout).ok, false);
+  assert.equal(failedSignal.stderr, '');
 });
