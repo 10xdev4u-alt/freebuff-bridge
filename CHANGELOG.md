@@ -37,7 +37,9 @@ push-only CodeQL code scanning. Default `appimage diff` behavior and JSON schema
   `pull_request` trigger, avoiding Dependabot/fork SARIF upload noise). `github/codeql-action` init
   and analyze are pinned to `v4.39.7` commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; job
   permissions are least-privilege (`actions: read`, `contents: read`, `security-events: write`).
-  Not a required check; alerts live under Security → Code scanning.
+  Not a required check; alerts live under Security → Code scanning. Its first dev analysis caught
+  **2 high `js/incomplete-sanitization` alerts** in #69's release-check code; fixed in #81/#82 via
+  the complete `escapeRegex` helper, after which the release PR `CodeQL` check-run passed.
 
 ### Verification
 
@@ -46,10 +48,16 @@ push-only CodeQL code scanning. Default `appimage diff` behavior and JSON schema
   pack `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
   `dist/release-check.*`); real 0.0.213 AppImage inspect + diff-vs-self clean, SHA-256 unchanged,
   no temp leftovers.
-- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77 and `dev` pushes
-  `50b4147` (run `52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`), `40ef30c`
-  (`52827214130`); CodeQL dev push run `52827214280` success (analysis `2517313335`: 87 rules, 2
-  results; code-scanning alerts API 0 open).
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77/#82 and `dev`
+  pushes `50b4147` (run `52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`),
+  `40ef30c` (`52827214130`), `9da56cb` (`52829712074`), `fe5f0ce` (`52832082976`).
+- **CodeQL story:** initial dev pushes `40ef30c`/`9da56cb` uploaded analyses with **2 results**;
+  PR #80's `CodeQL` check-run failed with "2 new alerts including 2 high severity security
+  vulnerabilities" (`js/incomplete-sanitization` at `src/release-check.ts:197` and
+  `test/release-check.test.ts:47`; alerts were open on `refs/heads/dev`). Fix #81/#82 (`escapeRegex`)
+  landed; dev push `fe5f0ce` CodeQL run `52832082955` (analysis `2517482372`) has **0 results**,
+  both alerts are `fixed`, and PR #80's `CodeQL` check-run is now success. CodeQL runs:
+  `52827214280` (40ef30c), `52829712143` (9da56cb), `52832082955` (fe5f0ce).
 - Pi independently verified #74 (101/101, flag/exit matrix) and #76 (106/106, `verify:release`
   28/28, negative fixtures). Pi's final combined session failed with an upstream auth 401, so the
   combined release gate + CodeQL check are lead-run and recorded in
