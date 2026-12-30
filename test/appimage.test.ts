@@ -7,7 +7,16 @@ import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { formatAppImageReport, inspectAppDir, inspectAppImage, readAsarFile } from '../src/appimage.js';
+import {
+  diffAppImageReports,
+  diffAppImages,
+  formatAppImageDiffReport,
+  formatAppImageReport,
+  inspectAppDir,
+  inspectAppImage,
+  readAsarFile,
+  type AppImageInspectReport,
+} from '../src/appimage.js';
 import { BridgeError } from '../src/errors.js';
 
 const execFileAsync = promisify(execFile);
@@ -420,4 +429,230 @@ test('CLI appimage inspect supports --json, text, --app-dir, and strict usage er
   assert.equal(help.code, 0);
   assert.match(help.stdout, /appimage inspect <AppImage\|AppDir>/);
   assert.match(help.stdout, /--keep-extracted/);
+});
+
+test('diffAppImages reports expected and signal changes between AppDirs, sorted, and treats identical paths as unchanged', async () => {
+  const dirA = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-a-')));
+  const dirBRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-b-'));
+  const dirB = makeExtractedDir(dirBRoot, { name: '@codebuff/freebuff-desktop', version: '9.9.10-test', main: 'electron/main.cjs' });
+  fs.writeFileSync(
+    path.join(dirB, 'freebuff.desktop'),
+    '[Desktop Entry]\nName=Freebuff Next\nExec=AppRun --no-sandbox --next %U\nX-AppImage-Version=9.9.10\n',
+  );
+  const changedOrchestrator = ORCHESTRATOR_FIXTURE
+    .replace('if (pathname === "/healthz") {}', '')
+    .replace('class LocalMcpBridge {} ', '')
+    .concat('\n// --acp client flag\n');
+  fs.writeFileSync(path.join(dirB, 'resources', 'orchestrator', 'orchestrator.js'), changedOrchestrator);
+  fs.writeFileSync(
+    path.join(dirB, 'resources', 'orchestrator', 'build-info.json'),
+    JSON.stringify({ builtAt: '2026-02-02T00:00:00.000Z', commitSha: 'def456', apiOrigin: 'https://www.codebuff.com' }),
+  );
+  fs.writeFileSync(path.join(dirB, 'resources', 'orchestrator', 'wasm', 'three.wasm'), 'z');
+  fs.writeFileSync(path.join(dirB, 'resources', 'bun', 'bun'), 'fake-bun-longer');
+
+  const diff = await diffAppImages(dirA, dirB);
+  assert.equal(diff.ok, true);
+  assert.equal(diff.kind, 'appimage_diff');
+  assert.equal(diff.changed, true);
+  assert.equal(diff.before.kind, 'appdir');
+  assert.equal(diff.after.kind, 'appdir');
+  assert.equal(diff.before.identity.version, '9.9.9-test');
+  assert.equal(diff.after.identity.version, '9.9.10-test');
+  assert.deepEqual(diff.warnings, []);
+  assert.deepEqual(diff.changes.map((change) => change.path), [...diff.changes.map((change) => change.path)].sort());
+
+  const byPath = new Map(diff.changes.map((change) => [change.path, change]));
+  assert.deepEqual(byPath.get('identity.version'), {
+    path: 'identity.version',
+    before: '9.9.9-test',
+    after: '9.9.10-test',
+    expected: true,
+  });
+  assert.equal(byPath.get('desktop.name')?.expected, false);
+  assert.equal(byPath.get('desktop.name')?.before, 'Freebuff');
+  assert.equal(byPath.get('desktop.name')?.after, 'Freebuff Next');
+  assert.equal(byPath.get('desktop.exec')?.expected, false);
+  assert.equal(byPath.get('desktop.appImageVersion')?.expected, true);
+  assert.equal(byPath.get('hashes.appAsar')?.expected, true);
+  assert.equal(byPath.get('hashes.orchestrator')?.expected, true);
+  assert.equal(byPath.get('sizes.appAsar')?.expected, true);
+  assert.equal(byPath.get('sizes.orchestrator')?.expected, true);
+  assert.deepEqual(byPath.get('markers.healthzRoute'), {
+    path: 'markers.healthzRoute',
+    before: true,
+    after: false,
+    expected: false,
+  });
+  assert.equal(byPath.get('markers.localMcpBridge')?.after, false);
+  assert.deepEqual(byPath.get('markers.nativeAcpMarkers'), {
+    path: 'markers.nativeAcpMarkers',
+    before: false,
+    after: true,
+    expected: false,
+  });
+  assert.equal(byPath.get('buildInfo.builtAt')?.expected, true);
+  assert.equal(byPath.get('buildInfo.commitSha')?.expected, true);
+  assert.deepEqual(byPath.get('buildInfo.apiOrigin'), {
+    path: 'buildInfo.apiOrigin',
+    before: null,
+    after: 'https://www.codebuff.com',
+    expected: false,
+  });
+  assert.deepEqual(byPath.get('resources[resources/orchestrator/wasm]'), {
+    path: 'resources[resources/orchestrator/wasm]',
+    before: 'dir (2 entries)',
+    after: 'dir (3 entries)',
+    expected: false,
+  });
+  assert.deepEqual(byPath.get('resources[resources/bun/bun]'), {
+    path: 'resources[resources/bun/bun]',
+    before: 'file (8 bytes)',
+    after: 'file (15 bytes)',
+    expected: false,
+  });
+  assert.equal(byPath.has('source'), false);
+  assert.equal(byPath.has('extractedDir'), false);
+
+  const diffText = formatAppImageDiffReport(diff);
+  assert.match(diffText, /Freebuff AppImage diff/);
+  assert.match(diffText, /changes \(\d+\):/);
+  assert.match(diffText, /markers\.healthzRoute: yes -> no/);
+  assert.match(diffText, /identity\.version: "9\.9\.9-test" -> "9\.9\.10-test" \[expected\]/);
+  assert.match(diffText, /Tag \[expected\]/);
+  assert.match(diffText, /result: CHANGED/);
+
+  const same = await diffAppImages(dirA, dirA);
+  assert.equal(same.ok, true);
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.changes, []);
+  assert.deepEqual(same.warnings, []);
+  const sameText = formatAppImageDiffReport(same);
+  assert.match(sameText, /changes: none/);
+  assert.match(sameText, /result: SAME/);
+});
+
+test('diffAppImageReports suppresses appimage.* on mixed kinds and sanitizes untrusted values', async () => {
+  const dir = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-mixed-')));
+  const base = await inspectAppDir(dir);
+  const before: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  after.kind = 'appimage';
+  after.appimage = { size: 123, sha256: 'a'.repeat(64), elf: true, appImageMagic: true, runtimeVersion: 'Version: \u001b[31m' };
+  after.identity.name = 'Evil\u001b[31m\u202e foo@example.com token=ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+  after.desktop = { name: 'Bad\u001b[2JName', exec: 'Evil\u202eExec', appImageVersion: '1.0\u0007' };
+  after.buildInfo = { builtAt: '2026-02-02\u001b', apiOrigin: 'https://x.test/\u001b[31m', contact: 'foo@example.com' };
+  after.resources = [...after.resources, { path: 'resources/evil\u001b[31m\u202e', kind: 'file', size: 5 }];
+
+  const diff = diffAppImageReports(before, after);
+  assert.equal(diff.kind, 'appimage_diff');
+  assert.equal(diff.ok, true);
+  assert.equal(diff.changed, true);
+  assert.ok(diff.changes.some((change) => change.path === 'kind' && change.before === 'appdir' && change.after === 'appimage'));
+  assert.equal(diff.changes.some((change) => change.path.startsWith('appimage.')), false);
+  assert.ok(diff.notes.some((note) => /Input kinds differ \(appdir vs appimage\); appimage\.\* fields are not compared\./.test(note)));
+
+  const text = formatAppImageDiffReport(diff);
+  const serialized = JSON.stringify(diff);
+  // eslint-disable-next-line no-control-regex
+  const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/;
+  assert.equal(controls.test(text), false, 'diff text must not contain terminal/bidi/zero-width controls');
+  assert.equal(controls.test(serialized), false, 'diff JSON must not contain raw controls');
+  assert.doesNotMatch(`${text}\n${serialized}`, /foo@example\.com|ghp_abcdefghijklmnopqrstuvwxyz0123456789|\u001b\[31m|\u202e/);
+
+  const evilResource = diff.changes.find((change) => change.path.startsWith('resources[resources/evil'));
+  assert.ok(evilResource);
+  assert.equal(controls.test(evilResource.path), false);
+  assert.equal(evilResource.before, null);
+  assert.equal(evilResource.after, 'file (5 bytes)');
+  assert.ok(evilResource.path.endsWith(']'));
+  assert.match(text, /Static inspection only/);
+});
+
+test('diffAppImages surfaces failed inspections with side-prefixed warnings and FAILED result', async () => {
+  const goodDir = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-good-')));
+  const badDir = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-bad-')));
+  fs.writeFileSync(path.join(badDir, 'resources', 'app.asar'), 'not an asar');
+
+  const diff = await diffAppImages(goodDir, badDir);
+  assert.equal(diff.ok, false);
+  assert.equal(diff.changed, true);
+  assert.equal(diff.before.ok, true);
+  assert.equal(diff.after.ok, false);
+  assert.ok(diff.warnings.some((warning) => warning.level === 'error' && warning.message.startsWith('after: resources/app.asar')));
+  assert.ok(diff.changes.some((change) => change.path === 'identity.name' && change.after === null));
+  assert.ok(diff.changes.some((change) => change.path === 'identity.version' && change.after === null));
+  const warningsChange = diff.changes.find((change) => change.path === 'warnings');
+  assert.ok(warningsChange);
+  assert.match(String(warningsChange.after), /^\[error\] resources\/app\.asar/);
+  const asarResource = diff.changes.find((change) => change.path === 'resources[resources/app.asar]');
+  assert.ok(asarResource);
+  assert.equal(typeof asarResource.before, 'string');
+  assert.equal(asarResource.after, 'file (11 bytes)');
+
+  const text = formatAppImageDiffReport(diff);
+  assert.match(text, /result: FAILED/);
+  assert.match(text, /\[error\] after: resources\/app\.asar/);
+  const json = JSON.parse(JSON.stringify(diff)) as { changes: Array<{ path: string; before: unknown; after: unknown; expected: boolean }> };
+  assert.ok(json.changes.every((change) => ['path', 'before', 'after', 'expected'].every((key) => key in change)));
+});
+
+test('CLI appimage diff supports --json, text, changed/same, and strict usage/failure exit codes', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-cli-'));
+  const dirA = makeExtractedDir(root);
+  const dirB = makeExtractedDir(path.join(root, 'b'), { name: '@codebuff/freebuff-desktop', version: '9.9.10-cli', main: 'electron/main.cjs' });
+  const badDir = makeExtractedDir(path.join(root, 'bad'));
+  fs.writeFileSync(path.join(badDir, 'resources', 'app.asar'), 'broken');
+
+  const sameRun = await runCli(['appimage', 'diff', dirA, dirA]);
+  assert.equal(sameRun.code, 0, sameRun.stderr);
+  assert.equal(sameRun.stderr, '');
+  assert.match(sameRun.stdout, /Freebuff AppImage diff/);
+  assert.match(sameRun.stdout, /changes: none/);
+  assert.match(sameRun.stdout, /result: SAME/);
+
+  const jsonRun = await runCli(['appimage', 'diff', dirA, dirB, '--json']);
+  assert.equal(jsonRun.code, 0, jsonRun.stderr);
+  assert.equal(jsonRun.stderr, '');
+  const report = JSON.parse(jsonRun.stdout);
+  assert.equal(report.ok, true);
+  assert.equal(report.kind, 'appimage_diff');
+  assert.equal(report.changed, true);
+  const versionChange = report.changes.find((change: { path: string }) => change.path === 'identity.version');
+  assert.deepEqual(versionChange, {
+    path: 'identity.version',
+    before: '9.9.9-test',
+    after: '9.9.10-cli',
+    expected: true,
+  });
+
+  const textRun = await runCli(['appimage', 'diff', dirA, dirB]);
+  assert.equal(textRun.code, 0, textRun.stderr);
+  assert.match(textRun.stdout, /identity\.version: "9\.9\.9-test" -> "9\.9\.10-cli" \[expected\]/);
+  assert.match(textRun.stdout, /result: CHANGED/);
+
+  const failedRun = await runCli(['appimage', 'diff', dirA, badDir, '--json']);
+  assert.equal(failedRun.code, 1);
+  const failedReport = JSON.parse(failedRun.stdout);
+  assert.equal(failedReport.ok, false);
+  assert.ok(failedReport.warnings.some((warning: { message: string }) => warning.message.startsWith('after: resources/app.asar')));
+
+  const missingPath = await runCli(['appimage', 'diff', dirA, path.join(root, 'missing')]);
+  assert.equal(missingPath.code, 1);
+  assert.equal(missingPath.stdout, '');
+  assert.match(missingPath.stderr, /appimage diff failed \(invalid_input\)/);
+
+  const missingArg = await runCli(['appimage', 'diff', dirA]);
+  assert.equal(missingArg.code, 2);
+  assert.equal(missingArg.stdout, '');
+  assert.match(missingArg.stderr, /requires exactly two/);
+
+  const unknownOption = await runCli(['appimage', 'diff', dirA, dirB, '--bogus']);
+  assert.equal(unknownOption.code, 2);
+  assert.match(unknownOption.stderr, /unknown appimage diff option/);
+
+  const help = await runCli(['appimage', 'diff', '--help']);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /appimage diff <before> <after>/);
+  assert.match(help.stdout, /AppImage diff options:/);
 });

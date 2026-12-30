@@ -1,13 +1,14 @@
 # CLI
 
 `freebuff-bridge` is one executable with four modes. `mcp` and `acp` speak JSON-RPC on stdio;
-`doctor` and `appimage inspect` are read-only and print human or JSON reports.
+`doctor`, `appimage inspect`, and `appimage diff` are read-only and print human or JSON reports.
 
 ```sh
 freebuff-bridge --help
 freebuff-bridge --version
 freebuff-bridge doctor [--json] [--probe]
 freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
+freebuff-bridge appimage diff <before> <after> [--json]
 freebuff-bridge mcp
 freebuff-bridge acp
 ```
@@ -94,6 +95,16 @@ without starting the Electron app or orchestrator. File inputs run only the AppI
 `--appimage-extract` (and `--appimage-version`) inside a private temp dir; directory inputs execute
 nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`ok: false`,
 2 = usage error. Full details, safety model, and limits: [appimage.md](appimage.md).
+
+## `appimage diff`
+
+Offline comparison of two Freebuff Desktop AppImages or extracted AppDirs:
+`freebuff-bridge appimage diff <before> <after> [--json]`. Reuses the `inspect` safety model, runs
+both inspections sequentially, never executes Electron/orchestrator, and reports sorted changes with
+`expected` tags for build-noise fields, mixed-kind notes, and side-prefixed errors. Exit 0 = both
+inspections ok (changed or same), 1 = invalid input/extraction failure or either inspection
+`ok: false` (report still printed with `result: FAILED`), 2 = usage error. Full details:
+[appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
 
 ## Protocol modes
 
