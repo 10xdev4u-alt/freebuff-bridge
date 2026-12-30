@@ -62,9 +62,10 @@ Hosted Actions is **live and green** on the public repository (2026-12-30):
   with `The job was not started because recent account payments have failed or your spending limit needs to be increased`
   while the repo was private; that billing/spending-limit blocker cleared once the repository was
   made public.
-- Evidence: first green run `52564812378` on `docs/25-branch-model` (`cd86a67`, 2026-12-29T16:33Z);
-  PR #37 (`dev` `384fc5f`, run `52752601754`) and `main` `73f2aa1` (run `52752922684`) both passed
-  `Node 22` and `Node 24` with 12 steps each.
+- Evidence for the required-check gate: PR #37 (`dev` `384fc5f`, run `52752601754`) and `main` `73f2aa1`
+  (run `52752922684`) both passed `Node 22` and `Node 24` with every workflow step green. The first
+  green run `52564812378` on `docs/25-branch-model` (`cd86a67`, 2026-12-29T16:33Z) is historical
+  evidence that public-repo Actions worked, not a required-check run on `dev` or `main`.
 - Required checks `Node 22` and `Node 24` are enforced on `main` and `dev` since 2026-12-30.
 - Historical note: v0.2.0 was verified while hosted runs were still blocked and used the local gate
   below; that limitation is recorded in the v0.2.0 release notes.
