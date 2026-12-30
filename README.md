@@ -168,6 +168,7 @@ Copy an example and replace placeholder paths:
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
+- [docs/runbooks/release.md](docs/runbooks/release.md) — step-by-step release runbook.
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
 - [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.4.0.md](docs/release-notes-v0.4.0.md) ·

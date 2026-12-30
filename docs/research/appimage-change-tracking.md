@@ -1,6 +1,6 @@
 # Reading `appimage diff` Results
 
-Status: research v3 · Owner: **Codex** · Issues: [#47](https://github.com/10xdev4u-alt/freebuff-bridge/issues/47), [#52](https://github.com/10xdev4u-alt/freebuff-bridge/issues/52), [#73](https://github.com/10xdev4u-alt/freebuff-bridge/issues/73) · 2026-12-31
+Status: research v4 · Owner: **Codex** (lead-authored #88 update while Codex hit provider daily cap) · Issues: [#47](https://github.com/10xdev4u-alt/freebuff-bridge/issues/47), [#52](https://github.com/10xdev4u-alt/freebuff-bridge/issues/52), [#73](https://github.com/10xdev4u-alt/freebuff-bridge/issues/73), [#88](https://github.com/10xdev4u-alt/freebuff-bridge/issues/88) · 2026-12-31
 
 `freebuff-bridge appimage diff <before> <after>` compares two `AppImageInspectReport` objects. This
 document explains which field changes are **expected churn**, which are **meaningful signals**, how the
@@ -221,9 +221,38 @@ freebuff-bridge: appimage diff policy triggered (--fail-on-signal): 2 unexpected
 
 ### CI examples
 
-**Both positionals must be artifacts, not reports.** `diffAppImages` runs `inspectAppImage` on each
-argument (`src/appimage.ts`), so it takes an `.AppImage` file or an extracted AppDir directory. It cannot
-read a `--json` report from a previous run — feed it the artifacts themselves.
+### Saved-report baseline inputs (`.json`)
+
+**Verified** — feature #87 (PR #91) + follow-up #92 (PR #93): a positional path ending in `.json`
+that is a regular file is parsed as a saved `freebuff-bridge appimage inspect --json` report instead
+of being executed/extracted as an AppImage. Directories named `.json` still go to AppDir inspection;
+AppImage/AppDir targets are unchanged. Report/report and report/artifact comparisons are allowed.
+
+```bash
+node dist/cli.js appimage inspect Freebuff-0.0.213.AppImage --json > baseline-0.0.213.json
+node dist/cli.js appimage diff baseline-0.0.213.json Freebuff-0.0.214.AppImage \
+  --fail-on-signal --json > out/diff.json 2> out/diff.err
+```
+
+- **Validation/bounds:** max report file 1 MiB; root object with `kind` `appimage`/`appdir`, boolean
+  `ok`, `identity`/`hashes`/`sizes`/`markers` objects, all 9 markers booleans, 64-hex SHA-256 values
+  (lowercased), non-negative safe integer sizes, optional `desktop`, optional `appimage` metadata
+  (size/sha256/elf/appImageMagic required if present), `resources` ≤ 500 (`file`/`dir`, non-empty
+  path, optional non-negative integer size/entries), `warnings` ≤ 200 (`warn`/`error` + message),
+  optional `buildInfo` bounded to depth 3 / 30 keys / 30 items / 200-char strings.
+- **Trust:** saved reports are untrusted data — bounded, validated, every string passed through
+  `sanitizeField` (ANSI/control/bidi stripped, redaction, caps); unknown fields and `extractedDir`
+  are dropped; the report side is never executed and spawns no temp dirs; `source` is replaced by
+  the report path for display and never diffed. Malformed/missing/oversized reports exit 1
+  (`invalid_input`, stderr-only generic `Invalid inspection report JSON`, no stdout report).
+- **Semantics unchanged:** policy flags (`--fail-on-change`/`--fail-on-signal`, exit 3), mixed-kind
+  note, sorted `expected` changes, and `ok:false` preservation (FAILED report + exit 1, precedence
+  over policy 3) all apply to report inputs exactly as to artifact inputs. A report can describe
+  fake inspection data — it cannot execute code; treat diffs as static evidence.
+
+**Both positionals can be artifacts or saved reports** (`diffAppImages` inspects AppImage/AppDir
+paths and parses `.json` report files). It cannot treat a `--json` report as an AppImage or an
+AppDir; only `.json` paths use the report parser.
 
 **Signal gate — the default choice for tracking upstream.** A version bump, new hashes and a moved
 `size` pass; anything on the signal set (§1) fails.

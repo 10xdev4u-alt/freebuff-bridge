@@ -15,6 +15,11 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   and redacted). Report inputs are never executed; report/artifact and report/report comparisons
   support `--json`, mixed-kind notes and `--fail-on-change`/`--fail-on-signal`; malformed/missing/
   oversized reports exit 1 (`invalid_input`, no stdout report). 4 new test suites (110 tests total).
+- **Release runbook + baseline docs** (`#88`): `docs/runbooks/release.md` documents the end-to-end
+  issue → PR → required checks → `verify:release` → release PR → tag/Release → `dev` sync →
+  Dependabot/CodeQL/CodeRabbit handling procedure; `docs/research/appimage-change-tracking.md` v4
+  documents `.json` report-baseline inputs, validation/trust and unchanged gating semantics
+  (lead-authored while Codex hit its provider daily cap).
 
 ## [0.4.0] — 2026-12-31
 
