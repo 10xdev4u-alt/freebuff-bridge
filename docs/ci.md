@@ -98,3 +98,15 @@ blocked:
   runtime `Version: effcebc`, all markers `true` except `nativeAcpMarkers: false`.
 - The local gate above stays the reproducible offline check; merge gating for current changes is
   the hosted required checks (`Node 22`, `Node 24`) on the public repo.
+
+### v0.2.1 release gate (2026-12-30, hosted + local)
+
+- Hosted required checks: PR #39 (`0a40007`, run `52774370301`) passed `Node 22` and `Node 24`;
+  post-merge `dev` push (`d4ae840`, run `52774631704`) passed both jobs, proving the new `dev` push
+  trigger. First green run `52564812378` (`docs/25-branch-model`) is historical evidence only;
+  PR #37 (`384fc5f`, run `52752601754`) and `main` (`73f2aa1`, run `52752922684`) evidence the
+  public-repo gate before checks were made required.
+- Local: 24 packages, 0 vulnerabilities; typecheck clean; **96/96 tests**; build clean; `--version`
+  0.2.1; pack 56 files (81,989 B packed, 352,026 B unpacked, includes `dist/appimage.js`); real
+  0.0.213 AppImage inspect exit 0 in 6.48 s, `ok: true`, no warnings, no temp leftovers, original
+  SHA-256 unchanged.

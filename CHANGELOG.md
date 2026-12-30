@@ -6,6 +6,31 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-30
+
+Patch release with no CLI or runtime behavior changes. Hosted CI is live and enforced now that the
+repository is public.
+
+### Changed
+
+- **Required hosted CI:** `main` and `dev` branch protection now requires the `Node 22` and
+  `Node 24` checks from `.github/workflows/ci.yml`. `main` also requires being up to date with
+  `main` (`strict: true`); `dev` does not (`strict: false`).
+- **CI triggers:** workflow runs on pull requests, pushes to `main` and `dev`, and manual
+  `workflow_dispatch`; the package-content check also requires `dist/appimage.js`.
+- **Docs:** `docs/ci.md`, `README.md`, and `TEAM.md` describe live/green hosted Actions and the
+  required checks; stale billing-blocked guidance was removed from current docs. The v0.2.0 release
+  and verification notes keep their release-window text with post-release update addenda.
+
+### Verification
+
+- Hosted: PR #39 (`0a40007`, run `52774370301`) passed required `Node 22` + `Node 24` checks; the
+  post-merge `dev` push (`d4ae840`, run `52774631704`) passed both jobs; earlier PR #37 (`384fc5f`,
+  run `52752601754`) and `main` (`73f2aa1`, run `52752922684`) runs were green too.
+- Local: 24 packages, 0 vulnerabilities; typecheck clean; **96/96 tests**; build clean; `--version`
+  0.2.1; pack 56 files (81,989 B packed, 352,026 B unpacked); real 0.0.213 AppImage inspect exit 0
+  in 6.48 s, `ok: true`, no warnings, no temp leftovers, original SHA-256 unchanged.
+
 ## [0.2.0] — 2026-12-30
 
 Second preview. Focused on understanding Freebuff Desktop 0.0.213 and inspecting its AppImage

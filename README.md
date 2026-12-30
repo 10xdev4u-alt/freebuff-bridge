@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.2.0` released (2026-12-30); `dev` integrates the next preview.** The upstream CLI
+> **Status: `v0.2.1` released (2026-12-30); `dev` integrates the next preview.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.2.0`.
+- **`main`** — production only: verified, tagged releases. Currently `v0.2.1`.
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -155,7 +155,8 @@ Copy an example and replace placeholder paths:
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
-- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) ·
+- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.2.1.md](docs/release-notes-v0.2.1.md) ·
+  [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) ·
   [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md) · [SECURITY.md](SECURITY.md)
 
 ## Team and workflow
