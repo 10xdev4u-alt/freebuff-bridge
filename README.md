@@ -21,8 +21,9 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
   (`vX.Y.Z`) with a GitHub Release.
 
-Both `main` and `dev` are branch-protected (PR required, no force pushes, no deletions). See
-[AGENTS.md](AGENTS.md) for the exact loop and [docs/ci.md](docs/ci.md) for verification gates.
+Both `main` and `dev` are branch-protected (PR required, required hosted checks `Node 22` and
+`Node 24`, no force pushes, no deletions). See [AGENTS.md](AGENTS.md) for the exact loop and
+[docs/ci.md](docs/ci.md) for verification gates.
 
 ## Why
 
@@ -128,8 +129,6 @@ Copy an example and replace placeholder paths:
 - ACP v1 only; no native `freebuff --acp` (not shipped upstream in `freebuff@0.2.39`).
 - No tool-call cards, host MCP server forwarding, images/audio/embedded context, slash-command
   updates, or session history replay.
-- Hosted GitHub Actions runs are blocked on this account's billing limit at release time; CI
-  workflow exists and the local equivalent is green (see [docs/ci.md](docs/ci.md)).
 - Not affiliated with or endorsed by CodebuffAI. Freebuff is a trademark of its owners.
 
 ## Documentation

@@ -3,6 +3,11 @@
 Released 2026-12-30 · [Repository](https://github.com/10xdev4u-alt/freebuff-bridge) (public) ·
 [MIT License](../LICENSE)
 
+> **Post-release update (2026-12-30):** the repository is public and hosted GitHub Actions is now
+> green on both matrix jobs (`Node 22`, `Node 24`); required checks are enforced on `main` and
+> `dev`. The billing-blocked notes below describe the v0.2.0 release window only; see
+> [docs/ci.md](ci.md) for current CI status.
+
 The second preview looks at Freebuff Desktop 0.0.213 from the outside. It adds an **offline, static
 AppImage inspector** and a teardown of how the 0.0.213 AppImage is put together, without adding a
 Desktop backend, without extracting launch tokens, and without calling Desktop `/api/*`.
