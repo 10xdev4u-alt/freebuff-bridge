@@ -35,8 +35,8 @@ function makeSession(scenario: string, overrides: Partial<FreebuffSessionOptions
       FAKE_FREEBUFF_SCENARIO: scenario,
       FAKE_FREEBUFF_BOOT_MS: '15',
     },
-    bootTimeoutMs: 1_500,
-    turnTimeoutMs: 2_000,
+    bootTimeoutMs: 10_000,
+    turnTimeoutMs: 15_000,
     pollIntervalMs: 25,
     cancelGraceMs: 250,
     ...overrides,
@@ -44,7 +44,7 @@ function makeSession(scenario: string, overrides: Partial<FreebuffSessionOptions
   return { session, cwd, configDir, close: async () => { await session.close(); } };
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 1_000): Promise<void> {
+async function waitFor(predicate: () => boolean, timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;

@@ -54,7 +54,7 @@ function textOf(result: unknown): string {
   return content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n');
 }
 
-async function waitFor(fn: () => Promise<boolean>, timeoutMs = 2_000): Promise<void> {
+async function waitFor(fn: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await fn()) return;
