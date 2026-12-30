@@ -127,3 +127,19 @@ blocked:
   0.2.1; pack 56 files (81,989 B packed, 352,026 B unpacked, includes `dist/appimage.js`); real
   0.0.213 AppImage inspect exit 0 in 6.48 s, `ok: true`, no warnings, no temp leftovers, original
   SHA-256 unchanged.
+
+### v0.3.0 release gate (2026-12-30, hosted + local)
+
+- Hosted required checks (**Node 22**, **Node 24**, **Node 26**): PR #51 (`545e1bb`, run
+  `52802647681`) all three + Dependabot config check success; PR #55 (`4dffbf1`, run
+  `52801634236`) all three success; post-merge `dev` pushes `44b82e1` (`52802451724`) and `c7e94a1`
+  (`52804216146`) green on all three. PR #51 merged `dev` (#55) into its branch so its PR run used
+  the 3-node SHA-pinned workflow.
+- Local: 24 packages, 0 vulnerabilities; typecheck clean; **100/100 tests** (`duration_ms 28102.09`);
+  build clean; `--version`/doctor 0.3.0; pack 56 files (87,976 B packed, 379,588 B unpacked, includes
+  `dist/appimage.js`); real 0.0.213 AppImage inspect exit 0 in 5.16 s; `appimage diff` vs itself
+  exit 0 in 5.02 s (`ok: true`, `changed: false`, no warnings); no temp leftovers; original SHA-256
+  unchanged.
+- Capy's paired-device review delegation timed out twice (empty transcripts); the lead adversarial
+  review is recorded in issue #46 and in the v0.3.0 release notes. No independent Capy verdict is
+  claimed for v0.3.0.

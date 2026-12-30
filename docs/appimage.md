@@ -173,6 +173,8 @@ how to read a diff (build noise vs meaningful signal, marker caveats).
 
 ## Limits
 
+- `appimage diff` is a static comparison of two inspection reports and inherits every limit below;
+  it adds no execution path and does not prove behavior.
 - Not a signature verifier or sandbox: AppImages are not code-signed by this tool.
 - Only known files are inspected; bundled binaries are reported by size/hash, not executed or
   version-probed. The Electron binary itself is not searched for extra HTTP surfaces.
