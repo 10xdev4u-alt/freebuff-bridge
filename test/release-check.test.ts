@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import {
   collectMarkdownFiles,
+  escapeRegex,
   extractMarkdownLinkTargets,
   findMissingRelativeLinks,
   runReleaseVerifyCli,
@@ -44,7 +45,7 @@ function makeFixture(version = '1.2.3'): string {
     `# CLI\n\n\`\`\`text\nfreebuff-bridge ${version} doctor\n\`\`\`\n\n\`\`\`json\n{ "bridge": { "name": "freebuff-bridge", "version": "${version}" } }\n\`\`\`\n\nv${version} is not published to npm.\n\nSee [README](../README.md).`,
   );
   writeFile(root, 'test/cli.test.ts', `// bridge ${version}\nassert.equal(version.stdout, '${version}\\n');\nassert.equal(report.bridge.version, '${version}');`);
-  writeFile(root, 'test/mcp-server.test.ts', `assert.match(textOf(result), /freebuff-bridge ${version.replace(/\./g, '\\.')}/);`);
+  writeFile(root, 'test/mcp-server.test.ts', `assert.match(textOf(result), /freebuff-bridge ${escapeRegex(version)}/);`);
   writeFile(root, 'AGENTS.md', '# Agents\n\nSee [README](README.md).');
   return root;
 }
