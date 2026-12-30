@@ -1,0 +1,410 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export interface ReleaseCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface VerifyReleaseOptions {
+  root?: string;
+  skipCommands?: boolean;
+  appimage?: string;
+  print?: (line: string) => void;
+}
+
+const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const REQUIRED_PACK_FILES = [
+  'dist/cli.js',
+  'dist/acp-server.js',
+  'dist/mcp-server.js',
+  'dist/doctor.js',
+  'dist/appimage.js',
+  'README.md',
+  'LICENSE',
+  'CHANGELOG.md',
+  'SECURITY.md',
+  'package.json',
+];
+const MARKDOWN_ROOTS = ['README.md', 'CHANGELOG.md', 'TEAM.md', 'AGENTS.md', 'SECURITY.md'];
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function readText(filePath: string): string | undefined {
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function readJson(filePath: string): Record<string, unknown> | undefined {
+  const text = readText(filePath);
+  if (text === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function listFilesRecursive(dir: string, predicate: (filePath: string) => boolean, root: string): string[] {
+  const results: string[] = [];
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return results;
+  }
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'dist') continue;
+      results.push(...listFilesRecursive(full, predicate, root));
+    } else if (entry.isFile() && predicate(full)) {
+      results.push(path.relative(root, full).split(path.sep).join('/'));
+    }
+  }
+  return results;
+}
+
+function collectSourceAndTestFiles(root: string): string[] {
+  const files: string[] = [];
+  for (const dir of ['src', 'test']) {
+    files.push(...listFilesRecursive(path.join(root, dir), (file) => /\.(?:ts|mjs|js)$/.test(file), root));
+  }
+  return files.sort();
+}
+
+/** Extract raw link destinations from inline markdown links and reference definitions. */
+export function extractMarkdownLinkTargets(markdown: string): string[] {
+  const targets: string[] = [];
+  const strip = (raw: string): string => (raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw);
+  const inline = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  for (const match of markdown.matchAll(inline)) {
+    if (match[1]) targets.push(strip(match[1]));
+  }
+  const reference = /^\s*\[[^\]]+\]:\s*(\S+)/gm;
+  for (const match of markdown.matchAll(reference)) {
+    if (match[1]) targets.push(strip(match[1]));
+  }
+  return targets;
+}
+
+/** Return local relative targets that do not exist relative to `filePath`. */
+export function findMissingRelativeLinks(root: string, filePath: string, markdown: string): string[] {
+  const missing: string[] = [];
+  const baseDir = path.dirname(path.join(root, filePath));
+  for (const raw of extractMarkdownLinkTargets(markdown)) {
+    let target = raw.trim();
+    if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+    if (!target || target.startsWith('#') || target.startsWith('/') || target.startsWith('//')) continue;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) continue;
+    const withoutFragment = target.split('#')[0]!.split('?')[0]!;
+    if (!withoutFragment) continue;
+    let decoded = withoutFragment;
+    try {
+      decoded = decodeURIComponent(withoutFragment);
+    } catch {
+      // keep raw target for the existence check
+    }
+    if (!fs.existsSync(path.resolve(baseDir, decoded))) missing.push(target);
+  }
+  return Array.from(new Set(missing)).sort();
+}
+
+export function collectMarkdownFiles(root: string): string[] {
+  const files = new Set<string>();
+  for (const name of MARKDOWN_ROOTS) {
+    if (fs.existsSync(path.join(root, name))) files.add(name);
+  }
+  for (const dir of ['docs', 'examples']) {
+    for (const rel of listFilesRecursive(path.join(root, dir), (file) => file.endsWith('.md'), root)) files.add(rel);
+  }
+  return Array.from(files).sort();
+}
+
+/**
+ * Validate version consistency, release notes, changelog, docs and relative
+ * markdown links in a repository checkout. Read-only; never mutates files.
+ */
+export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
+  const root = path.resolve(rootInput);
+  const checks: ReleaseCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string): void => {
+    checks.push({ name, ok, detail });
+  };
+
+  const pkg = readJson(path.join(root, 'package.json'));
+  const version = typeof pkg?.version === 'string' ? pkg.version : undefined;
+  if (!version) {
+    add('version.package', false, 'package.json is missing a string version');
+    return checks;
+  }
+  add('version.package', SEMVER.test(version), `${version}${SEMVER.test(version) ? '' : ' (not semver)'}`);
+
+  const lock = readJson(path.join(root, 'package-lock.json'));
+  add('version.package_lock_root', lock?.version === version, `package-lock.json version=${String(lock?.version)} (expected ${version})`);
+  const lockPackageVersion = asRecord(asRecord(lock?.packages)?.[''])?.['version'];
+  add('version.package_lock_package', lockPackageVersion === version, `packages[""].version=${String(lockPackageVersion)} (expected ${version})`);
+
+  const versionSource = readText(path.join(root, 'src', 'version.ts'));
+  const tsVersion = versionSource?.match(/export const VERSION = ['"]([^'"]+)['"]/)?.[1];
+  add('version.source', tsVersion === version, `src/version.ts VERSION=${String(tsVersion)} (expected ${version})`);
+
+  const changelog = readText(path.join(root, 'CHANGELOG.md')) ?? '';
+  const changelogPattern = new RegExp(`^## \\[${escapeRegex(version)}\\] — \\d{4}-\\d{2}-\\d{2}$`, 'm');
+  add('changelog.section', changelogPattern.test(changelog), `CHANGELOG.md has "## [${version}] — YYYY-MM-DD"`);
+  add('changelog.unreleased', /^## \[Unreleased\]$/m.test(changelog), 'CHANGELOG.md has an [Unreleased] section');
+
+  const releaseNotesRel = `docs/release-notes-v${version}.md`;
+  const releaseNotes = readText(path.join(root, releaseNotesRel));
+  add('release_notes.file', Boolean(releaseNotes?.trim()), `${releaseNotesRel} exists and is non-empty`);
+  add(
+    'release_notes.version',
+    releaseNotes ? releaseNotes.includes(`v${version}`) || releaseNotes.includes(`[${version}]`) : false,
+    `${releaseNotesRel} mentions ${version}`,
+  );
+
+  const readme = readText(path.join(root, 'README.md')) ?? '';
+  const escapedVersion = escapeRegex(version);
+  add('readme.status', new RegExp(`Status: \`v${escapedVersion}\``).test(readme), `README status mentions v${version}`);
+  add('readme.main', new RegExp(`Currently \`v${escapedVersion}\``).test(readme), `README main version mentions v${version}`);
+
+  const cliDoc = readText(path.join(root, 'docs', 'cli.md')) ?? '';
+  add('cli_doc.doctor', cliDoc.includes(`freebuff-bridge ${version} doctor`), `docs/cli.md doctor example uses ${version}`);
+  add('cli_doc.json', cliDoc.includes(`"version": "${version}"`), `docs/cli.md JSON example uses ${version}`);
+  add('cli_doc.packaging', cliDoc.includes(`v${version} is not published`), `docs/cli.md packaging note uses v${version}`);
+
+  const cliTest = readText(path.join(root, 'test', 'cli.test.ts')) ?? '';
+  const mcpTest = readText(path.join(root, 'test', 'mcp-server.test.ts')) ?? '';
+  add('tests.cli_version', cliTest.includes(`'${version}'`), `test/cli.test.ts pins ${version}`);
+  add('tests.mcp_version', mcpTest.includes(`freebuff-bridge ${version.replace(/\./g, '\\.')}`), `test/mcp-server.test.ts pins ${version}`);
+
+  const priorVersions = listFilesRecursive(path.join(root, 'docs'), (file) => /^release-notes-v\d+\.\d+\.\d+\.md$/.test(path.basename(file)), root)
+    .map((rel) => path.basename(rel).replace(/^release-notes-v/, '').replace(/\.md$/, ''))
+    .filter((prior) => prior !== version);
+  const staleHits: string[] = [];
+  for (const file of collectSourceAndTestFiles(root)) {
+    const text = readText(path.join(root, file)) ?? '';
+    for (const prior of priorVersions) {
+      const pattern = new RegExp(`(^|[^0-9.])${escapeRegex(prior)}([^0-9.]|$)`);
+      if (text.includes(prior) && pattern.test(text)) staleHits.push(`${file} contains prior version ${prior}`);
+    }
+  }
+  add('version.no_stale', staleHits.length === 0, staleHits.length === 0 ? 'no prior release versions in src/ or test/' : staleHits.join('; '));
+
+  const markdownFiles = collectMarkdownFiles(root);
+  const missingLinks: string[] = [];
+  for (const rel of markdownFiles) {
+    const text = readText(path.join(root, rel));
+    if (text === undefined) continue;
+    for (const target of findMissingRelativeLinks(root, rel, text)) missingLinks.push(`${rel} -> ${target}`);
+  }
+  add(
+    'docs.links',
+    missingLinks.length === 0,
+    missingLinks.length === 0 ? `${markdownFiles.length} markdown files checked` : `missing: ${missingLinks.slice(0, 8).join('; ')}${missingLinks.length > 8 ? ` (+${missingLinks.length - 8} more)` : ''}`,
+  );
+
+  return checks;
+}
+
+/** Validate `npm pack --dry-run --json` output against package-content expectations. */
+export function validatePackJson(parsed: unknown, expectedVersion?: string): ReleaseCheck[] {
+  const checks: ReleaseCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string): void => {
+    checks.push({ name, ok, detail });
+  };
+  const entry = Array.isArray(parsed) ? asRecord(parsed[0]) : asRecord(Object.values(asRecord(parsed) ?? {})[0]);
+  const files = Array.isArray(entry?.files)
+    ? entry.files.map((file) => asRecord(file)?.path).filter((value): value is string => typeof value === 'string')
+    : [];
+  add('pack.json', Boolean(entry) && files.length > 0, files.length > 0 ? `${files.length} files` : 'npm pack JSON had no file list');
+  if (expectedVersion !== undefined) add('pack.version', entry?.version === expectedVersion, `pack version=${String(entry?.version)} (expected ${expectedVersion})`);
+  const missing = REQUIRED_PACK_FILES.filter((file) => !files.includes(file));
+  add('pack.required', missing.length === 0, missing.length === 0 ? REQUIRED_PACK_FILES.join(', ') : `missing: ${missing.join(', ')}`);
+  const forbidden = files.filter((file) => file.startsWith('src/') || file.startsWith('test/') || file.includes('node_modules'));
+  add('pack.forbidden', forbidden.length === 0, forbidden.length === 0 ? 'no src/, test/, node_modules/' : `forbidden: ${forbidden.join(', ')}`);
+  return checks;
+}
+
+function runCommand(name: string, command: string, args: string[], cwd: string, print: (line: string) => void): ReleaseCheck {
+  print(`\n--- ${name}: ${command} ${args.join(' ')} ---`);
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
+  if (result.error) return { name, ok: false, detail: `failed to start: ${result.error.message}` };
+  return { name, ok: result.status === 0, detail: result.status === 0 ? 'ok' : `exit ${String(result.status)}` };
+}
+
+function sha256File(filePath: string): string {
+  const hash = createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+function appImageTempDirs(): string[] {
+  try {
+    return fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('freebuff-bridge-appimage-')).sort();
+  } catch {
+    return [];
+  }
+}
+
+function runAppImageChecks(root: string, appimageInput: string): ReleaseCheck[] {
+  const checks: ReleaseCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string): void => {
+    checks.push({ name, ok, detail });
+  };
+  const appimage = path.resolve(appimageInput);
+  const cli = path.join(root, 'dist', 'cli.js');
+  if (!fs.existsSync(appimage)) return [{ name: 'appimage.file', ok: false, detail: `not found: ${appimage}` }];
+  if (!fs.existsSync(cli)) return [{ name: 'appimage.cli', ok: false, detail: `${cli} missing; run build first (do not use --skip-commands)` }];
+  const beforeSha = sha256File(appimage);
+  const beforeTemps = new Set(appImageTempDirs());
+
+  const inspect = spawnSync(process.execPath, [cli, 'appimage', 'inspect', appimage, '--json'], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  let inspectReport: Record<string, unknown> | undefined;
+  try {
+    inspectReport = inspect.status === 0 ? JSON.parse(inspect.stdout) : undefined;
+  } catch {
+    inspectReport = undefined;
+  }
+  const inspectWarnings = Array.isArray(inspectReport?.warnings) ? inspectReport.warnings.length : -1;
+  add(
+    'appimage.inspect',
+    inspect.status === 0 && inspectReport?.ok === true && inspectWarnings === 0,
+    inspect.status !== 0
+      ? `exit ${String(inspect.status)}: ${(inspect.stderr ?? '').trim().slice(0, 200)}`
+      : `exit 0, ok=${String(inspectReport?.ok)}, warnings=${inspectWarnings}`,
+  );
+
+  const diff = spawnSync(process.execPath, [cli, 'appimage', 'diff', appimage, appimage, '--json'], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  let diffReport: Record<string, unknown> | undefined;
+  try {
+    diffReport = diff.status === 0 ? JSON.parse(diff.stdout) : undefined;
+  } catch {
+    diffReport = undefined;
+  }
+  add(
+    'appimage.diff',
+    diff.status === 0 && diffReport?.ok === true && diffReport?.changed === false,
+    diff.status !== 0
+      ? `exit ${String(diff.status)}: ${(diff.stderr ?? '').trim().slice(0, 200)}`
+      : `exit 0, ok=${String(diffReport?.ok)}, changed=${String(diffReport?.changed)}`,
+  );
+
+  const afterSha = sha256File(appimage);
+  add('appimage.sha256', beforeSha === afterSha, beforeSha === afterSha ? beforeSha.slice(0, 12) : `changed ${beforeSha.slice(0, 12)} -> ${afterSha.slice(0, 12)}`);
+  const newTemps = appImageTempDirs().filter((name) => !beforeTemps.has(name));
+  add('appimage.temp_cleanup', newTemps.length === 0, newTemps.length === 0 ? 'no leftover temp dirs' : `leftover: ${newTemps.join(', ')}`);
+  return checks;
+}
+
+/** Run the complete release verification (static + gate commands + optional AppImage). Read-only. */
+export function runVerifyRelease(options: VerifyReleaseOptions = {}): ReleaseCheck[] {
+  const root = path.resolve(options.root ?? process.cwd());
+  const print = options.print ?? ((line: string) => process.stdout.write(`${line}\n`));
+  const checks: ReleaseCheck[] = [...runStaticReleaseChecks(root)];
+
+  const pkg = readJson(path.join(root, 'package.json'));
+  const version = typeof pkg?.version === 'string' ? pkg.version : undefined;
+
+  if (!options.skipCommands) {
+    checks.push(runCommand('typecheck', 'npm', ['run', 'typecheck'], root, print));
+    checks.push(runCommand('test', 'npm', ['test'], root, print));
+    checks.push(runCommand('build', 'npm', ['run', 'build'], root, print));
+
+    print('\n--- pack: npm pack --dry-run --json ---');
+    const pack = spawnSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    if (pack.status !== 0) {
+      checks.push({ name: 'pack', ok: false, detail: `npm pack --dry-run failed (exit ${String(pack.status)}): ${(pack.stderr ?? '').trim().slice(0, 200)}` });
+    } else {
+      try {
+        const parsed: unknown = JSON.parse(pack.stdout);
+        checks.push(...validatePackJson(parsed, version));
+      } catch {
+        checks.push({ name: 'pack.json', ok: false, detail: 'could not parse npm pack JSON output' });
+      }
+    }
+  }
+
+  if (options.appimage) checks.push(...runAppImageChecks(root, options.appimage));
+  return checks;
+}
+
+export interface ReleaseCliIo {
+  stdout?: (chunk: string) => void;
+  stderr?: (chunk: string) => void;
+}
+
+const VERIFY_USAGE = `Usage: npm run verify:release -- [options]
+
+Release verification for freebuff-bridge (static checks are read-only; gate commands may
+refresh ignored dist/ build output):
+  --skip-commands    Skip typecheck/test/build/pack commands (static checks only)
+  --appimage <path>  Also run appimage inspect + diff-vs-self on a real AppImage
+  --root <dir>       Repository root to check (default: current directory)
+  --help             Show this help
+
+Checks: version consistency (package.json, package-lock.json, src/version.ts, tests),
+CHANGELOG section, release notes file, README/docs/cli.md version mentions, stale prior
+versions in src/test, relative markdown links, gate commands, package contents, and optional
+real-artifact inspect/diff with SHA-256 and temp-cleanup assertions.
+Exit codes: 0 all checks passed, 1 one or more checks failed, 2 usage error.
+`;
+
+/** CLI entry point used by scripts/verify-release.ts and tests. */
+export function runReleaseVerifyCli(argv: string[], io: ReleaseCliIo = {}): number {
+  const out = io.stdout ?? ((chunk: string) => process.stdout.write(chunk));
+  const err = io.stderr ?? ((chunk: string) => process.stderr.write(chunk));
+  let skipCommands = false;
+  let appimage: string | undefined;
+  let root: string | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]!;
+    if (arg === '--help' || arg === '-h') {
+      out(VERIFY_USAGE);
+      return 0;
+    }
+    if (arg === '--skip-commands') skipCommands = true;
+    else if (arg === '--appimage' || arg === '--root') {
+      const value = argv[index + 1];
+      if (!value || value.startsWith('-')) {
+        err(`freebuff-bridge: ${arg} requires a path.\n`);
+        return 2;
+      }
+      if (arg === '--appimage') appimage = value;
+      else root = value;
+      index += 1;
+    } else {
+      err(`freebuff-bridge: unknown verify:release option "${arg}". Run with --help.\n`);
+      return 2;
+    }
+  }
+  const checks = runVerifyRelease({
+    ...(root ? { root } : {}),
+    skipCommands,
+    ...(appimage ? { appimage } : {}),
+    print: (line) => out(`${line}\n`),
+  });
+  out('\nRelease verification results:\n');
+  for (const check of checks) out(`[${check.ok ? 'PASS' : 'FAIL'}] ${check.name}: ${check.detail}\n`);
+  const failed = checks.filter((check) => !check.ok).length;
+  out(`\nsummary: ${checks.length - failed} pass, ${failed} fail\n`);
+  return failed === 0 ? 0 : 1;
+}

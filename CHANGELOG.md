@@ -8,6 +8,12 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **Release verification script** (`#69`): `npm run verify:release -- [--appimage <path>]`
+  (`src/release-check.ts`, `scripts/verify-release.ts`) checks version consistency across
+  `package.json`/`package-lock.json`/`src/version.ts`/tests, CHANGELOG + release-notes + README/docs
+  version mentions, stale prior versions in `src/`/`test/`, relative markdown links, gate commands
+  (typecheck/test/build/pack content), and optional real-AppImage `inspect` + `diff` smoke with
+  SHA-256 and temp-cleanup assertions. Read-only; exits 0/1/2.
 - **Diff policy flags** (`#68`): `appimage diff --fail-on-change` exits 3 when both inspections
   are ok and any change exists; `--fail-on-signal` exits 3 when any change has `expected: false`
   (unexpected/signal change) while expected-only build noise or no changes exits 0. The report is

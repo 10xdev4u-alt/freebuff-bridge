@@ -42,7 +42,8 @@
     "pretest": "npm run build",
     "test": "tsx --test test/*.test.ts",
     "start": "node dist/cli.js",
-    "doctor": "node dist/cli.js doctor"
+    "doctor": "node dist/cli.js doctor",
+    "verify:release": "tsx scripts/verify-release.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.16.1",

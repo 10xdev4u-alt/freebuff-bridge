@@ -90,6 +90,39 @@ Hosted Actions is **live and green** on the public repository (2026-12-30):
 - Historical note: v0.2.0 was verified while hosted runs were still blocked and used the local gate
   below; that limitation is recorded in the v0.2.0 release notes.
 
+## Release verification script
+
+`npm run verify:release -- [--skip-commands] [--appimage <path>] [--root <dir>]` (via
+`scripts/verify-release.ts`, `src/release-check.ts`) is a read-only pre-release gate that catches
+version/doc drift and package problems before a release PR:
+
+1. **Version consistency** — `package.json` === `package-lock.json` root + `packages[""]` ===
+   `src/version.ts` `VERSION`; semver shape; `CHANGELOG.md` has `## [<version>] — YYYY-MM-DD` and
+   `[Unreleased]`; `docs/release-notes-v<version>.md` exists and mentions the version;
+   `README.md` status/main lines and `docs/cli.md` doctor/JSON/packaging examples use the current
+   version; CLI/MCP tests pin the current version; no prior release version (from
+   `docs/release-notes-v*.md`) appears in `src/` or `test/`.
+2. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
+   `SECURITY.md`, `docs/**/*.md`, and `examples/**/*.md`; ignores `http(s)`/`mailto`/anchors and
+   fails on missing local targets.
+3. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
+   `npm run build`, then `npm pack --dry-run --json` content checks (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
+   `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no `src/`/`test/`/`node_modules`;
+   pack version matches).
+4. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
+   `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
+   unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
+
+Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
+The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
+the default gate commands may refresh ignored build output (`dist/`, pack cache) via
+`npm run build` / `npm pack` (`--skip-commands` avoids running them). Run it before every
+release PR, e.g.:
+
+```sh
+npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage
+```
+
 ## Local equivalent
 
 ```sh
