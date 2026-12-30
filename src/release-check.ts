@@ -354,7 +354,8 @@ export interface ReleaseCliIo {
 
 const VERIFY_USAGE = `Usage: npm run verify:release -- [options]
 
-Read-only release verification for freebuff-bridge:
+Release verification for freebuff-bridge (static checks are read-only; gate commands may
+refresh ignored dist/ build output):
   --skip-commands    Skip typecheck/test/build/pack commands (static checks only)
   --appimage <path>  Also run appimage inspect + diff-vs-self on a real AppImage
   --root <dir>       Repository root to check (default: current directory)

@@ -114,7 +114,9 @@ version/doc drift and package problems before a release PR:
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
-The script never mutates files, commits, tags, pushes, or calls the network. Run it before every
+The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
+the default gate commands may refresh ignored build output (`dist/`, pack cache) via
+`npm run build` / `npm pack` (`--skip-commands` avoids running them). Run it before every
 release PR, e.g.:
 
 ```sh
