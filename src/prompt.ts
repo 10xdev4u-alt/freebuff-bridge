@@ -26,7 +26,7 @@ export function normalizePrompt(input: string): string {
     throw new BridgeError('invalid_input', `Prompt is too long (${normalized.length} characters; maximum is ${MAX_PROMPT_CHARS}).`);
   }
   if (normalized.startsWith('/')) {
-    throw new BridgeError('invalid_input', 'Prompts beginning with "/" are Freebuff CLI commands and are not accepted as tasks in v0.1.', {
+    throw new BridgeError('invalid_input', 'Prompts beginning with "/" are Freebuff CLI commands and are not accepted as tasks.', {
       hint: 'Describe the task in plain language. Slash-command automation is intentionally out of scope.',
     });
   }

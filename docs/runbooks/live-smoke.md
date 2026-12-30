@@ -75,8 +75,7 @@ composer cannot be cleared, or `/end-session` fails to confirm.
 
 ## 3. Bridge checks
 
-Command names below are the **planned v0.1 surface**; adjust to what actually ships and note the
-change in the PR that adds it.
+Command names below are the **shipped CLI surface**; note any change in the PR that adds it.
 
 ### 3.1 Doctor
 
@@ -196,7 +195,7 @@ Notes (redacted):
 
 ## 7. What this runbook does not cover
 
-- Model selection (`/model`, `/reasoning`, `/byok`) — out of scope for v0.1.
+- Model selection (`/model`, `/reasoning`, `/byok`) — out of scope for the bridge.
 - Login automation — the runbook assumes a signed-in human.
 - Any direct backend or network check — the bridge only drives the official binary.
 - Native `--acp` live behaviour — blocked until an allowlisted build ships it (#1799).

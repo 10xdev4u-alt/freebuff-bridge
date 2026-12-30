@@ -64,3 +64,20 @@ npm test
 npm run build
 npm pack --dry-run
 ```
+
+### v0.2.0 release gate (2026-12-30, local)
+
+Run on the release candidate (Node v26.12.0, npm 12.2.1, Linux):
+
+- `npm ci --ignore-scripts --no-audit --no-fund` → 24 packages; `npm audit --omit=dev` → 0
+  vulnerabilities.
+- `npm run typecheck` → clean.
+- `npm test` → **96 pass, 0 fail** (`duration_ms 24261.93`), including 10 AppImage tests.
+- `npm run build` → clean; `node dist/cli.js --version` → `0.2.0`.
+- `npm pack --dry-run --json` → `freebuff-bridge-0.2.0.tgz`, 56 files, 82,018 bytes packed:
+  `dist/` + `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no
+  `src/`, `test/`, or `node_modules/`.
+- `node dist/cli.js appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json` →
+  exit 0 in 4.31 s, `ok: true`, no warnings, no leftover temp dirs, original SHA-256 unchanged,
+  runtime `Version: effcebc`, all markers `true` except `nativeAcpMarkers: false`.
+- Hosted Actions remains blocked before starting by the account billing/spending limit.
