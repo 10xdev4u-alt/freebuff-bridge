@@ -1,7 +1,8 @@
 # Continuous integration
 
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) · Code scanning:
-[`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) (push-only, weekly, manual)
+[`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) (push-only, weekly, manual) ·
+Step-by-step release procedure: [runbooks/release.md](runbooks/release.md)
 
 ## Triggers
 
