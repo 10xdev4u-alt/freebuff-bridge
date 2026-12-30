@@ -83,7 +83,7 @@ test('MCP server lists tools with annotations and answers status over stdio', as
     assert.equal(payload.binary.source, 'env');
     assert.equal(payload.workspace, h.cwd);
     assert.equal(payload.capabilities.modelSelection, false);
-    assert.match(textOf(result), /freebuff-bridge 0\.2\.1/);
+    assert.match(textOf(result), /freebuff-bridge 0\.3\.0/);
   } finally {
     await h.close();
   }

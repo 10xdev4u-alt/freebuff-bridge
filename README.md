@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.2.1` released (2026-12-30); `dev` integrates the next preview.** The upstream CLI
+> **Status: `v0.3.0` released (2026-12-30); `dev` integrates the next preview.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.2.1`.
+- **`main`** — production only: verified, tagged releases. Currently `v0.3.0`.
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -126,9 +126,9 @@ Copy an example and replace placeholder paths:
   [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) with a signed-in official CLI.
 - No Desktop backend: the bridge does not drive Desktop, read launch tokens, or call Desktop
   `/api/*`. `appimage inspect` is offline and static only.
-- The AppImage inspector is not a sandbox or signature verifier; file extraction runs the
-  artifact's native runtime (use `--app-dir` for zero execution), and static markers are not proof
-  of runtime behavior.
+- The AppImage inspector/diff are not a sandbox or signature verifier; file extraction runs the
+  artifact's native runtime (use `--app-dir` for zero execution), `appimage diff` is a static
+  comparison of two inspection reports, and static markers are not proof of runtime behavior.
 - Model/reasoning pickers are not automated; Freebuff uses the user's saved/default model.
 - ACP v1 only; no native `freebuff --acp` (not shipped upstream in `freebuff@0.2.39`).
 - No tool-call cards, host MCP server forwarding, images/audio/embedded context, slash-command
@@ -156,12 +156,15 @@ Copy an example and replace placeholder paths:
   verification report.
 - [docs/verification/v0.2.0-appimage.md](docs/verification/v0.2.0-appimage.md) — independent
   verification of `appimage inspect`.
+- [docs/verification/v0.3.0-appimage-diff.md](docs/verification/v0.3.0-appimage-diff.md) —
+  independent verification of `appimage diff`.
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
-- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.2.1.md](docs/release-notes-v0.2.1.md) ·
+- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md) ·
+  [docs/release-notes-v0.2.1.md](docs/release-notes-v0.2.1.md) ·
   [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) ·
   [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md) · [SECURITY.md](SECURITY.md)
 
