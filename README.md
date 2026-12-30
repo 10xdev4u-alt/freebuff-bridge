@@ -23,7 +23,8 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 Both `main` and `dev` are branch-protected (PR required, required hosted checks `Node 22`,
 `Node 24`, and `Node 26`, no force pushes, no deletions). See [AGENTS.md](AGENTS.md) for the exact
-loop and [docs/ci.md](docs/ci.md) for verification gates.
+loop and [docs/ci.md](docs/ci.md) for verification gates. Maintainers can run
+`npm run verify:release -- --appimage <path>` before a release PR.
 
 ## Why
 
