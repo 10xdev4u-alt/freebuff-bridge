@@ -816,7 +816,7 @@ function stableStringify(value: unknown): string {
       seen.add(current);
       if (Array.isArray(current)) return current.map(walk);
       const record = current as Record<string, unknown>;
-      const sorted: Record<string, unknown> = {};
+      const sorted = Object.create(null) as Record<string, unknown>;
       for (const key of Object.keys(record).sort()) sorted[key] = walk(record[key]);
       return sorted;
     }
@@ -940,15 +940,244 @@ export function diffAppImageReports(before: AppImageInspectReport, after: AppIma
   };
 }
 
+export const MAX_REPORT_BYTES = 1024 * 1024;
+const MAX_REPORT_RESOURCES = 500;
+const MAX_REPORT_WARNINGS = 200;
+const MAX_REPORT_BUILD_INFO_KEYS = 30;
+const MAX_REPORT_BUILD_INFO_ITEMS = 30;
+const MAX_REPORT_BUILD_INFO_DEPTH = 3;
+const SHA256_HEX = /^[0-9a-fA-F]{64}$/;
+
+function reportRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!isRecord(value)) throw new BridgeError('invalid_input', `Invalid inspection report: ${label} must be an object`);
+  return value;
+}
+
+function reportString(record: Record<string, unknown>, key: string, label: string, maxLength: number): string | undefined {
+  const value = record[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new BridgeError('invalid_input', `Invalid inspection report: ${label} must be a string`);
+  return sanitizeField(value, maxLength);
+}
+
+function reportNonNegativeInt(record: Record<string, unknown>, key: string, label: string): number | undefined {
+  const value = record[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || !Number.isSafeInteger(value)) {
+    throw new BridgeError('invalid_input', `Invalid inspection report: ${label} must be a non-negative integer`);
+  }
+  return value;
+}
+
+function reportHash(record: Record<string, unknown>, key: string, label: string): string | undefined {
+  const value = record[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !SHA256_HEX.test(value)) {
+    throw new BridgeError('invalid_input', `Invalid inspection report: ${label} must be a 64-character hex SHA-256`);
+  }
+  return value.toLowerCase();
+}
+
+function sanitizeReportBuildInfoValue(value: unknown, depth: number): unknown {
+  if (typeof value === 'string') return sanitizeField(value, 200);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'boolean' || value === null) return value;
+  if (Array.isArray(value)) {
+    if (depth >= MAX_REPORT_BUILD_INFO_DEPTH) return sanitizeField(stableStringify(value), 200);
+    return value.slice(0, MAX_REPORT_BUILD_INFO_ITEMS).map((item) => sanitizeReportBuildInfoValue(item, depth + 1));
+  }
+  if (isRecord(value)) {
+    if (depth >= MAX_REPORT_BUILD_INFO_DEPTH) return sanitizeField(stableStringify(value), 200);
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value).slice(0, MAX_REPORT_BUILD_INFO_KEYS)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      const item = value[key];
+      if (item === undefined) continue;
+      out[sanitizeField(key, 80)] = sanitizeReportBuildInfoValue(item, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
 /**
- * Inspect two targets offline and diff the reports. If both targets resolve to
- * the same path, the target is inspected once and compared with itself.
+ * Parse and validate a saved `appimage inspect --json` report for use as a diff
+ * baseline. Bounded, strict, read-only. Untrusted strings are sanitized/capped;
+ * unknown fields and `extractedDir` are dropped; no artifact code is executed.
+ */
+export function parseInspectReportJson(text: string, options: { source?: string } = {}): AppImageInspectReport {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new BridgeError('invalid_input', `Invalid inspection report JSON: ${sanitizeField(errorMessage(error), 200)}`);
+  }
+  const root = reportRecord(parsed, 'root');
+  const kind = root.kind;
+  if (kind !== 'appimage' && kind !== 'appdir') throw new BridgeError('invalid_input', 'Invalid inspection report: kind must be "appimage" or "appdir"');
+  if (typeof root.ok !== 'boolean') throw new BridgeError('invalid_input', 'Invalid inspection report: ok must be a boolean');
+  const source = sanitizeField(options.source ?? (typeof root.source === 'string' ? root.source : 'inspection report'), 500);
+
+  const identityRaw = reportRecord(root.identity, 'identity');
+  const identity: AppIdentity = {};
+  const identityName = reportString(identityRaw, 'name', 'identity.name', 200);
+  const identityVersion = reportString(identityRaw, 'version', 'identity.version', 80);
+  const identityMain = reportString(identityRaw, 'main', 'identity.main', 200);
+  if (identityName !== undefined) identity.name = identityName;
+  if (identityVersion !== undefined) identity.version = identityVersion;
+  if (identityMain !== undefined) identity.main = identityMain;
+
+  let desktop: AppImageInspectReport['desktop'];
+  if (root.desktop !== undefined) {
+    const desktopRaw = reportRecord(root.desktop, 'desktop');
+    const parsedDesktop: NonNullable<AppImageInspectReport['desktop']> = {};
+    const desktopName = reportString(desktopRaw, 'name', 'desktop.name', 200);
+    const desktopExec = reportString(desktopRaw, 'exec', 'desktop.exec', 200);
+    const desktopVersion = reportString(desktopRaw, 'appImageVersion', 'desktop.appImageVersion', 80);
+    if (desktopName !== undefined) parsedDesktop.name = desktopName;
+    if (desktopExec !== undefined) parsedDesktop.exec = desktopExec;
+    if (desktopVersion !== undefined) parsedDesktop.appImageVersion = desktopVersion;
+    desktop = parsedDesktop;
+  }
+
+  const hashesRaw = reportRecord(root.hashes, 'hashes');
+  const hashes: AppImageInspectReport['hashes'] = {};
+  const appAsarHash = reportHash(hashesRaw, 'appAsar', 'hashes.appAsar');
+  const orchestratorHash = reportHash(hashesRaw, 'orchestrator', 'hashes.orchestrator');
+  if (appAsarHash !== undefined) hashes.appAsar = appAsarHash;
+  if (orchestratorHash !== undefined) hashes.orchestrator = orchestratorHash;
+
+  const sizesRaw = reportRecord(root.sizes, 'sizes');
+  const sizes: AppImageInspectReport['sizes'] = {};
+  const appAsarSize = reportNonNegativeInt(sizesRaw, 'appAsar', 'sizes.appAsar');
+  const orchestratorSize = reportNonNegativeInt(sizesRaw, 'orchestrator', 'sizes.orchestrator');
+  if (appAsarSize !== undefined) sizes.appAsar = appAsarSize;
+  if (orchestratorSize !== undefined) sizes.orchestrator = orchestratorSize;
+
+  const markersRaw = reportRecord(root.markers, 'markers');
+  const markers = {} as AppMarkers;
+  for (const key of MARKER_ORDER) {
+    const value = markersRaw[key];
+    if (typeof value !== 'boolean') throw new BridgeError('invalid_input', `Invalid inspection report: markers.${key} must be a boolean`);
+    markers[key] = value;
+  }
+
+  let buildInfo: Record<string, unknown> | undefined;
+  if (root.buildInfo !== undefined) {
+    const buildInfoRaw = reportRecord(root.buildInfo, 'buildInfo');
+    buildInfo = sanitizeReportBuildInfoValue(buildInfoRaw, 0) as Record<string, unknown>;
+  }
+
+  if (!Array.isArray(root.resources)) throw new BridgeError('invalid_input', 'Invalid inspection report: resources must be an array');
+  if (root.resources.length > MAX_REPORT_RESOURCES) {
+    throw new BridgeError('invalid_input', `Invalid inspection report: resources exceeds limit of ${MAX_REPORT_RESOURCES} entries`);
+  }
+  const resources: InspectedResource[] = root.resources.map((item, index) => {
+    const record = reportRecord(item, `resources[${index}]`);
+    const resourcePath = reportString(record, 'path', `resources[${index}].path`, 200);
+    if (!resourcePath) throw new BridgeError('invalid_input', `Invalid inspection report: resources[${index}].path must be a non-empty string`);
+    const resourceKind = record.kind;
+    if (resourceKind !== 'file' && resourceKind !== 'dir') {
+      throw new BridgeError('invalid_input', `Invalid inspection report: resources[${index}].kind must be "file" or "dir"`);
+    }
+    const resource: InspectedResource = { path: resourcePath, kind: resourceKind };
+    const size = reportNonNegativeInt(record, 'size', `resources[${index}].size`);
+    const entries = reportNonNegativeInt(record, 'entries', `resources[${index}].entries`);
+    if (size !== undefined) resource.size = size;
+    if (entries !== undefined) resource.entries = entries;
+    return resource;
+  });
+
+  if (!Array.isArray(root.warnings)) throw new BridgeError('invalid_input', 'Invalid inspection report: warnings must be an array');
+  if (root.warnings.length > MAX_REPORT_WARNINGS) {
+    throw new BridgeError('invalid_input', `Invalid inspection report: warnings exceeds limit of ${MAX_REPORT_WARNINGS} entries`);
+  }
+  const warnings: InspectedWarning[] = root.warnings.map((item, index) => {
+    const record = reportRecord(item, `warnings[${index}]`);
+    const level = record.level;
+    if (level !== 'warn' && level !== 'error') {
+      throw new BridgeError('invalid_input', `Invalid inspection report: warnings[${index}].level must be "warn" or "error"`);
+    }
+    const message = reportString(record, 'message', `warnings[${index}].message`, 600);
+    if (message === undefined) throw new BridgeError('invalid_input', `Invalid inspection report: warnings[${index}].message must be a string`);
+    return { level, message };
+  });
+
+  let appimage: AppImageFileInfo | undefined;
+  if (root.appimage !== undefined) {
+    const appimageRaw = reportRecord(root.appimage, 'appimage');
+    const size = reportNonNegativeInt(appimageRaw, 'size', 'appimage.size');
+    const sha256 = reportHash(appimageRaw, 'sha256', 'appimage.sha256');
+    if (size === undefined) throw new BridgeError('invalid_input', 'Invalid inspection report: appimage.size must be a non-negative integer');
+    if (sha256 === undefined) throw new BridgeError('invalid_input', 'Invalid inspection report: appimage.sha256 must be a 64-character hex SHA-256');
+    if (typeof appimageRaw.elf !== 'boolean') throw new BridgeError('invalid_input', 'Invalid inspection report: appimage.elf must be a boolean');
+    if (typeof appimageRaw.appImageMagic !== 'boolean') throw new BridgeError('invalid_input', 'Invalid inspection report: appimage.appImageMagic must be a boolean');
+    const runtimeVersion = reportString(appimageRaw, 'runtimeVersion', 'appimage.runtimeVersion', 120);
+    appimage = {
+      size,
+      sha256,
+      elf: appimageRaw.elf,
+      appImageMagic: appimageRaw.appImageMagic,
+      ...(runtimeVersion !== undefined ? { runtimeVersion } : {}),
+    };
+  }
+
+  return {
+    ok: root.ok,
+    kind,
+    source,
+    ...(desktop !== undefined ? { desktop } : {}),
+    identity,
+    hashes,
+    sizes,
+    markers,
+    ...(buildInfo !== undefined ? { buildInfo } : {}),
+    resources,
+    warnings,
+    ...(appimage !== undefined ? { appimage } : {}),
+  };
+}
+
+async function inspectDiffInput(target: string, options: InspectAppImageOptions): Promise<AppImageInspectReport> {
+  const resolved = path.resolve(target);
+  if (path.extname(resolved).toLowerCase() === '.json') {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(resolved);
+    } catch {
+      throw new BridgeError('invalid_input', `Path does not exist: ${target}`);
+    }
+    if (stat.isFile()) {
+      if (stat.size > MAX_REPORT_BYTES) {
+        throw new BridgeError('invalid_input', `Inspection report is too large (${stat.size} bytes; limit ${MAX_REPORT_BYTES})`);
+      }
+      let text: string;
+      try {
+        text = fs.readFileSync(resolved, 'utf8');
+      } catch (error) {
+        throw new BridgeError('invalid_input', `Could not read inspection report: ${sanitizeField(errorMessage(error), 200)}`);
+      }
+      return parseInspectReportJson(text, { source: resolved });
+    }
+    if (!stat.isDirectory()) {
+      throw new BridgeError('invalid_input', `Unsupported input type (expected AppImage, AppDir, or inspection report JSON): ${target}`);
+    }
+  }
+  return inspectAppImage(target, options);
+}
+
+/**
+ * Diff two targets offline. AppImage/AppDir targets are inspected normally;
+ * targets whose path ends in `.json` are parsed as saved `appimage inspect
+ * --json` reports (validated, bounded, sanitized, never executed). If both
+ * targets resolve to the same path, it is read/inspected once and compared
+ * with itself.
  */
 export async function diffAppImages(beforeTarget: string, afterTarget: string, options: DiffAppImageOptions = {}): Promise<AppImageDiffReport> {
   const inspectOptions: InspectAppImageOptions = { ...options, keepExtracted: false };
-  const before = await inspectAppImage(beforeTarget, inspectOptions);
+  const before = await inspectDiffInput(beforeTarget, inspectOptions);
   if (path.resolve(beforeTarget) === path.resolve(afterTarget)) return diffAppImageReports(before, before);
-  const after = await inspectAppImage(afterTarget, inspectOptions);
+  const after = await inspectDiffInput(afterTarget, inspectOptions);
   return diffAppImageReports(before, after);
 }
 

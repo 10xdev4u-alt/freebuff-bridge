@@ -8,12 +8,14 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  MAX_REPORT_BYTES,
   diffAppImageReports,
   diffAppImages,
   formatAppImageDiffReport,
   formatAppImageReport,
   inspectAppDir,
   inspectAppImage,
+  parseInspectReportJson,
   readAsarFile,
   type AppImageInspectReport,
 } from '../src/appimage.js';
@@ -738,4 +740,211 @@ test('CLI appimage diff policy flags exit 3 on changes or unexpected signals wit
   assert.equal(failedSignal.code, 1);
   assert.equal(JSON.parse(failedSignal.stdout).ok, false);
   assert.equal(failedSignal.stderr, '');
+});
+
+test('diffAppImages accepts a saved inspect report JSON as baseline and round-trips against its AppDir', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-report-baseline-'));
+  const dir = makeExtractedDir(root, { name: '@codebuff/freebuff-desktop', version: '1.1.1', main: 'electron/main.cjs' });
+  const report = await inspectAppDir(dir);
+  const reportPath = path.join(root, 'baseline.json');
+  fs.writeFileSync(
+    reportPath,
+    JSON.stringify({ ...report, source: '/home/someone/secret\u001b[31m', extractedDir: '/tmp/should-be-ignored' }),
+  );
+
+  // Baseline report vs the same AppDir: SAME; source/extractedDir are ignored, report side executes nothing.
+  const same = await diffAppImages(reportPath, dir);
+  assert.equal(same.ok, true);
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.changes, []);
+  assert.equal(same.before.kind, 'appdir');
+  assert.match(same.before.source, /baseline\.json$/);
+  assert.equal(same.before.identity.version, '1.1.1');
+
+  // Report vs report (same and different fixtures).
+  const sameReport = await diffAppImages(reportPath, reportPath);
+  assert.equal(sameReport.changed, false);
+  const changedDir = makeExtractedDir(path.join(root, 'changed'), { name: '@codebuff/freebuff-desktop', version: '2.2.2', main: 'electron/main.cjs' });
+  const changed = await diffAppImages(reportPath, changedDir);
+  assert.equal(changed.ok, true);
+  assert.equal(changed.changed, true);
+  assert.deepEqual(changed.changes.map((change) => change.path), ['hashes.appAsar', 'identity.version']);
+  assert.ok(changed.changes.every((change) => change.expected === true));
+
+  // Report JSON carrying AppImage metadata can be compared with another report.
+  const fakeImageReport: AppImageInspectReport = {
+    ...report,
+    kind: 'appimage',
+    source: '/tmp/old.AppImage',
+    appimage: { size: 1234, sha256: 'a'.repeat(64), elf: true, appImageMagic: true, runtimeVersion: 'Version: old' },
+  };
+  const newerImageReport: AppImageInspectReport = {
+    ...fakeImageReport,
+    source: '/tmp/new.AppImage',
+    appimage: { size: 2345, sha256: 'b'.repeat(64), elf: true, appImageMagic: true, runtimeVersion: 'Version: new' },
+    identity: { ...report.identity, version: '2.2.2' },
+    desktop: { ...report.desktop, appImageVersion: '2.2.2' },
+  };
+  const oldPath = path.join(root, 'old.json');
+  const newPath = path.join(root, 'new.json');
+  fs.writeFileSync(oldPath, JSON.stringify(fakeImageReport));
+  fs.writeFileSync(newPath, JSON.stringify(newerImageReport));
+  const reportDiff = await diffAppImages(oldPath, newPath);
+  const byPath = new Map(reportDiff.changes.map((change) => [change.path, change]));
+  assert.equal(byPath.get('appimage.size')?.expected, true);
+  assert.equal(byPath.get('appimage.sha256')?.expected, true);
+  assert.equal(byPath.get('appimage.runtimeVersion')?.expected, false);
+  assert.equal(byPath.get('appimage.runtimeVersion')?.before, 'Version: old');
+  assert.equal(byPath.get('appimage.runtimeVersion')?.after, 'Version: new');
+  assert.equal(byPath.get('identity.version')?.expected, true);
+  assert.equal(byPath.get('desktop.appImageVersion')?.expected, true);
+});
+
+test('parseInspectReportJson rejects malformed, wrong-shape, oversized or out-of-range reports', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-report-invalid-'));
+  const dir = makeExtractedDir(root);
+  const base = await inspectAppDir(dir);
+  const json = (value: unknown): string => JSON.stringify(value);
+  const reject = (text: string, pattern: RegExp): void => {
+    assert.throws(
+      () => parseInspectReportJson(text),
+      (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input' && pattern.test(error.message),
+    );
+  };
+
+  reject('{not json', /Invalid inspection report JSON/);
+  reject('[1,2,3]', /root must be an object/);
+  reject(json({ ...base, kind: 'zip' }), /kind must be "appimage" or "appdir"/);
+  reject(json({ ...base, ok: 'yes' }), /ok must be a boolean/);
+  reject(json({ ...base, identity: 'nope' }), /identity must be an object/);
+  reject(json({ ...base, markers: { ...base.markers, healthzRoute: 'true' } }), /markers\.healthzRoute must be a boolean/);
+  const { mcpConsentBridge: _dropped, ...partialMarkers } = base.markers;
+  reject(json({ ...base, markers: partialMarkers }), /markers\.mcpConsentBridge must be a boolean/);
+  reject(json({ ...base, hashes: { appAsar: 'abc' } }), /hashes\.appAsar must be a 64-character hex SHA-256/);
+  reject(json({ ...base, sizes: { appAsar: -1 } }), /sizes\.appAsar must be a non-negative integer/);
+  reject(json({ ...base, resources: Array.from({ length: 501 }, () => ({ path: 'x', kind: 'file' })) }), /resources exceeds limit of 500/);
+  reject(json({ ...base, resources: [{ path: 'x', kind: 'socket' }] }), /resources\[0\]\.kind must be "file" or "dir"/);
+  reject(json({ ...base, resources: [{ path: '', kind: 'file' }] }), /resources\[0\]\.path must be a non-empty string/);
+  reject(json({ ...base, warnings: [{ level: 'info', message: 'x' }] }), /warnings\[0\]\.level must be "warn" or "error"/);
+  reject(
+    json({ ...base, kind: 'appimage', appimage: { size: 1, sha256: 'bad', elf: true, appImageMagic: true } }),
+    /appimage\.sha256 must be a 64-character hex SHA-256/,
+  );
+  reject(
+    json({ ...base, kind: 'appimage', appimage: { size: 1, sha256: 'a'.repeat(64), elf: 'yes', appImageMagic: true } }),
+    /appimage\.elf must be a boolean/,
+  );
+
+  const oversized = path.join(root, 'oversized.json');
+  fs.writeFileSync(oversized, ' '.repeat(MAX_REPORT_BYTES + 1));
+  await assert.rejects(
+    () => diffAppImages(oversized, dir),
+    (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input' && /Inspection report is too large/.test(error.message),
+  );
+  await assert.rejects(
+    () => diffAppImages(path.join(root, 'missing.json'), dir),
+    (error: unknown) => error instanceof BridgeError && error.code === 'invalid_input' && /Path does not exist/.test(error.message),
+  );
+});
+
+test('parseInspectReportJson sanitizes untrusted fields, bounds buildInfo and drops unknown fields', () => {
+  const markers = {
+    healthzRoute: true,
+    launchTokenHeader: false,
+    apiLaunchTokenGuard: true,
+    orchestratorReadyLine: true,
+    legacyLaunchIdEnvRead: false,
+    localMcpBridge: true,
+    harnessMcpServer: true,
+    mcpConsentBridge: false,
+    nativeAcpMarkers: false,
+  };
+  const raw = {
+    ok: true,
+    kind: 'appdir',
+    source: '/home/evil\u001b[31m',
+    extractedDir: '/tmp/secret',
+    desktop: { name: 'Evil\u001b[31m\u202eName', exec: 'Exec\u0007', appImageVersion: '1.0\u202e' },
+    identity: { name: 'bad\u001b[2J foo@example.com', version: '1.0\u001b[31m', main: 'main\u202e.cjs' },
+    hashes: { appAsar: 'A'.repeat(64), orchestrator: 'B'.repeat(64) },
+    sizes: { appAsar: 10, orchestrator: 20 },
+    markers,
+    buildInfo: {
+      builtAt: '2026-01-01\u001b[31m',
+      deep: { a: { b: { c: { d: 'too deep' } } } },
+      list: Array.from({ length: 40 }, (_, index) => `item${index}\u001b`),
+      contact: 'foo@example.com',
+      big: 'x'.repeat(500),
+      ['__proto__']: { polluted: true },
+    },
+    resources: [{ path: 'resources/evil\u001b[31m\u202e', kind: 'file', size: 5 }],
+    warnings: [{ level: 'warn', message: 'warn\u001b[31m foo@example.com' }],
+  };
+  const parsed = parseInspectReportJson(JSON.stringify(raw), { source: '/reports/baseline.json' });
+  assert.equal(parsed.source, '/reports/baseline.json');
+  assert.equal('extractedDir' in parsed, false);
+  assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+  assert.equal(parsed.hashes.appAsar, 'a'.repeat(64));
+  assert.equal(parsed.hashes.orchestrator, 'b'.repeat(64));
+  assert.equal(parsed.sizes.appAsar, 10);
+  assert.equal(parsed.resources[0]?.path, 'resources/evil');
+  assert.equal(parsed.warnings[0]?.message.startsWith('warn'), true);
+  const buildInfo = parsed.buildInfo ?? {};
+  assert.equal(Object.prototype.hasOwnProperty.call(buildInfo, '__proto__'), false);
+  const deepValue = buildInfo.deep as { a?: { b?: unknown } };
+  assert.equal(typeof deepValue, 'object');
+  assert.equal(typeof deepValue.a?.b, 'string');
+  assert.equal((buildInfo.list as unknown[]).length, 30);
+  assert.equal(String(buildInfo.big).length, 201);
+  const serialized = JSON.stringify(parsed);
+  // eslint-disable-next-line no-control-regex
+  const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/;
+  assert.equal(controls.test(serialized), false);
+  assert.doesNotMatch(serialized, /foo@example\.com/);
+  assert.equal(controls.test(parsed.source), false);
+  assert.equal(controls.test(parsed.identity.name ?? ''), false);
+  assert.equal(controls.test(parsed.desktop?.name ?? ''), false);
+  assert.equal(controls.test(parsed.warnings[0]?.message ?? ''), false);
+});
+
+test('CLI appimage diff uses saved report JSON with policy flags and rejects malformed reports', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-report-cli-'));
+  const dirA = makeExtractedDir(path.join(root, 'a'), { name: '@codebuff/freebuff-desktop', version: '1.1.1', main: 'electron/main.cjs' });
+  const dirB = makeExtractedDir(path.join(root, 'b'), { name: '@codebuff/freebuff-desktop', version: '2.2.2', main: 'electron/main.cjs' });
+  const reportPath = path.join(root, 'baseline.json');
+  fs.writeFileSync(reportPath, JSON.stringify(await inspectAppDir(dirA)));
+  const malformedPath = path.join(root, 'malformed.json');
+  fs.writeFileSync(malformedPath, '{"kind":');
+
+  const sameRun = await runCli(['appimage', 'diff', reportPath, dirA, '--json']);
+  assert.equal(sameRun.code, 0, sameRun.stderr);
+  assert.equal(sameRun.stderr, '');
+  assert.equal(JSON.parse(sameRun.stdout).changed, false);
+
+  const expectedSignal = await runCli(['appimage', 'diff', reportPath, dirB, '--fail-on-signal', '--json']);
+  assert.equal(expectedSignal.code, 0, expectedSignal.stderr);
+  assert.equal(expectedSignal.stderr, '');
+  const expectedReport = JSON.parse(expectedSignal.stdout);
+  assert.equal(expectedReport.changed, true);
+  assert.deepEqual(expectedReport.changes.map((change: { path: string }) => change.path), ['hashes.appAsar', 'identity.version']);
+  assert.equal(expectedReport.before.kind, 'appdir');
+
+  const changedGate = await runCli(['appimage', 'diff', reportPath, dirB, '--fail-on-change']);
+  assert.equal(changedGate.code, 3);
+  assert.match(changedGate.stdout, /identity\.version: "1\.1\.1" -> "2\.2\.2" \[expected\]/);
+  assert.match(changedGate.stderr, /policy triggered \(--fail-on-change\): 2 change\(s\) found\./);
+
+  const malformed = await runCli(['appimage', 'diff', malformedPath, dirA]);
+  assert.equal(malformed.code, 1);
+  assert.equal(malformed.stdout, '');
+  assert.match(malformed.stderr, /appimage diff failed \(invalid_input\): Invalid inspection report JSON/);
+
+  const missing = await runCli(['appimage', 'diff', path.join(root, 'missing.json'), dirA]);
+  assert.equal(missing.code, 1);
+  assert.equal(missing.stdout, '');
+  assert.match(missing.stderr, /appimage diff failed \(invalid_input\): Path does not exist/);
+
+  const help = await runCli(['appimage', 'diff', '--help']);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /Compare Desktop AppImages\/AppDirs or saved inspect reports offline/);
 });

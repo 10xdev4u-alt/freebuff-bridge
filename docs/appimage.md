@@ -117,11 +117,27 @@ markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-
 freebuff-bridge appimage diff <before> <after> [--json] [--fail-on-change] [--fail-on-signal]
 ```
 
-`appimage diff` runs the same offline inspection on both inputs (AppImage files or extracted AppDirs;
-mixed kinds are allowed) and reports what changed. It extracts and reads sequentially, never starts
-Electron/orchestrator, and uses the same minimal-env/process-group/size-cap safety model as
-`appimage inspect`. If both paths resolve to the same target, it is inspected once and compared with
-itself.
+`appimage diff` runs the same offline inspection on both inputs — AppImage files or extracted AppDirs
+— or parses a **saved inspection report** when a positional path ends in `.json` (for example a
+baseline captured with `freebuff-bridge appimage inspect … --json > baseline.json`). Report/artifact
+and AppImage/AppDir mixes are allowed. AppImage/AppDir inputs are extracted/read sequentially, never
+start Electron/orchestrator, and use the same minimal-env/process-group/size-cap safety model as
+`appimage inspect`; `.json` report inputs are never executed and are bounded (≤ 1 MiB), strictly
+validated, sanitized, stripped of unknown fields and `extractedDir`, and rejected with exit 1
+(`invalid_input`, no stdout report) if malformed. If both paths resolve to the same target, it is
+read/inspected once and compared with itself.
+
+```sh
+freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json > baseline-0.0.213.json
+freebuff-bridge appimage diff baseline-0.0.213.json ~/Downloads/Freebuff-0.0.214.AppImage --fail-on-signal --json
+```
+
+Saved-report validation limits: JSON root must be an `appimage`/`appdir` report with boolean `ok`,
+`identity`/`hashes`/`sizes`/`markers` objects, all 9 marker keys booleans, 64-hex SHA-256 values,
+non-negative integer sizes, `resources` ≤ 500 entries, `warnings` ≤ 200 entries (`warn`/`error`), and
+optional `buildInfo` bounded to depth 3 / 30 keys / 30 items / 200-char strings; every string is
+passed through ANSI/control/bidi stripping and redaction. A saved report with `ok: false` keeps that
+status (diff exits 1 and prints its report with `result: FAILED`).
 
 ```text
 Freebuff AppImage diff

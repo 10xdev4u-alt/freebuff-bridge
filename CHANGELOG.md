@@ -6,6 +6,16 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Saved-report baselines for `appimage diff`** (`#87`): a positional path ending in `.json` is
+  parsed as a saved `appimage inspect --json` report (max 1 MiB, strict schema/type validation,
+  all 9 markers, 64-hex hashes, integer sizes, resources ≤ 500, warnings ≤ 200, bounded/sanitized
+  `buildInfo`; unknown fields and `extractedDir` dropped; every string ANSI/control/bidi-stripped
+  and redacted). Report inputs are never executed; report/artifact and report/report comparisons
+  support `--json`, mixed-kind notes and `--fail-on-change`/`--fail-on-signal`; malformed/missing/
+  oversized reports exit 1 (`invalid_input`, no stdout report). 4 new test suites (110 tests total).
+
 ## [0.4.0] — 2026-12-31
 
 Fourth preview: CI-friendly gating for `appimage diff`, a read-only release verification script, and

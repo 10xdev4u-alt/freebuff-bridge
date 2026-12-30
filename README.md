@@ -60,7 +60,7 @@ freebuff-bridge doctor [--json] [--probe]   # read-only environment checks
 freebuff-bridge mcp                         # MCP server over stdio
 freebuff-bridge acp                         # ACP v1 agent over stdio
 freebuff-bridge appimage inspect <path>     # offline static inspection of a Desktop AppImage/AppDir
-freebuff-bridge appimage diff <a> <b>        # offline change comparison of two AppImages/AppDirs
+freebuff-bridge appimage diff <a> <b>        # compare two AppImages/AppDirs, or saved inspect JSON reports
 ```
 
 ### Inspect or compare a Freebuff Desktop AppImage
@@ -68,6 +68,9 @@ freebuff-bridge appimage diff <a> <b>        # offline change comparison of two 
 ```sh
 freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json
 freebuff-bridge appimage diff ~/Downloads/Freebuff-0.0.212.AppImage ~/Downloads/Freebuff-0.0.213.AppImage --json
+# Or keep a lightweight baseline report instead of the old 250 MB AppImage:
+freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json > baseline.json
+freebuff-bridge appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppImage --fail-on-signal --json
 ```
 
 Offline static inspection of identity, hashes, bundled resources, build info, and guard/MCP/ACP
