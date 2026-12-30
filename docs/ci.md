@@ -1,6 +1,7 @@
 # Continuous integration
 
-Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) · Code scanning:
+[`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) (push-only, weekly, manual)
 
 ## Triggers
 
@@ -43,10 +44,14 @@ advisory database; run it manually when changing dependencies.
   the config on `main`; the first four PRs were retargeted manually.)
 - **Node 26** is part of the matrix (matches the local Node 26.12.0) and is a required check on
   `main` and `dev`.
-- **CodeQL / code scanning — evaluated, deferred.** Workflow-based CodeQL needs
-  `security-events: write` and its SARIF upload can fail noisily on Dependabot/fork PRs; it is not
-  worth a flaky gate today. Revisit with GitHub's default setup or a validated push-only workflow.
-  `tsc --noEmit` (strict) plus the test suite remain the static gate.
+- **CodeQL / code scanning — push-only workflow.** `.github/workflows/codeql.yml` analyzes
+  JavaScript/TypeScript on pushes to `main` and `dev`, a weekly schedule, and `workflow_dispatch`
+  (no `pull_request` trigger, so Dependabot/fork PRs never hit SARIF upload permission issues).
+  `github/codeql-action/init` and `analyze` are pinned to `v4.39.7` commit
+  `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; job permissions are least-privilege (`actions: read`,
+  `contents: read`, `security-events: write`); `actions/checkout` reuses the `v7.0.1` pin above.
+  Code scanning is not a required check; alerts appear under Security → Code scanning.
+  `tsc --noEmit` (strict) plus the test suite remain the required static gate.
 
 ## Branch protection and the release gate
 
