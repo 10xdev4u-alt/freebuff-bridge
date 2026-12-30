@@ -31,11 +31,13 @@ hardening. Default artifact diff behavior/JSON schema and Freebuff guardrails ar
 
 ### Security
 
-- **Report-input hardening + parse-error fix** (`#92`): strict bounded validation, prototype-key
-  skipping in `buildInfo`, null-prototype sorted stringify, length caps and `sanitizeField`
-  redaction for all report strings; malformed JSON now returns fixed `Invalid inspection report
-  JSON` instead of `JSON.parse` input snippets that could echo bytes from arbitrary files. Tests
-  assert token-shaped secrets and private paths in malformed reports are not echoed.
+- **Report-input hardening + parse-error fix** (`#92`, `#99`): strict bounded validation,
+  buildInfo keys sanitized before the prototype-name check (zero-width/obfuscated keys that collapse
+  to `__proto__`/`constructor`/`prototype` are skipped) with null-prototype maps, length caps and
+  `sanitizeField` redaction for all report strings; malformed JSON now returns fixed `Invalid
+  inspection report JSON` instead of `JSON.parse` input snippets that could echo bytes from
+  arbitrary files. Tests assert token-shaped secrets and private paths in malformed reports are
+  not echoed, and obfuscated buildInfo keys cannot collide with prototype names.
 
 ### Verification
 
