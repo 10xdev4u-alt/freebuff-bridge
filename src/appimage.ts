@@ -988,12 +988,15 @@ function sanitizeReportBuildInfoValue(value: unknown, depth: number): unknown {
   }
   if (isRecord(value)) {
     if (depth >= MAX_REPORT_BUILD_INFO_DEPTH) return sanitizeField(stableStringify(value), 200);
-    const out: Record<string, unknown> = {};
+    const out = Object.create(null) as Record<string, unknown>;
     for (const key of Object.keys(value).slice(0, MAX_REPORT_BUILD_INFO_KEYS)) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      // Sanitize first: zero-width/control stripping can collapse obfuscated keys
+      // (e.g. "__pro\u200bto__") into prototype-sensitive names.
+      const safeKey = sanitizeField(key, 80);
+      if (!safeKey || safeKey === '__proto__' || safeKey === 'constructor' || safeKey === 'prototype') continue;
       const item = value[key];
       if (item === undefined) continue;
-      out[sanitizeField(key, 80)] = sanitizeReportBuildInfoValue(item, depth + 1);
+      out[safeKey] = sanitizeReportBuildInfoValue(item, depth + 1);
     }
     return out;
   }

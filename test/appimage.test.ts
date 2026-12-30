@@ -884,6 +884,10 @@ test('parseInspectReportJson sanitizes untrusted fields, bounds buildInfo and dr
       contact: 'foo@example.com',
       big: 'x'.repeat(500),
       ['__proto__']: { polluted: true },
+      ['__pro\u200bto__']: { polluted: 'zero-width' },
+      ['construc\u200btor']: 'x',
+      ['pro\u200bto\u200btype']: 'y',
+      ['safe\u200bkey']: 'ok',
     },
     resources: [{ path: 'resources/evil\u001b[31m\u202e', kind: 'file', size: 5 }],
     warnings: [{ level: 'warn', message: 'warn\u001b[31m foo@example.com' }],
@@ -898,7 +902,12 @@ test('parseInspectReportJson sanitizes untrusted fields, bounds buildInfo and dr
   assert.equal(parsed.resources[0]?.path, 'resources/evil');
   assert.equal(parsed.warnings[0]?.message.startsWith('warn'), true);
   const buildInfo = parsed.buildInfo ?? {};
+  assert.equal(Object.getPrototypeOf(buildInfo), null);
   assert.equal(Object.prototype.hasOwnProperty.call(buildInfo, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(buildInfo, 'constructor'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(buildInfo, 'prototype'), false);
+  assert.equal(buildInfo.safekey, 'ok');
+  assert.equal(Object.prototype.hasOwnProperty.call(buildInfo, 'safe\u200bkey'), false);
   const deepValue = buildInfo.deep as { a?: { b?: unknown } };
   assert.equal(typeof deepValue, 'object');
   assert.equal(typeof deepValue.a?.b, 'string');
