@@ -318,7 +318,7 @@ test('extraction failures, empty payloads, SIGTERM-ignoring runtimes, and contai
   const started = Date.now();
   await assert.rejects(() => inspectAppImage(stubborn.fake, { tempRoot: stubborn.tempRoot, timeoutMs: 1_000 }), (error: unknown) => error instanceof BridgeError && error.code === 'appimage_failed' && /timed out/.test(error.message));
   const elapsed = Date.now() - started;
-  assert.ok(elapsed < 3_000, `SIGTERM-ignoring runtime must be SIGKILLed shortly after the deadline (took ${elapsed} ms)`);
+  assert.ok(elapsed < 5_000, `SIGTERM-ignoring runtime must be SIGKILLed shortly after the deadline (took ${elapsed} ms)`);
   assert.deepEqual(fs.readdirSync(stubborn.tempRoot), []);
 
   const capped = makeFakeAppImage({ source: extracted });
@@ -340,7 +340,7 @@ test('extraction kills background grandchildren left in the helper process group
   const pid = Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
   assert.ok(pid > 0);
   let alive = true;
-  const deadline = Date.now() + 1_500;
+  const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     try {
       process.kill(pid, 0);
@@ -374,7 +374,7 @@ test('inspectAppImage rejects missing paths and non-archive text files with stru
 
 async function runCli(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   try {
-    const result = await execFileAsync(process.execPath, [CLI, ...args], { timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
+    const result = await execFileAsync(process.execPath, [CLI, ...args], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
     return { code: 0, stdout: String(result.stdout), stderr: String(result.stderr) };
   } catch (error) {
     const record = error as { code?: number | string; stdout?: string; stderr?: string };

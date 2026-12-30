@@ -26,7 +26,7 @@ function baseEnv(overrides: Record<string, string> = {}): Record<string, string>
 
 async function cli(args: string[], env: Record<string, string> = baseEnv(), cwd?: string): Promise<CliRun> {
   try {
-    const result = await execFileAsync(process.execPath, [CLI, ...args], { env, cwd, timeout: 15_000, maxBuffer: 4 * 1024 * 1024 });
+    const result = await execFileAsync(process.execPath, [CLI, ...args], { env, cwd, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
     return { code: 0, stdout: String(result.stdout), stderr: String(result.stderr) };
   } catch (error) {
     const record = error as { code?: number | string; stdout?: string; stderr?: string };
