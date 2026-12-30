@@ -32,12 +32,15 @@ advisory database; run it manually when changing dependencies.
 
 ## Supply-chain hardening (2026-12-30)
 
-- **Actions are pinned to full commit SHAs** with version comments: `actions/checkout@v4.4.0`
-  (`11d5960a326750d5838078e36cf38b85af677262`) and `actions/setup-node@v4.4.0`
-  (`49933ea5288caeca8642d1e84afbd3f7d6820020`). Mutable tags are not used.
-- **Dependabot** (`.github/dependabot.yml`) opens weekly version-update PRs for the
-  `github-actions` and `npm` ecosystems (open PR limit 5; minor/patch npm updates grouped, majors
-  separate). Dependabot PRs go through the same required checks and review.
+- **Actions are pinned to full commit SHAs** with version comments: `actions/checkout@v7.0.1`
+  (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `actions/setup-node@v7.2.0`
+  (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`). Mutable tags are not used; Dependabot updates the
+  pins by PR.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly version-update PRs **targeting `dev`** for
+  the `github-actions` and `npm` ecosystems (open PR limit 5; minor/patch grouped, majors separate
+  for both). Dependabot PRs go through the same required checks and review. (Dependabot reads its
+  config from the default branch, so `target-branch: dev` applies to new PRs after a release lands
+  the config on `main`; the first four PRs were retargeted manually.)
 - **Node 26** is part of the matrix (matches the local Node 26.12.0) and is a required check on
   `main` and `dev`.
 - **CodeQL / code scanning — evaluated, deferred.** Workflow-based CodeQL needs
