@@ -8,6 +8,12 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **CodeQL code scanning** (`#70`): `.github/workflows/codeql.yml` runs CodeQL for
+  JavaScript/TypeScript on pushes to `main`/`dev`, a weekly schedule, and `workflow_dispatch` (no
+  `pull_request` trigger, avoiding Dependabot/fork SARIF upload noise). `github/codeql-action` init
+  and analyze are pinned to `v4.39.7` commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; job
+  permissions are least-privilege (`actions: read`, `contents: read`, `security-events: write`).
+  Not a required check; alerts live under Security → Code scanning.
 - **Release verification script** (`#69`): `npm run verify:release -- [--appimage <path>]`
   (`src/release-check.ts`, `scripts/verify-release.ts`) checks version consistency across
   `package.json`/`package-lock.json`/`src/version.ts`/tests, CHANGELOG + release-notes + README/docs
