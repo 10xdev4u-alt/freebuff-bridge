@@ -88,6 +88,7 @@ test('static release checks pass on a consistent fixture', () => {
   assert.equal(check(checks, 'readme.main').ok, true);
   assert.equal(check(checks, 'cli_doc.doctor').ok, true);
   assert.equal(check(checks, 'tests.cli_version').ok, true);
+  assert.equal(check(checks, 'tests.cli_doctor_version').ok, true);
   assert.equal(check(checks, 'tests.mcp_version').ok, true);
   assert.equal(check(checks, 'version.no_stale').ok, true);
   assert.match(check(checks, 'docs.links').detail, /markdown files checked/);
@@ -113,7 +114,17 @@ test('static release checks catch version, changelog, release-note, stale and li
   writeFile(testsRoot, 'test/mcp-server.test.ts', 'assert.match(textOf(result), /freebuff-bridge 0\\.0\\.1/);');
   const testsChecks = runStaticReleaseChecks(testsRoot);
   assert.equal(check(testsChecks, 'tests.cli_version').ok, false);
+  assert.equal(check(testsChecks, 'tests.cli_doctor_version').ok, false);
   assert.equal(check(testsChecks, 'tests.mcp_version').ok, false);
+
+  // only the --version assertion drifted while the doctor assertion still matches
+  const typoRoot = makeFixture();
+  const typoPath = path.join(typoRoot, 'test', 'cli.test.ts');
+  fs.writeFileSync(typoPath, fs.readFileSync(typoPath, 'utf8').replace("'1.2.3\\n'", "'1.2.4\\n'"));
+  const typoChecks = runStaticReleaseChecks(typoRoot);
+  assert.equal(check(typoChecks, 'tests.cli_version').ok, false);
+  assert.equal(check(typoChecks, 'tests.cli_doctor_version').ok, true);
+  assert.equal(check(typoChecks, 'tests.mcp_version').ok, true);
 
   // missing release notes
   const notesRoot = makeFixture();
@@ -149,15 +160,20 @@ test('markdown link helpers ignore external/anchor links and detect missing rela
   writeFile(root, 'docs/guide.md', '# Guide\n\nSee [readme](../README.md#top), [web](https://example.com/x), [anchor](#section), [mail](mailto:a@b.c).');
   const targets = extractMarkdownLinkTargets('[a](docs/x.md) [b](<docs/y.md>) [c](https://e.test)\n[ref]: ../z.md');
   assert.deepEqual(targets, ['docs/x.md', 'docs/y.md', 'https://e.test', '../z.md']);
+  assert.deepEqual(
+    extractMarkdownLinkTargets('[spaced](<docs/missing guide.md>) [parens](docs/guide(v2).md) [title](docs/x.md "Title")'),
+    ['docs/missing guide.md', 'docs/guide(v2).md', 'docs/x.md'],
+  );
   assert.deepEqual(collectMarkdownFiles(root), ['README.md', 'docs/guide.md']);
   assert.deepEqual(findMissingRelativeLinks(root, 'docs/guide.md', fs.readFileSync(path.join(root, 'docs/guide.md'), 'utf8')), []);
 
+  writeFile(root, 'docs/guide(v2).md', '# Parens guide');
   const missing = findMissingRelativeLinks(
     root,
     'docs/guide.md',
-    'See [one](missing.md) and [two](../nope.md#x)\n[ref]: ../also-missing.md\n[x](https://example.com)',
+    'See [one](missing.md) and [two](../nope.md#x) and [ok](guide(v2).md)\n[ref]: ../also-missing.md\n[spaced](<missing dir/x.md>) [parens](missing(v3).md) [title](missing.md "t")',
   );
-  assert.deepEqual(missing, ['../also-missing.md', '../nope.md#x', 'missing.md']);
+  assert.deepEqual(missing, ['../also-missing.md', '../nope.md#x', 'missing dir/x.md', 'missing(v3).md', 'missing.md']);
 });
 
 test('validatePackJson enforces required files, forbidden paths, version and shape', () => {
