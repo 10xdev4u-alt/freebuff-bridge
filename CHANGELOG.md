@@ -14,6 +14,11 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   version mentions, stale prior versions in `src/`/`test/`, relative markdown links, gate commands
   (typecheck/test/build/pack content), and optional real-AppImage `inspect` + `diff` smoke with
   SHA-256 and temp-cleanup assertions. Read-only; exits 0/1/2.
+- **Diff policy flags** (`#68`): `appimage diff --fail-on-change` exits 3 when both inspections
+  are ok and any change exists; `--fail-on-signal` exits 3 when any change has `expected: false`
+  (unexpected/signal change) while expected-only build noise or no changes exits 0. The report is
+  still printed (text/JSON schema unchanged) with a one-line stderr diagnostic; failure (`ok:false`,
+  exit 1) takes precedence; both flags together is a usage error (exit 2). See `docs/appimage.md`.
 
 ## [0.3.1] — 2026-12-30
 

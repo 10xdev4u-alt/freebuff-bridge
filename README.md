@@ -72,7 +72,8 @@ freebuff-bridge appimage diff ~/Downloads/Freebuff-0.0.212.AppImage ~/Downloads/
 
 Offline static inspection of identity, hashes, bundled resources, build info, and guard/MCP/ACP
 markers; `appimage diff` reports what changed between two artifacts (with `expected` tags for build
-noise) without starting Electron or the orchestrator, reading Desktop userData/launch tokens, or
+noise, and optional `--fail-on-change` / `--fail-on-signal` exit-3 gating for CI) without starting
+Electron or the orchestrator, reading Desktop userData/launch tokens, or
 calling Desktop `/api/*`. For untrusted files, extract in a throwaway VM/container and use `--app-dir`
 for zero execution. See [docs/appimage.md](docs/appimage.md),
 [docs/research/appimage-change-tracking.md](docs/research/appimage-change-tracking.md), and
