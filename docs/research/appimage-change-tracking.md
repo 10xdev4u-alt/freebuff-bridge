@@ -273,7 +273,7 @@ code=$?
 # 0 = no change at all · 3 = something changed (read the report) · 1 = broken input · 2 = usage
 ```
 
-Mix the kinds and the run is not comparable: both flags exit `3` on the `kind` row plus the
+Mix the kinds and the run is not comparable: either flag exits `3` on the `kind` row plus the
 `Input kinds differ (appdir vs appimage); appimage.* fields are not compared.` note. That `3` is not
 evidence of a Freebuff change — fix the inputs.
 
