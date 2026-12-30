@@ -176,11 +176,12 @@ admission, retry, takeover, unknown confirmations, rate/spend limits, dirty comp
 messages, crash, hang, slow boot, signed-out, already-running, and a newer empty decoy chat dir.
 No test reads the real config dir or needs a signed-in Freebuff account.
 
-## v0.1 limits
+## Limits
 
 - No model picker or `/reasoning` automation (upstream #1934 shows it is fragile). Freebuff uses the
   user's saved model.
-- No Desktop backend; CLI only.
+- No Desktop backend; CLI only. `appimage inspect` is an offline static inspector, not a Desktop
+  backend.
 - No screen-scrape fallback for the answer text; disk-first only, with timeout if the store never
   updates.
 - One active turn per PTY child; at most `maxSessions` live PTY sessions (default 16, hard cap).
@@ -198,10 +199,15 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 
 - [Threat model](security/threat-model.md) — assets, trust boundaries, threat catalogue, adversarial
   review register.
+- [AppImage inspector threat-model addendum](security/threat-model-addendum-appimage.md) — T1–T9
+  analysis and closed adversarial review register for `appimage inspect`.
 - [AppImage 0.0.213 teardown](research/appimage-0.0.213.md) — Desktop AppImage architecture, API
   guard, MCP/ACP surfaces.
 - [AppImage inspector](appimage.md) — offline `appimage inspect` command.
+- [AppImage inspection runbook](runbooks/appimage-inspect.md) — safe usage steps and exit codes.
 - [Live smoke runbook](runbooks/live-smoke.md) — signed-in maintainer verification procedure.
 - [Independent v0.1.0 verification](verification/v0.1.0-independent.md) — clean-room report from Pi.
+- [Independent v0.2.0 AppImage verification](verification/v0.2.0-appimage.md) — clean-room report
+  for `appimage inspect`.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).

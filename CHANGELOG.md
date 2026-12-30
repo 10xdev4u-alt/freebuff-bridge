@@ -6,13 +6,21 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-30
+
+Second preview. Focused on understanding Freebuff Desktop 0.0.213 and inspecting its AppImage
+offline; no Desktop backend, no launch-token access, and no Desktop `/api/*` calls.
+
 ### Added
 
-- **Offline AppImage inspector** (`#29`): `freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]` reports
+- **Offline AppImage inspector** (`#29`): `freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted] [--app-dir <dir>]` reports
   version/identity, SHA-256 hashes, runtime version, bundled resources, and static API-guard/MCP/ACP
   markers without running the Electron app or orchestrator; reads `package.json` from `app.asar`
   with a bounded, traversal-safe header parser; extracts file inputs in a private temp dir via the
   AppImage runtime and cleans up on success/failure/timeout. See `docs/appimage.md`.
+- **Independent verification and safe runbook** (`#27`): Pi verified the inspector in a clean room
+  (96/96 tests, real 0.0.213 AppImage, AppDir mode, malformed input, cleanup) in
+  `docs/verification/v0.2.0-appimage.md`, with `docs/runbooks/appimage-inspect.md`.
 - **Freebuff Desktop 0.0.213 research** (`#26`): `docs/research/appimage-0.0.213.md` teardown of the
   Electron main → Bun orchestrator architecture, stdin-only launch secrets, the all-`/api/*`
   launch-token guard, the three inward-facing MCP surfaces, and client-only ACP.
@@ -22,7 +30,24 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Security
 
-- AppImage inspector threat-model addendum and adversarial review (`#28`).
+- **Threat-model addendum and adversarial review** (`#28`): T1–T9 threat analysis in
+  `docs/security/threat-model-addendum-appimage.md` plus Capy's independent review of the inspector
+  and verification PR. Findings F1–F5 were fixed before merge in `e26cfd7`/`bcaa8bb` and re-verified
+  at merged `dev` `0e644b0`; V1–V4 were fixed in #34.
+- **Inspector hardening**: extraction helpers run with a minimal environment (never the caller's
+  secrets), in their own process group with SIGTERM → SIGKILL and grandchild reaping; extracted
+  trees are capped at 100,000 entries / 4 GiB; AppDir reads use realpath containment and pre-hash
+  size caps; untrusted fields and text output strip ANSI/control/bidi characters.
+
+### Verification
+
+- 96 automated tests at release (10 AppImage tests including hostile regressions), typecheck clean,
+  build clean, package contents checked.
+- Real `Freebuff-0.0.213-linux-x86_64.AppImage` (SHA-256 `2cc970a4…455884`) inspected with exit 0,
+  `ok: true`, no warnings, no leftover temp dirs, original untouched.
+- Hosted GitHub Actions still fails before starting due to the account billing/spending limit; the
+  local gate in `docs/ci.md` is the release gate. No live signed-in Freebuff or Desktop run is
+  recorded.
 
 ## [0.1.0] — 2026-12-28
 
