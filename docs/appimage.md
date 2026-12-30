@@ -1,0 +1,131 @@
+# AppImage inspector
+
+`freebuff-bridge appimage inspect` is an offline, read-only static inspector for official Freebuff
+Desktop AppImages. It answers "what is inside this AppImage, which versions/hashes does it carry,
+and which API-guard / MCP / ACP markers does its orchestrator bundle contain?" without starting the
+Electron app, signing in, or calling Freebuff services.
+
+```sh
+freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
+freebuff-bridge appimage inspect --app-dir <extracted-dir> [--json]
+```
+
+The command is intended for release verification, change tracking between Desktop versions, and
+research reproducibility (see [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md)).
+It does **not** add a Desktop backend to the bridge and does not extract launch tokens.
+
+## Safety model
+
+| Input | What runs | What is read |
+| --- | --- | --- |
+| AppImage file | The AppImage's native runtime with `--appimage-extract` (and best-effort `--appimage-version`) inside a private `0700` temp dir. The Electron binary, bundled Bun/Node, and orchestrator are **never executed**. | Extracted `squashfs-root` files only. |
+| Extracted AppDir (`--app-dir` or a directory argument) | Nothing is executed. | Known files inside the AppDir (`resources/app.asar`, orchestrator bundle, `.desktop`, known resources). |
+
+- If the input file has no execute bit, a copy is made inside the temp dir and chmodded; the
+  inspected original is never modified.
+- Extraction is bounded by a timeout (default 90 s, min 1 s via API) and 8 MB stdout/stderr capture.
+  The helper runs with its own process group and a **minimal environment** (`PATH`, `HOME`/`TMPDIR`
+  pointed at the temp dir, `LANG`; never the caller's env or secrets). On timeout it receives
+  SIGTERM, then SIGKILL after a short grace period; the whole process group is killed after exit so
+  background grandchildren cannot survive.
+- The extracted tree must stay within **100,000 entries / 4 GiB** (checked before inspection); larger
+  trees are rejected and removed. The temp dir is removed on success, failure, and timeout.
+  `--keep-extracted` leaves it in place and prints the `squashfs-root` path.
+- No shell is used (`spawn` with literal arguments), no network calls are made, no environment
+  secrets are printed, no `~/.config`/`~/.freebuff`/Desktop userData files are read, and no launch
+  tokens or `/api/*` endpoints are touched.
+- AppDir reads stay inside the AppDir after realpath resolution (symlinks escaping the root are
+  ignored), cap untrusted text fields, strip ANSI/control/bidi characters from values shown in text
+  output, and bound hashing/reading: AppImage ≤ 2 GiB, `app.asar` ≤ 512 MiB, asar header ≤ 64 MiB,
+  `package.json` ≤ 16 MiB, `orchestrator.js` ≤ 256 MiB, desktop file ≤ 64 KiB, marker scan ≤ first
+  64 MiB of `orchestrator.js` (hash covers the whole file).
+- Trust note: extracting a file runs the AppImage's native runtime. Only inspect AppImages you trust,
+  or extract in a throwaway VM/container; use `--app-dir` when you want zero execution. Static
+  inspection is not a sandbox or a security certification.
+
+## What it reports
+
+| Field | Meaning |
+| --- | --- |
+| `kind` / `source` | `appimage` for an extracted file, `appdir` for a directory; input path passed through redaction (ordinary paths print verbatim; token/email-shaped values may be masked). |
+| `appimage` | File size, SHA-256, ELF header yes/no, AppImage type-2 magic (`AI\x02`) yes/no, runtime version if `--appimage-version` answered. |
+| `desktop` | `Name`, `Exec`, `X-AppImage-Version` from `freebuff.desktop` when present. |
+| `identity` | `name`, `version`, `main` parsed from `package.json` stored inside `resources/app.asar` (read directly from the asar header; nothing is unpacked to disk). |
+| `hashes` / `sizes` | SHA-256 and byte size for `resources/app.asar` and `resources/orchestrator/orchestrator.js`. |
+| `markers` | Boolean static substring checks in `orchestrator.js` (see below). |
+| `buildInfo` | Redacted `resources/orchestrator/build-info.json` if present. |
+| `resources` | Presence/size of known bundled files (`bun`, `node`, `git`, `electron-updater.cjs`, loader/bundle, wasm dir entry count). |
+| `warnings` | `warn` or `error` entries; `error` makes `ok: false` and the CLI exit 1. |
+| `extractedDir` | Present only with `--keep-extracted` for file input. |
+
+### Marker definitions
+
+| Marker | Substring check(s) in `orchestrator.js` |
+| --- | --- |
+| `healthzRoute` | `/healthz` |
+| `launchTokenHeader` | `x-freebuff-launch-id` |
+| `apiLaunchTokenGuard` | `requiresLaunchToken` and `checkApiRequest` |
+| `orchestratorReadyLine` | `[orchestrator-ready]` |
+| `legacyLaunchIdEnvRead` | `FREEBUFF_LAUNCH_ID` |
+| `localMcpBridge` | `LocalMcpBridge` |
+| `harnessMcpServer` | `startFreebuffMcpServer` or `harness/mcp-server.ts` |
+| `mcpConsentBridge` | `FREEBUFF_MCP_CONSENT_PORT` or `mcp-consent.ts` |
+| `nativeAcpMarkers` | `agent-client-protocol` or `--acp` |
+
+Markers are **string presence checks, not proof of behavior or security**. A build can rename,
+minify, remove, or fake strings; `session/prompt`/`session/new` also appear in client-side harness
+code, so they are deliberately not used as native-ACP markers. Runtime behavior still needs a live
+signed-in verification (see [runbooks/live-smoke.md](runbooks/live-smoke.md)).
+
+## Example: official Freebuff Desktop 0.0.213 AppImage
+
+```sh
+freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage
+```
+
+```text
+Freebuff AppImage inspection
+source: /home/me/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage
+kind: appimage
+identity: @codebuff/freebuff-desktop@0.0.213 (main: electron/main.cjs)
+desktop entry version: 0.0.213 (Freebuff)
+appimage: 252278660 bytes · sha256 2cc970a4…5884
+runtime: ELF=yes · AppImage-magic=yes · Version: effcebc
+app.asar: 23550953 bytes · sha256 0f190b72…bf88
+orchestrator.js: 12025919 bytes · sha256 e7d6fa5a…ec67
+markers (static string checks): healthzRoute=yes · launchTokenHeader=yes · apiLaunchTokenGuard=yes · orchestratorReadyLine=yes · legacyLaunchIdEnvRead=yes · localMcpBridge=yes · harnessMcpServer=yes · mcpConsentBridge=yes · nativeAcpMarkers=no
+resources:
+  resources/app.asar (23550953 bytes)
+  resources/bun/bun (79500640 bytes)
+  resources/node/node (126891984 bytes)
+  resources/orchestrator/wasm (dir, 11 entries)
+  …
+build-info: {"commitSha":"f44313e7…","builtAt":"2026-12-24T23:31:53.921Z",…}
+
+Static inspection only: markers are string presence checks, not proof of runtime behavior or security.
+result: OK
+```
+
+Use `--json` for machine-readable output. Exact hashes for 0.0.213 and the architecture behind these
+markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md).
+
+## Exit codes
+
+| Code | Meaning |
+| ---: | --- |
+| 0 | Inspection completed; `ok: true` (warnings allowed). |
+| 1 | Input invalid, extraction failed/timed out, or inspection completed with `error` warnings (`ok: false`). |
+| 2 | Usage error (missing/extra target, unknown option or subcommand). |
+
+## Limits
+
+- Not a signature verifier or sandbox: AppImages are not code-signed by this tool.
+- Only known files are inspected; bundled binaries are reported by size/hash, not executed or
+  version-probed. The Electron binary itself is not searched for extra HTTP surfaces.
+- Hash/size checks and markers describe the inspected bytes only. Untrusted fields are control/ANSI
+  sanitized and length-capped for display.
+- No Desktop `/api/*` calls and no launch-token extraction: Desktop 0.0.213 gates all `/api/*` routes
+  behind a per-launch token delivered over stdin.
+- File extraction still executes the AppImage's native runtime to unpack itself; the 90 s timeout and
+  100k-entry/4 GiB post-extraction checks bound impact after extraction, not every possible kernel or
+  SquashFS bug. Use `--app-dir` or an isolated VM for hostile files.

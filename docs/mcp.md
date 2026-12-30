@@ -101,7 +101,7 @@ The bridge then presses Enter once per confirmation (at most twice), and never c
 - When the MCP connection closes (stdin EOF) or the process receives SIGINT/SIGTERM, the bridge
   aborts active turns and closes every PTY child.
 
-## Not in v0.1
+## Not supported
 
 - Model or reasoning selection — Freebuff uses the user's saved/default model.
 - Passing host MCP servers through to Freebuff.

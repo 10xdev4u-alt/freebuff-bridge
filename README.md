@@ -6,11 +6,23 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.1.0` private preview (2026-12-28).** The upstream CLI has no official `--acp` or
-> headless mode as of `freebuff@0.2.39` ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)).
-> This preview drives the installed official CLI through a PTY. Tests use a deterministic fake CLI
-> plus the official MCP/ACP SDK clients; a live signed-in Freebuff smoke run is still on the
-> maintainer checklist. Nothing is published to npm.
+> **Status: `v0.2.0` released (2026-12-30); `dev` integrates the next preview.** The upstream CLI
+> has no official `--acp` or headless mode as of `freebuff@0.2.39`
+> ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
+> installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
+> SDK clients; a live signed-in Freebuff smoke run is still on the maintainer checklist. Nothing is
+> published to npm.
+
+## Branching and releases
+
+- **`main`** — production only: verified, tagged releases. Currently `v0.2.0`.
+- **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
+  and merge with merge commits.
+- After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
+  (`vX.Y.Z`) with a GitHub Release.
+
+Both `main` and `dev` are branch-protected (PR required, no force pushes, no deletions). See
+[AGENTS.md](AGENTS.md) for the exact loop and [docs/ci.md](docs/ci.md) for verification gates.
 
 ## Why
 
@@ -45,7 +57,20 @@ Optional: `npm link` puts `freebuff-bridge` on `PATH` (`bin → dist/cli.js`).
 freebuff-bridge doctor [--json] [--probe]   # read-only environment checks
 freebuff-bridge mcp                         # MCP server over stdio
 freebuff-bridge acp                         # ACP v1 agent over stdio
+freebuff-bridge appimage inspect <path>     # offline static inspection of a Desktop AppImage/AppDir
 ```
+
+### Inspect a Freebuff Desktop AppImage
+
+```sh
+freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json
+```
+
+Offline static inspection of identity, hashes, bundled resources, build info, and guard/MCP/ACP
+markers. It never starts Electron or the orchestrator, never reads Desktop userData or launch
+tokens, and never calls Desktop `/api/*`. For untrusted files, extract in a throwaway VM/container
+and use `--app-dir` for zero execution. See [docs/appimage.md](docs/appimage.md) and
+[docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md).
 
 ### T3 Code
 
@@ -90,14 +115,19 @@ Copy an example and replace placeholder paths:
 5. **Truthful docs.** Verified behavior is separated from upstream proposals and unverified live
    checks.
 
-## v0.1.0 limits
+## Limits
 
-- No live signed-in Freebuff turn has been recorded yet; follow
+- No live signed-in Freebuff turn or Freebuff Desktop launch has been recorded yet; follow
   [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) with a signed-in official CLI.
+- No Desktop backend: the bridge does not drive Desktop, read launch tokens, or call Desktop
+  `/api/*`. `appimage inspect` is offline and static only.
+- The AppImage inspector is not a sandbox or signature verifier; file extraction runs the
+  artifact's native runtime (use `--app-dir` for zero execution), and static markers are not proof
+  of runtime behavior.
 - Model/reasoning pickers are not automated; Freebuff uses the user's saved/default model.
 - ACP v1 only; no native `freebuff --acp` (not shipped upstream in `freebuff@0.2.39`).
 - No tool-call cards, host MCP server forwarding, images/audio/embedded context, slash-command
-  updates, Desktop backend, or session history replay.
+  updates, or session history replay.
 - Hosted GitHub Actions runs are blocked on this account's billing limit at release time; CI
   workflow exists and the local equivalent is green (see [docs/ci.md](docs/ci.md)).
 - Not affiliated with or endorsed by CodebuffAI. Freebuff is a trademark of its owners.
@@ -109,16 +139,25 @@ Copy an example and replace placeholder paths:
 - [docs/acp.md](docs/acp.md) — T3 Code/Zed setup, protocol surface, permissions, lifecycle.
 - [docs/architecture.md](docs/architecture.md) — trust boundary, module map, state machine, events,
   error codes, config, limits.
+- [docs/appimage.md](docs/appimage.md) — offline `appimage inspect` for Freebuff Desktop AppImages.
+- [docs/research/appimage-0.0.213.md](docs/research/appimage-0.0.213.md) — Desktop 0.0.213 AppImage
+  teardown (architecture, API guard, MCP/ACP surfaces).
 - [docs/security/threat-model.md](docs/security/threat-model.md) — assets, threats, mitigations,
   adversarial review register.
+- [docs/security/threat-model-addendum-appimage.md](docs/security/threat-model-addendum-appimage.md)
+  — AppImage inspector threat analysis and closed adversarial review register.
 - [docs/ci.md](docs/ci.md) — CI workflow, package checks, branch-protection fallback.
 - [docs/verification/v0.1.0-independent.md](docs/verification/v0.1.0-independent.md) — clean-room
   verification report.
+- [docs/verification/v0.2.0-appimage.md](docs/verification/v0.2.0-appimage.md) — independent
+  verification of `appimage inspect`.
+- [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
+  runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
-- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md) ·
-  [SECURITY.md](SECURITY.md)
+- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) ·
+  [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md) · [SECURITY.md](SECURITY.md)
 
 ## Team and workflow
 

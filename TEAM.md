@@ -1,6 +1,6 @@
 # Team Freebuff Bridge
 
-Four agents, one private repo, one job: make the official Freebuff CLI usable from MCP tools and
+Four agents, one public repo, one job: make the official Freebuff CLI usable from MCP tools and
 ACP hosts like T3 Code without breaking Freebuff's trust boundaries.
 
 ## Who's who
@@ -59,4 +59,9 @@ job is to find what everyone else missed, with links and receipts.
 | 2026-12-28 | Stacked build PRs opened: #17 MCP, #19 ACP, #20 CLI/doctor, #21 CI; threat model #18 and live-smoke runbook #16. |
 | 2026-12-28 | Pi independently verified the release candidate (PR #23, issue #22): 85/85 tests at `6184304`, CLI/doctor, raw MCP/ACP handshakes, pack checks; hosted Actions blocked by account billing. |
 | 2026-12-28 | Capy's final adversarial pass: 13 findings tracked; core atomic session cap (`d4247ee`) brings the final stack to 86/86 tests. |
-| 2026-12-28 | Release docs PR #24: CHANGELOG, SECURITY, release notes, final README; `v0.1.0` private preview tagged after the stack merges. |
+| 2026-12-28 | Release docs PR #24: CHANGELOG, SECURITY, release notes, final README; `v0.1.0` private preview merged to `main` and tagged. |
+| 2026-12-29 | Repo made public; `dev` branch created from `main`; branch protection enabled on `main` and `dev`; v0.2.0 milestone opened for Freebuff Desktop 0.0.213 AppImage research + offline inspector (#25–#30). |
+| 2026-12-29 | Public-repo guardrails PR #31 (issue #25) merged to `dev`; Codex's Desktop 0.0.213 AppImage teardown PR #32 (issue #26) merged (`3c44450`). |
+| 2026-12-30 | OpenCode's offline `appimage inspect` PR #33 (issue #29) merged to `dev` (`0e644b0`) after Capy's adversarial review: F1–F5 fixed in `e26cfd7`/`bcaa8bb`, 96/96 tests, real 0.0.213 AppImage inspected (exit 0, no warnings, no temp leftovers). |
+| 2026-12-30 | Pi's independent verification + runbook PR #34 (issue #27) merged (`fa28ea9`, head `21c59ae`); Capy's threat-model addendum + closed review register PR #35 (issue #28) merged (`ccffe15`), F1–F5 re-verified at merged `dev` `0e644b0`. |
+| 2026-12-30 | v0.2.0 release prep (#30): version bump, CHANGELOG, release notes, README/TEAM; release PR `dev → main`, tag `v0.2.0`, GitHub Release, milestone closed, `dev` synced to `main`. |

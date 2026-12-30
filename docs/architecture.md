@@ -145,7 +145,7 @@ return `turn_not_found` to later polls.
 `needs_user_confirmation`, `session_takeover_required`, `composer_not_empty`,
 `unknown_confirmation`, `composer_busy`, `timeout`, `cancelled`, `crash`, `turn_in_progress`,
 `turn_not_found`, `session_not_found`, `session_closed`, `not_ready`, `invalid_input`,
-`unconfirmed_completion`, `turn_failed`, `session_limit`, `internal`.
+`unconfirmed_completion`, `turn_failed`, `session_limit`, `appimage_failed`, `internal`.
 
 `maxSessions` (default 16) is a hard cap on concurrent live PTY sessions, including sessions with
 active turns; idle sessions are pruned first when auto-pruning is enabled, otherwise creation fails
@@ -176,22 +176,38 @@ admission, retry, takeover, unknown confirmations, rate/spend limits, dirty comp
 messages, crash, hang, slow boot, signed-out, already-running, and a newer empty decoy chat dir.
 No test reads the real config dir or needs a signed-in Freebuff account.
 
-## v0.1 limits
+## Limits
 
 - No model picker or `/reasoning` automation (upstream #1934 shows it is fragile). Freebuff uses the
   user's saved model.
-- No Desktop backend; CLI only.
+- No Desktop backend; CLI only. `appimage inspect` is an offline static inspector, not a Desktop
+  backend.
 - No screen-scrape fallback for the answer text; disk-first only, with timeout if the store never
   updates.
 - One active turn per PTY child; at most `maxSessions` live PTY sessions (default 16, hard cap).
 - No upstream `--acp` (not shipped in `freebuff@0.2.39`); the ACP frontend is a bridge-side
   implementation for hosts such as T3 Code and Zed.
 
+## Repository workflow
+
+- `main` = production releases only (tagged `vX.Y.Z`).
+- `dev` = integration branch for features, fixes, research, docs.
+- Feature branches open PRs to `dev`; after a verified batch, a release PR merges `dev → main` and
+  is tagged. Full rules: [AGENTS.md](../AGENTS.md). CI and branch protection: [ci.md](ci.md).
+
 ## Related documents
 
 - [Threat model](security/threat-model.md) — assets, trust boundaries, threat catalogue, adversarial
   review register.
+- [AppImage inspector threat-model addendum](security/threat-model-addendum-appimage.md) — T1–T9
+  analysis and closed adversarial review register for `appimage inspect`.
+- [AppImage 0.0.213 teardown](research/appimage-0.0.213.md) — Desktop AppImage architecture, API
+  guard, MCP/ACP surfaces.
+- [AppImage inspector](appimage.md) — offline `appimage inspect` command.
+- [AppImage inspection runbook](runbooks/appimage-inspect.md) — safe usage steps and exit codes.
 - [Live smoke runbook](runbooks/live-smoke.md) — signed-in maintainer verification procedure.
 - [Independent v0.1.0 verification](verification/v0.1.0-independent.md) — clean-room report from Pi.
-- [CI](ci.md) — workflow, local equivalent, branch-protection fallback.
+- [Independent v0.2.0 AppImage verification](verification/v0.2.0-appimage.md) — clean-room report
+  for `appimage inspect`.
+- [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).

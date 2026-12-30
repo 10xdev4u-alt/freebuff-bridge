@@ -62,7 +62,7 @@ See [`examples/zed-agent-servers.json`](../examples/zed-agent-servers.json) and
 | Method | Kind | Behavior |
 | --- | --- | --- |
 | `initialize` | request | Returns `protocolVersion: 1`, `agentInfo {name: "freebuff-bridge", title, version}`, `authMethods: []`, and only real capabilities: `loadSession: false`, `promptCapabilities {image:false, audio:false, embeddedContext:false}`, `mcpCapabilities {http:false, sse:false}`. |
-| `session/new` | request | Requires an **absolute** `cwd` that is an existing directory. Starts the official Freebuff CLI in a PTY for that workspace and returns `{sessionId}`. `modes` and `configOptions` are omitted (no bogus mode ids). Host `mcpServers` are accepted for compatibility but **not forwarded** in v0.1. |
+| `session/new` | request | Requires an **absolute** `cwd` that is an existing directory. Starts the official Freebuff CLI in a PTY for that workspace and returns `{sessionId}`. `modes` and `configOptions` are omitted (no bogus mode ids). Host `mcpServers` are accepted for compatibility but **not forwarded** by the bridge. |
 | `session/prompt` | request | Accepts `text` and `resource_link` content blocks; rejects images, audio, and embedded resources with `-32602`. Streams `session/update` → `agent_message_chunk` notifications as chat text grows, then returns one `PromptResponse`. |
 | `session/cancel` | notification | Cancels the session's active turn (Ctrl-C to Freebuff). The pending `session/prompt` resolves with `stopReason: "cancelled"`. Never sends a JSON-RPC error for cancellation. |
 | `session/close` | request | Cancels any active turn, reaps the Freebuff PTY, forgets the session, and returns `{}`. Idempotent for unknown session ids. |
@@ -138,7 +138,7 @@ prompt, second turn, close/idempotency, cancel, permission allow/decline, refusa
 and signed-out handling. No live T3 Code or signed-in Freebuff turn is verified in CI; use
 [runbooks/live-smoke.md](runbooks/live-smoke.md) for the signed-in manual pass.
 
-## v0.1 limits
+## Limits
 
 - ACP v1 only; no native `freebuff --acp` (not shipped in `freebuff@0.2.39`).
 - No model or reasoning picker. Freebuff uses the user's saved/default model.
