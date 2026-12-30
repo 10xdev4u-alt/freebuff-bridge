@@ -99,12 +99,15 @@ nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`
 ## `appimage diff`
 
 Offline comparison of two Freebuff Desktop AppImages or extracted AppDirs:
-`freebuff-bridge appimage diff <before> <after> [--json]`. Reuses the `inspect` safety model, runs
-both inspections sequentially, never executes Electron/orchestrator, and reports sorted changes with
-`expected` tags for build-noise fields, mixed-kind notes, and side-prefixed errors. Exit 0 = both
-inspections ok (changed or same), 1 = invalid input/extraction failure or either inspection
-`ok: false` (report still printed with `result: FAILED`), 2 = usage error. Full details:
-[appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
+`freebuff-bridge appimage diff <before> <after> [--json] [--fail-on-change] [--fail-on-signal]`.
+Reuses the `inspect` safety model, runs both inspections sequentially, never executes
+Electron/orchestrator, and reports sorted changes with `expected` tags for build-noise fields,
+mixed-kind notes, and side-prefixed errors. Exit 0 = both inspections ok (with no policy flag, or
+no policy-triggering change), 1 = invalid input/extraction failure or either inspection
+`ok: false` (report still printed with `result: FAILED`; takes precedence), 2 = usage error
+(including both policy flags), 3 = policy triggered (`--fail-on-change` for any change,
+`--fail-on-signal` for any `expected: false` change; report still printed, one-line diagnostic on
+stderr). Full details: [appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
 
 ## Protocol modes
 
