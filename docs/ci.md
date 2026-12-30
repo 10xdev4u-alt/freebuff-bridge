@@ -199,3 +199,20 @@ blocked:
   6.26 s (`ok:true`, no warnings, no temp leftovers); original SHA-256 unchanged.
 - Release prep PR #66 and release PR #67 (this release) gate the change on the same required checks;
   `main` push CI must be green before tagging `v0.3.1`.
+
+### v0.4.0 release gate (2026-12-31, `npm run verify:release`)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **28 pass / 0 fail** (17 static, 3 commands, 4 pack, 4 AppImage); tests **106/106**; pack
+  `freebuff-bridge-0.4.0.tgz` 59 files (100,177 B packed, 428,529 B unpacked, includes
+  `dist/release-check.*`); real 0.0.213 inspect exit 0 (`ok:true`, no warnings), diff-vs-self exit 0
+  (`changed:false`), original SHA-256 `2cc970a4…455884` unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #74/#75/#76/#77 and `dev`
+  pushes `50b4147` (`52820339531`), `88cd89b` (`52824857552`), `ddb228c` (`52826110497`), `40ef30c`
+  (`52827214130`); **CodeQL dev push run `52827214280` success** (analysis `2517313335`: 87 rules,
+  2 results; alerts API 0 open), CI push run `52827214130` green.
+- Release prep PR #79 and release PR #80 gate this version on the same required checks; `main`
+  push CI (and CodeQL on `main` push) must be green before tagging `v0.4.0`.
+- Pi independently verified #74/#76; Pi's final combined session failed upstream auth 401, so the
+  combined gate/CodeQL evidence above is lead-run. Capy paired-device review inactive; lead review
+  in #72. Full record: [verification/v0.4.0-release-tooling.md](verification/v0.4.0-release-tooling.md).
