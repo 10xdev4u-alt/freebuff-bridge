@@ -12,8 +12,8 @@ Concurrency cancels superseded runs on the same ref. Permissions are read-only (
 
 ## Jobs
 
-`test` runs a matrix on **Node 22** and **Node 24** (ubuntu-latest, 15-minute timeout). The job
-names `Node 22` and `Node 24` are the required status check contexts.
+`test` runs a matrix on **Node 22**, **Node 24**, and **Node 26** (ubuntu-latest, 15-minute
+timeout). The job names `Node 22`, `Node 24`, and `Node 26` are the required status check contexts.
 
 1. `npm ci --ignore-scripts --no-audit --no-fund` — lockfile install. `node-pty` ships Linux x64
    prebuilds and `tsx`/`esbuild` work without lifecycle scripts, so npm 12's script gating is
@@ -30,6 +30,21 @@ names `Node 22` and `Node 24` are the required status check contexts.
 No repository secrets are used. `npm audit` is not in CI because it depends on the registry's live
 advisory database; run it manually when changing dependencies.
 
+## Supply-chain hardening (2026-12-30)
+
+- **Actions are pinned to full commit SHAs** with version comments: `actions/checkout@v4.4.0`
+  (`11d5960a326750d5838078e36cf38b85af677262`) and `actions/setup-node@v4.4.0`
+  (`49933ea5288caeca8642d1e84afbd3f7d6820020`). Mutable tags are not used.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly version-update PRs for the
+  `github-actions` and `npm` ecosystems (open PR limit 5; minor/patch npm updates grouped, majors
+  separate). Dependabot PRs go through the same required checks and review.
+- **Node 26** is part of the matrix (matches the local Node 26.12.0) and is a required check on
+  `main` and `dev`.
+- **CodeQL / code scanning — evaluated, deferred.** Workflow-based CodeQL needs
+  `security-events: write` and its SARIF upload can fail noisily on Dependabot/fork PRs; it is not
+  worth a flaky gate today. Revisit with GitHub's default setup or a validated push-only workflow.
+  `tsc --noEmit` (strict) plus the test suite remain the static gate.
+
 ## Branch protection and the release gate
 
 Classic branch protection is enabled on **`main`** and **`dev`** (updated 2026-12-30):
@@ -37,9 +52,10 @@ Classic branch protection is enabled on **`main`** and **`dev`** (updated 2026-1
 - Pull request required before merging; required approving-review count is `0` because the same
   maintainer account authors and merges (a review comment with findings/approval is still required
   by workflow).
-- **Required status checks:** `Node 22` and `Node 24` from the GitHub Actions app (`15368`).
+- **Required status checks:** `Node 22`, `Node 24`, and `Node 26` from the GitHub Actions app
+  (`15368`).
   - **`main`**: `strict: true` — the release branch must be up to date with `main` before merging.
-  - **`dev`**: `strict: false` — both checks must pass on the PR head; parallel PRs do not need to
+  - **`dev`**: `strict: false` — all checks must pass on the PR head; parallel PRs do not need to
     rebase onto each other first.
 - Force pushes disabled; branch deletions disabled; linear history not required (merge commits are
   preserved). Administrators may bypass only to sync `dev → main` after a release or for an
@@ -66,7 +82,8 @@ Hosted Actions is **live and green** on the public repository (2026-12-30):
   (run `52752922684`) both passed `Node 22` and `Node 24` with every workflow step green. The first
   green run `52564812378` on `docs/25-branch-model` (`cd86a67`, 2026-12-29T16:33Z) is historical
   evidence that public-repo Actions worked, not a required-check run on `dev` or `main`.
-- Required checks `Node 22` and `Node 24` are enforced on `main` and `dev` since 2026-12-30.
+- Required checks `Node 22`, `Node 24`, and `Node 26` are enforced on `main` and `dev` since
+  2026-12-30.
 - Historical note: v0.2.0 was verified while hosted runs were still blocked and used the local gate
   below; that limitation is recorded in the v0.2.0 release notes.
 
