@@ -6,6 +6,12 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-31
+
+Fifth preview: `appimage diff` can compare artifacts against saved inspection-report JSON baselines
+(no need to keep old ~250 MB AppImages), with a maintainer release runbook and report-parser
+hardening. Default artifact diff behavior/JSON schema and Freebuff guardrails are unchanged.
+
 ### Added
 
 - **Saved-report baselines for `appimage diff`** (`#87`): a positional path ending in `.json` is
@@ -20,6 +26,34 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   Dependabot/CodeQL/CodeRabbit handling procedure; `docs/research/appimage-change-tracking.md` v4
   documents `.json` report-baseline inputs, validation/trust and unchanged gating semantics
   (lead-authored while Codex hit its provider daily cap).
+- **Lead verification record** (`#89`): `docs/verification/v0.5.0-baseline-diff.md` records the
+  lead-run verification + Pi/Capy unavailability + review notes (no independent verdict claimed).
+
+### Security
+
+- **Report-input hardening + parse-error fix** (`#92`): strict bounded validation, prototype-key
+  skipping in `buildInfo`, null-prototype sorted stringify, length caps and `sanitizeField`
+  redaction for all report strings; malformed JSON now returns fixed `Invalid inspection report
+  JSON` instead of `JSON.parse` input snippets that could echo bytes from arbitrary files. Tests
+  assert token-shaped secrets and private paths in malformed reports are not echoed.
+
+### Verification
+
+- 110 automated tests at release (AppImage suite 19 tests including 4 report-baseline suites);
+  `npm run verify:release -- --appimage <0.0.213>` → exit 0, **29/29 checks** (18 static, 3
+  commands, 4 pack, 4 AppImage); pack `freebuff-bridge-0.5.0.tgz` 59 files (106,924 B packed,
+  463,729 B unpacked); real 0.0.213 inspect exit 0, diff-vs-self clean, SHA-256 unchanged, no temp
+  leftovers. Real baseline roundtrip: `inspect --json` → 2,525-byte report → `diff report.json
+  Freebuff-0.0.213.AppImage --json` → exit 0 in 6.13 s, `ok:true`, `changed:false`; report-vs-itself
+  SAME with no execution.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #91 (`828e3a7`), #93
+  (`0b7112c`), #94 (`cd60f2b`), #95 (`20cb720`) and `dev` pushes `519d669` (CI `52840735794`,
+  CodeQL `52840735817`), `6fcb4bc` (CI `52842695181`, CodeQL `52842695348`), `01e4524` (CI
+  `52844604710`), `734cfee` (CI `52845345317`, CodeQL `52845345329`); CodeQL analyses 0 results.
+- **Team availability (honest):** Pi failed twice with upstream auth 401 (`No access token found
+  for Nous Portal login`), Capy's paired device stayed inactive, and Codex hit its per-user daily
+  cap (`$0.50`, resets UTC midnight). #88 docs and the verification record are lead-authored; no
+  independent Pi/Capy verdict is claimed; lead adversarial review is in #90.
 
 ## [0.4.0] — 2026-12-31
 
