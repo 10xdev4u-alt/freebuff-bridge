@@ -211,5 +211,7 @@ No test reads the real config dir or needs a signed-in Freebuff account.
   for `appimage inspect`.
 - [Independent v0.3.0 AppImage diff verification](verification/v0.3.0-appimage-diff.md) —
   clean-room report for `appimage diff`.
+- [v0.4.0 release tooling verification](verification/v0.4.0-release-tooling.md) — lead + Pi-comment
+  record for diff policy flags, `verify:release`, and CodeQL.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
