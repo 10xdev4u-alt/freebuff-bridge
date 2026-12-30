@@ -1009,8 +1009,10 @@ export function parseInspectReportJson(text: string, options: { source?: string 
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch (error) {
-    throw new BridgeError('invalid_input', `Invalid inspection report JSON: ${sanitizeField(errorMessage(error), 200)}`);
+  } catch {
+    // Never echo JSON.parse snippets: they can contain bytes from an arbitrary
+    // file the user pointed at (e.g. a symlinked .json path).
+    throw new BridgeError('invalid_input', 'Invalid inspection report JSON');
   }
   const root = reportRecord(parsed, 'root');
   const kind = root.kind;

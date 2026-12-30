@@ -813,6 +813,14 @@ test('parseInspectReportJson rejects malformed, wrong-shape, oversized or out-of
   };
 
   reject('{not json', /Invalid inspection report JSON/);
+  assert.throws(
+    () => parseInspectReportJson('{"note":"ghp_abcdefghijklmnopqrstuvwxyz0123456789","path":"/home/private",}'),
+    (error: unknown) =>
+      error instanceof BridgeError &&
+      error.code === 'invalid_input' &&
+      error.message === 'Invalid inspection report JSON' &&
+      !/ghp_|private|note/.test(error.message),
+  );
   reject('[1,2,3]', /root must be an object/);
   reject(json({ ...base, kind: 'zip' }), /kind must be "appimage" or "appdir"/);
   reject(json({ ...base, ok: 'yes' }), /ok must be a boolean/);
@@ -914,7 +922,7 @@ test('CLI appimage diff uses saved report JSON with policy flags and rejects mal
   const reportPath = path.join(root, 'baseline.json');
   fs.writeFileSync(reportPath, JSON.stringify(await inspectAppDir(dirA)));
   const malformedPath = path.join(root, 'malformed.json');
-  fs.writeFileSync(malformedPath, '{"kind":');
+  fs.writeFileSync(malformedPath, '{"note":"ghp_abcdefghijklmnopqrstuvwxyz0123456789",');
 
   const sameRun = await runCli(['appimage', 'diff', reportPath, dirA, '--json']);
   assert.equal(sameRun.code, 0, sameRun.stderr);
@@ -937,7 +945,8 @@ test('CLI appimage diff uses saved report JSON with policy flags and rejects mal
   const malformed = await runCli(['appimage', 'diff', malformedPath, dirA]);
   assert.equal(malformed.code, 1);
   assert.equal(malformed.stdout, '');
-  assert.match(malformed.stderr, /appimage diff failed \(invalid_input\): Invalid inspection report JSON/);
+  assert.match(malformed.stderr, /appimage diff failed \(invalid_input\): Invalid inspection report JSON\n$/);
+  assert.doesNotMatch(malformed.stderr, /ghp_|note/);
 
   const missing = await runCli(['appimage', 'diff', path.join(root, 'missing.json'), dirA]);
   assert.equal(missing.code, 1);
