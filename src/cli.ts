@@ -30,11 +30,16 @@ AppImage inspect options:
 
 AppImage diff options:
   --json            Machine-readable JSON diff report
+  --fail-on-change  Exit 3 if both inspections are ok and any change is found
+  --fail-on-signal  Exit 3 if both inspections are ok and any change has expected=false
+                    (mutually exclusive with --fail-on-change)
 
 Exit codes:
-  0  success, or doctor / appimage inspect / appimage diff passed (warnings allowed; changed or not)
+  0  success, or doctor / appimage inspect / appimage diff passed (warnings allowed; changed or
+     not, unless a diff policy flag triggers)
   1  doctor found a failing check, or an appimage inspect/diff failed or was not ok
   2  usage error
+  3  appimage diff policy triggered (--fail-on-change or --fail-on-signal)
 
 Environment:
   FREEBUFF_BIN                   Official Freebuff CLI executable (preferred)
@@ -108,10 +113,14 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
     }
     if (rest[0] === 'diff') {
       let json = false;
+      let failOnChange = false;
+      let failOnSignal = false;
       const positionals: string[] = [];
       const diffArgs = rest.slice(1);
       for (const arg of diffArgs) {
         if (arg === '--json') json = true;
+        else if (arg === '--fail-on-change') failOnChange = true;
+        else if (arg === '--fail-on-signal') failOnSignal = true;
         else if (arg === '--help' || arg === '-h') {
           out(USAGE);
           return 0;
@@ -122,6 +131,10 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
           positionals.push(arg);
         }
       }
+      if (failOnChange && failOnSignal) {
+        err('freebuff-bridge: --fail-on-change and --fail-on-signal are mutually exclusive. Choose one policy.\n');
+        return 2;
+      }
       if (positionals.length !== 2) {
         err('freebuff-bridge: appimage diff requires exactly two AppImage or AppDir paths. Run freebuff-bridge appimage --help.\n');
         return 2;
@@ -129,7 +142,17 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
       try {
         const report = await diffAppImages(positionals[0]!, positionals[1]!);
         out(json ? `${JSON.stringify(report, null, 2)}\n` : formatAppImageDiffReport(report));
-        return report.ok ? 0 : 1;
+        if (!report.ok) return 1;
+        const signalChanges = report.changes.filter((change) => !change.expected).length;
+        const policyTriggered = (failOnChange && report.changed) || (failOnSignal && signalChanges > 0);
+        if (policyTriggered) {
+          const detail = failOnChange
+            ? `${report.changes.length} change(s) found`
+            : `${signalChanges} unexpected change(s) found`;
+          err(`freebuff-bridge: appimage diff policy triggered (${failOnChange ? '--fail-on-change' : '--fail-on-signal'}): ${detail}.\n`);
+          return 3;
+        }
+        return 0;
       } catch (error) {
         const bridgeError = asBridgeError(error, 'appimage_failed');
         err(`freebuff-bridge: appimage diff failed (${bridgeError.code}): ${bridgeError.message}${bridgeError.hint ? `\nHint: ${bridgeError.hint}` : ''}\n`);
