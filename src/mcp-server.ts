@@ -98,7 +98,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
         `freebuff CLI: ${status.binary.found ? `${status.binary.path} (${status.binary.source})` : (status.binary.error ?? 'not found')}`,
         `config dir: ${status.configDir ?? 'unavailable'}`,
         `sessions: ${status.sessions.total} (${status.sessions.activeTurns} active turn(s))`,
-        'model selection: not supported in v0.1 (uses Freebuff saved/default model)',
+        'model selection: not supported (uses Freebuff saved/default model)',
       ];
       return {
         content: [{ type: 'text', text: lines.join('\n') }],

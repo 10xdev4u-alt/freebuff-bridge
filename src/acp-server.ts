@@ -61,7 +61,7 @@ function promptTextFromBlocks(blocks: acp.ContentBlock[]): string {
     } else {
       throw acp.RequestError.invalidParams(
         { type: (block as { type?: string }).type ?? 'unknown' },
-        `Unsupported prompt content block "${(block as { type?: string }).type ?? 'unknown'}". freebuff-bridge v0.1 accepts text and resource_link only.`,
+        `Unsupported prompt content block "${(block as { type?: string }).type ?? 'unknown'}". freebuff-bridge accepts text and resource_link only.`,
       );
     }
   }
@@ -102,7 +102,7 @@ export function startAcpServer(options: RunAcpOptions = {}): AcpServerHandle {
       }
       if (Array.isArray(mcpServers) && mcpServers.length > 0) {
         // Host-provided MCP servers are accepted for protocol compatibility but
-        // not forwarded to Freebuff in v0.1 (Freebuff loads its own mcp.json).
+        // not forwarded by the bridge (Freebuff loads its own mcp.json).
         debugLog(`acp session/new: ignoring ${mcpServers.length} host MCP server(s)`);
       }
       try {
