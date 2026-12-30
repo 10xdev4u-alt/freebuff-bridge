@@ -146,3 +146,18 @@ blocked:
 - Capy's paired-device review delegation timed out twice (empty transcripts); the lead adversarial
   review is recorded in issue #46 and in the v0.3.0 release notes. No independent Capy verdict is
   claimed for v0.3.0.
+
+### v0.3.1 release gate (2026-12-30, hosted + local)
+
+- Dependabot PRs retargeted to `dev`: PR #59 (`3562743`, run `52806735149`), PR #60 (`34a55c7`, run
+  `52806788180`), PR #61 (`bb669e9`, run `52806799046`), PR #62 (`57946f9`, run `52806806240`), and
+  config/docs PR #64 (`bea1450`, run `52808483391`) — all green on `Node 22`/`Node 24`/`Node 26`
+  (plus Dependabot config check on #64).
+- Post-merge `dev` pushes: `f43cbf0` (run `52808850867`) success; `1564139` (run `52809506189`)
+  success; intermediate `1e76050` was cancelled by concurrency as designed.
+- Local on `dev` `1564139`: 25 packages, 0 vulnerabilities; typecheck clean; **100/100 tests**
+  (`duration_ms 30270.72`); build clean; pack 56 files (89,108 B packed, 382,237 B unpacked, includes
+  `dist/appimage.js`); real 0.0.213 AppImage inspect exit 0 in 5.36 s and diff vs itself exit 0 in
+  6.26 s (`ok:true`, no warnings, no temp leftovers); original SHA-256 unchanged.
+- Release prep PR #66 and release PR #67 (this release) gate the change on the same required checks;
+  `main` push CI must be green before tagging `v0.3.1`.
