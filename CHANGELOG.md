@@ -6,6 +6,60 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-30
+
+Third preview: offline change tracking between Desktop AppImages (`appimage diff`), a
+supply-chain-hardened hosted CI with Node 26, and test timeouts that survive CPU load. Freebuff
+guardrails are unchanged.
+
+### Added
+
+- **Offline AppImage diff** (`#43`): `freebuff-bridge appimage diff <before> <after> [--json]`
+  compares two AppImages or extracted AppDirs offline with the `inspect` safety model. Reports sorted
+  `{ path, before, after, expected }` changes (kind, identity, desktop, appimage metadata for
+  same-kind file inputs, hashes/sizes, all 9 markers, top-level build-info keys,
+  `resources[<path>]` compact signatures, warnings). Build-noise fields carry `expected: true`;
+  mixed `appdir`/`appimage` inputs emit one note and suppress `appimage.*`; untrusted values and
+  paths are sanitized/capped in JSON and text. Exit 0 = both inspections ok (same or changed),
+  1 = invalid input/extraction failure or either side `ok: false` (report still printed with
+  `result: FAILED`), 2 = usage error. See `docs/appimage.md`.
+- **AppImage change-tracking guidance** (`#47`, aligned in `#52`):
+  `docs/research/appimage-change-tracking.md` explains expected build churn vs meaningful signal,
+  marker asymmetry (`true → false` strong, `false → true` weak, renames read as removals),
+  AppImage/AppDir/mixed comparisons, and source-path redaction.
+- **Independent verification** (`#45`): `docs/verification/v0.3.0-appimage-diff.md` records Pi's
+  clean-room verification of `appimage diff` at PR #51 head `334560b`.
+
+### Changed
+
+- **CI supply-chain hardening** (`#44`): `actions/checkout` and `actions/setup-node` are pinned to
+  full commit SHAs (`v4.4.0`); `.github/dependabot.yml` opens weekly grouped updates for
+  `github-actions` and `npm` (minor/patch grouped, majors separate); Node 26 joins the test matrix
+  and required status checks are `Node 22`, `Node 24`, and `Node 26` on `main` (strict) and `dev`
+  (non-strict). CodeQL was evaluated and deferred with rationale in `docs/ci.md` (SARIF upload needs
+  `security-events: write` and can fail on Dependabot/fork PRs; revisit with default setup or a
+  push-only workflow).
+- **Test reliability** (`#49`): test-only harness timeouts were raised (boot 10 s, turn 15 s,
+  waitFor 5-10 s, ACP probe/exit 10 s, CLI exec 60 s, AppImage cleanup bound 5 s). Five consecutive
+  failing full runs under host load average ~8-10 (91-95/96 false boot timeouts) became three
+  consecutive 96/96 runs, and 100/100 with the new diff tests. Production defaults unchanged.
+
+### Verification
+
+- 100 automated tests at release (up from 96; 14 AppImage tests including 4 diff suites),
+  typecheck clean, build clean, package contents checked.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green: PR #51 (`545e1bb`, run `52802647681`,
+  also Dependabot config check), PR #55 (`4dffbf1`, run `52801634236`), and post-merge `dev` pushes
+  `44b82e1` (`52802451724`) and `c7e94a1` (`52804216146`).
+- Real `Freebuff-0.0.213-linux-x86_64.AppImage` (SHA-256 `2cc970a4…455884`): `inspect` exit 0 in
+  5.16 s; `diff` vs itself exit 0 in 5.02 s (`ok: true`, `changed: false`, no warnings, no temp
+  leftovers). Lead smoke: real AppImage vs its extracted AppDir diff reports only
+  `kind: appimage → appdir` plus the mixed-kind note.
+- Adversarial review: Codex wrote the change-tracking semantics and schema-alignment docs; Pi
+  independently verified the diff; lead review probed untrusted fields, failure modes, bounds, and
+  CI pins. Capy's paired-device delegation timed out twice with empty transcripts (#46), so no
+  independent Capy verdict is claimed for v0.3.0; lead review is recorded in #46.
+
 ## [0.2.1] — 2026-12-30
 
 Patch release with no CLI or runtime behavior changes. Hosted CI is live and enforced now that the

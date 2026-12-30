@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { runAcpCommand } from './acp-server.js';
-import { formatAppImageReport, inspectAppImage } from './appimage.js';
+import { diffAppImages, formatAppImageDiffReport, formatAppImageReport, inspectAppImage } from './appimage.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { asBridgeError } from './errors.js';
 import { runMcpCommand } from './mcp-server.js';
@@ -14,6 +14,8 @@ Usage:
   freebuff-bridge doctor [options]    Check the local environment (read-only)
   freebuff-bridge appimage inspect <AppImage|AppDir> [options]
                                       Offline static inspection of a Freebuff Desktop AppImage
+  freebuff-bridge appimage diff <before> <after> [options]
+                                      Compare two Desktop AppImages/AppDirs offline
   freebuff-bridge --help              Show this help
   freebuff-bridge --version           Print the version
 
@@ -26,9 +28,12 @@ AppImage inspect options:
   --keep-extracted  Keep the extracted squashfs-root and print its path (file input only)
   --app-dir <dir>   Accepted as \`appimage inspect --app-dir <dir>\` too; equivalent to passing <dir>
 
+AppImage diff options:
+  --json            Machine-readable JSON diff report
+
 Exit codes:
-  0  success, or doctor / appimage inspect passed (warnings allowed)
-  1  doctor found a failing check, or inspection failed
+  0  success, or doctor / appimage inspect / appimage diff passed (warnings allowed; changed or not)
+  1  doctor found a failing check, or an appimage inspect/diff failed or was not ok
   2  usage error
 
 Environment:
@@ -100,6 +105,36 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
     if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h' || rest[0] === 'help') {
       out(USAGE);
       return 0;
+    }
+    if (rest[0] === 'diff') {
+      let json = false;
+      const positionals: string[] = [];
+      const diffArgs = rest.slice(1);
+      for (const arg of diffArgs) {
+        if (arg === '--json') json = true;
+        else if (arg === '--help' || arg === '-h') {
+          out(USAGE);
+          return 0;
+        } else if (arg.startsWith('-')) {
+          err(`freebuff-bridge: unknown appimage diff option "${arg}". Run freebuff-bridge appimage --help.\n`);
+          return 2;
+        } else {
+          positionals.push(arg);
+        }
+      }
+      if (positionals.length !== 2) {
+        err('freebuff-bridge: appimage diff requires exactly two AppImage or AppDir paths. Run freebuff-bridge appimage --help.\n');
+        return 2;
+      }
+      try {
+        const report = await diffAppImages(positionals[0]!, positionals[1]!);
+        out(json ? `${JSON.stringify(report, null, 2)}\n` : formatAppImageDiffReport(report));
+        return report.ok ? 0 : 1;
+      } catch (error) {
+        const bridgeError = asBridgeError(error, 'appimage_failed');
+        err(`freebuff-bridge: appimage diff failed (${bridgeError.code}): ${bridgeError.message}${bridgeError.hint ? `\nHint: ${bridgeError.hint}` : ''}\n`);
+        return 1;
+      }
     }
     if (rest[0] !== 'inspect') {
       err(`freebuff-bridge: unknown appimage subcommand "${rest[0]}". Run freebuff-bridge appimage --help.\n`);

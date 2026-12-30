@@ -22,7 +22,7 @@ function cleanEnv(overrides: Record<string, string>): Record<string, string> {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitExit(child: ChildProcessWithoutNullStreams, timeoutMs = 2_000): Promise<boolean> {
+async function waitExit(child: ChildProcessWithoutNullStreams, timeoutMs = 10_000): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) return true;
   return Promise.race([
     once(child, 'exit').then(() => true),
@@ -115,7 +115,7 @@ async function runWithAcp(scenario: string, fn: (h: AcpHarness, ctx: acp.ClientC
     } catch {
       // already closed
     }
-    if (!(await waitExit(h.child, 2_000))) {
+    if (!(await waitExit(h.child, 10_000))) {
       throw new Error(`ACP child did not exit after connection close. stderr:\n${h.stderr()}`);
     }
   }
@@ -160,7 +160,7 @@ test('v1 handshake advertises honest capabilities; v2-shaped initialize gets pro
         params: { protocolVersion: 2, capabilities: {}, info: { name: 'v2-probe', version: '0' } },
       })}\n`,
     );
-    const deadline = Date.now() + 2_000;
+    const deadline = Date.now() + 10_000;
     while (Date.now() < deadline && !probe.child.stdout.readableLength && !lines.join('').includes('\n')) await sleep(20);
     while (Date.now() < deadline && !lines.join('').includes('\n')) await sleep(20);
     const joined = lines.join('');
@@ -174,7 +174,7 @@ test('v1 handshake advertises honest capabilities; v2-shaped initialize gets pro
     assert.equal(response.result.agentCapabilities.loadSession, false);
   } finally {
     probe.child.stdin.end();
-    assert.equal(await waitExit(probe.child, 2_000), true);
+    assert.equal(await waitExit(probe.child, 10_000), true);
   }
 });
 

@@ -26,13 +26,13 @@ function makeBridge(scenario = 'success', extra: Partial<BridgeOptions> = {}): {
       FAKE_FREEBUFF_SCENARIO: scenario,
       FAKE_FREEBUFF_BOOT_MS: '15',
     },
-    sessionOverrides: { bootTimeoutMs: 1_500, turnTimeoutMs: 2_000, pollIntervalMs: 25, cancelGraceMs: 250 },
+    sessionOverrides: { bootTimeoutMs: 10_000, turnTimeoutMs: 15_000, pollIntervalMs: 25, cancelGraceMs: 250 },
     ...extra,
   });
   return { bridge, cwd, configDir };
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 1_000): Promise<void> {
+async function waitFor(predicate: () => boolean, timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;

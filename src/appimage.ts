@@ -762,3 +762,234 @@ export function formatAppImageReport(report: AppImageInspectReport): string {
   lines.push(`result: ${report.ok ? 'OK' : 'FAILED'}`);
   return `${lines.join('\n')}\n`;
 }
+
+export type AppImageDiffValue = string | number | boolean | null;
+
+export interface AppImageDiffChange {
+  path: string;
+  before: AppImageDiffValue;
+  after: AppImageDiffValue;
+  /** True for fields that commonly change on every build (version, hashes, whole-file size). */
+  expected: boolean;
+}
+
+export interface AppImageDiffSide {
+  source: string;
+  kind: AppImageInspectReport['kind'];
+  ok: boolean;
+  identity: AppIdentity;
+}
+
+export interface AppImageDiffReport {
+  ok: boolean;
+  kind: 'appimage_diff';
+  before: AppImageDiffSide;
+  after: AppImageDiffSide;
+  changed: boolean;
+  changes: AppImageDiffChange[];
+  notes: string[];
+  warnings: InspectedWarning[];
+}
+
+export type DiffAppImageOptions = Omit<InspectAppImageOptions, 'keepExtracted'>;
+
+const MARKER_ORDER: Array<keyof AppMarkers> = [
+  'healthzRoute',
+  'launchTokenHeader',
+  'apiLaunchTokenGuard',
+  'orchestratorReadyLine',
+  'legacyLaunchIdEnvRead',
+  'localMcpBridge',
+  'harnessMcpServer',
+  'mcpConsentBridge',
+  'nativeAcpMarkers',
+];
+
+const EXPECTED_BUILD_INFO_KEYS = new Set(['commitSha', 'builtAt']);
+
+function stableStringify(value: unknown): string {
+  const seen = new WeakSet<object>();
+  const walk = (current: unknown): unknown => {
+    if (typeof current === 'bigint') return String(current);
+    if (current !== null && typeof current === 'object') {
+      if (seen.has(current)) return '[circular]';
+      seen.add(current);
+      if (Array.isArray(current)) return current.map(walk);
+      const record = current as Record<string, unknown>;
+      const sorted: Record<string, unknown> = {};
+      for (const key of Object.keys(record).sort()) sorted[key] = walk(record[key]);
+      return sorted;
+    }
+    return current;
+  };
+  try {
+    return JSON.stringify(walk(value)) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/** Normalize an untrusted value for safe JSON/text diff output. */
+function normalizeDiffValue(value: unknown, maxLength = 300): AppImageDiffValue {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : String(value);
+  if (typeof value === 'string') return sanitizeField(value, maxLength);
+  return sanitizeField(stableStringify(value), maxLength);
+}
+
+function resourceSignature(resource: InspectedResource | undefined): string | null {
+  if (!resource) return null;
+  if (resource.kind === 'dir') return `dir (${resource.entries ?? 'unknown'} entries)`;
+  return `file (${resource.size ?? 'unknown'} bytes)`;
+}
+
+function warningsSignature(warnings: InspectedWarning[]): string | null {
+  if (warnings.length === 0) return null;
+  return [...warnings].map((warning) => `[${warning.level}] ${warning.message}`).sort().join('; ');
+}
+
+function diffSide(report: AppImageInspectReport): AppImageDiffSide {
+  const identity: AppIdentity = {};
+  if (report.identity.name !== undefined) identity.name = sanitizeField(report.identity.name);
+  if (report.identity.version !== undefined) identity.version = sanitizeField(report.identity.version, 80);
+  if (report.identity.main !== undefined) identity.main = sanitizeField(report.identity.main, 200);
+  return {
+    source: sanitizeField(report.source, 500),
+    kind: report.kind,
+    ok: report.ok,
+    identity,
+  };
+}
+
+/**
+ * Diff two inspection reports offline. Pure function: no file access, no
+ * execution, no network. `source`, `extractedDir` and warning order are not
+ * treated as content; untrusted values and change paths are sanitized.
+ */
+export function diffAppImageReports(before: AppImageInspectReport, after: AppImageInspectReport): AppImageDiffReport {
+  const changes: AppImageDiffChange[] = [];
+  const notes: string[] = [];
+  const add = (fieldPath: string, beforeValue: unknown, afterValue: unknown, expected = false, maxLength = 300): void => {
+    const beforeNormalized = normalizeDiffValue(beforeValue, maxLength);
+    const afterNormalized = normalizeDiffValue(afterValue, maxLength);
+    if (beforeNormalized === afterNormalized) return;
+    changes.push({
+      path: sanitizeField(fieldPath, 240),
+      before: beforeNormalized,
+      after: afterNormalized,
+      expected,
+    });
+  };
+
+  add('kind', before.kind, after.kind);
+  add('identity.name', before.identity.name, after.identity.name);
+  add('identity.version', before.identity.version, after.identity.version, true);
+  add('identity.main', before.identity.main, after.identity.main);
+  add('desktop.name', before.desktop?.name, after.desktop?.name);
+  add('desktop.exec', before.desktop?.exec, after.desktop?.exec);
+  add('desktop.appImageVersion', before.desktop?.appImageVersion, after.desktop?.appImageVersion, true);
+
+  if (before.kind !== after.kind) {
+    notes.push(`Input kinds differ (${before.kind} vs ${after.kind}); appimage.* fields are not compared.`);
+  } else if (before.kind === 'appimage') {
+    add('appimage.size', before.appimage?.size, after.appimage?.size, true);
+    add('appimage.sha256', before.appimage?.sha256, after.appimage?.sha256, true);
+    add('appimage.elf', before.appimage?.elf, after.appimage?.elf);
+    add('appimage.appImageMagic', before.appimage?.appImageMagic, after.appimage?.appImageMagic);
+    add('appimage.runtimeVersion', before.appimage?.runtimeVersion, after.appimage?.runtimeVersion);
+  }
+
+  add('hashes.appAsar', before.hashes.appAsar, after.hashes.appAsar, true);
+  add('hashes.orchestrator', before.hashes.orchestrator, after.hashes.orchestrator, true);
+  add('sizes.appAsar', before.sizes.appAsar, after.sizes.appAsar, true);
+  add('sizes.orchestrator', before.sizes.orchestrator, after.sizes.orchestrator, true);
+
+  for (const key of MARKER_ORDER) add(`markers.${key}`, before.markers[key], after.markers[key]);
+
+  const beforeBuild = before.buildInfo ?? {};
+  const afterBuild = after.buildInfo ?? {};
+  for (const key of Array.from(new Set([...Object.keys(beforeBuild), ...Object.keys(afterBuild)])).sort()) {
+    add(`buildInfo.${key}`, beforeBuild[key], afterBuild[key], EXPECTED_BUILD_INFO_KEYS.has(key));
+  }
+
+  const beforeResources = new Map(before.resources.map((resource) => [resource.path, resource]));
+  const afterResources = new Map(after.resources.map((resource) => [resource.path, resource]));
+  const resourcePaths = Array.from(new Set([...beforeResources.keys(), ...afterResources.keys()])).sort();
+  for (const resourcePath of resourcePaths) {
+    add(`resources[${resourcePath}]`, resourceSignature(beforeResources.get(resourcePath)), resourceSignature(afterResources.get(resourcePath)));
+  }
+
+  add('warnings', warningsSignature(before.warnings), warningsSignature(after.warnings), false, 600);
+
+  changes.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  const warnings: InspectedWarning[] = [
+    ...before.warnings.map((warning) => ({ level: warning.level, message: sanitizeField(`before: ${warning.message}`, 650) })),
+    ...after.warnings.map((warning) => ({ level: warning.level, message: sanitizeField(`after: ${warning.message}`, 650) })),
+  ];
+
+  return {
+    ok: before.ok && after.ok,
+    kind: 'appimage_diff',
+    before: diffSide(before),
+    after: diffSide(after),
+    changed: changes.length > 0,
+    changes,
+    notes,
+    warnings,
+  };
+}
+
+/**
+ * Inspect two targets offline and diff the reports. If both targets resolve to
+ * the same path, the target is inspected once and compared with itself.
+ */
+export async function diffAppImages(beforeTarget: string, afterTarget: string, options: DiffAppImageOptions = {}): Promise<AppImageDiffReport> {
+  const inspectOptions: InspectAppImageOptions = { ...options, keepExtracted: false };
+  const before = await inspectAppImage(beforeTarget, inspectOptions);
+  if (path.resolve(beforeTarget) === path.resolve(afterTarget)) return diffAppImageReports(before, before);
+  const after = await inspectAppImage(afterTarget, inspectOptions);
+  return diffAppImageReports(before, after);
+}
+
+function formatDiffValue(value: AppImageDiffValue): string {
+  if (value === null) return '(absent)';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value === 'number') return String(value);
+  return JSON.stringify(sanitizeField(value, 600));
+}
+
+function formatDiffSideIdentity(identity: AppIdentity): string {
+  if (!identity.name && !identity.version) return 'unavailable';
+  const main = identity.main ? ` (main: ${sanitizeField(identity.main, 160)})` : '';
+  return `${sanitizeField(identity.name ?? '(unnamed)', 120)}@${sanitizeField(identity.version ?? '(unknown)', 80)}${main}`;
+}
+
+export function formatAppImageDiffReport(diff: AppImageDiffReport): string {
+  const safe = (value: string, max = 500): string => sanitizeField(value, max);
+  const lines: string[] = ['Freebuff AppImage diff'];
+  for (const [label, side] of [['before', diff.before], ['after', diff.after]] as const) {
+    lines.push(`${label}: ${safe(side.source)} · kind=${side.kind} · identity=${formatDiffSideIdentity(side.identity)} · result=${side.ok ? 'OK' : 'FAILED'}`);
+  }
+  if (diff.notes.length > 0) {
+    lines.push('notes:');
+    for (const note of diff.notes) lines.push(`  - ${safe(note, 600)}`);
+  }
+  if (diff.changes.length === 0) {
+    lines.push('changes: none');
+  } else {
+    lines.push(`changes (${diff.changes.length}):`);
+    for (const change of diff.changes) {
+      const expected = change.expected ? ' [expected]' : '';
+      lines.push(`  ${safe(change.path, 300)}: ${formatDiffValue(change.before)} -> ${formatDiffValue(change.after)}${expected}`);
+    }
+  }
+  if (diff.warnings.length > 0) {
+    lines.push('warnings:');
+    for (const warning of diff.warnings) lines.push(`  [${warning.level}] ${safe(warning.message, 650)}`);
+  }
+  lines.push('', 'Static inspection only: markers are string presence checks, not proof of runtime behavior or security.');
+  lines.push('Tag [expected] marks fields that commonly change on every build (version, hashes, whole-file size).');
+  lines.push(`result: ${diff.ok ? (diff.changed ? 'CHANGED' : 'SAME') : 'FAILED'}`);
+  return `${lines.join('\n')}\n`;
+}

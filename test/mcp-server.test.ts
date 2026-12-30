@@ -54,7 +54,7 @@ function textOf(result: unknown): string {
   return content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n');
 }
 
-async function waitFor(fn: () => Promise<boolean>, timeoutMs = 2_000): Promise<void> {
+async function waitFor(fn: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await fn()) return;
@@ -83,7 +83,7 @@ test('MCP server lists tools with annotations and answers status over stdio', as
     assert.equal(payload.binary.source, 'env');
     assert.equal(payload.workspace, h.cwd);
     assert.equal(payload.capabilities.modelSelection, false);
-    assert.match(textOf(result), /freebuff-bridge 0\.2\.1/);
+    assert.match(textOf(result), /freebuff-bridge 0\.3\.0/);
   } finally {
     await h.close();
   }

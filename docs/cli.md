@@ -1,13 +1,14 @@
 # CLI
 
 `freebuff-bridge` is one executable with four modes. `mcp` and `acp` speak JSON-RPC on stdio;
-`doctor` and `appimage inspect` are read-only and print human or JSON reports.
+`doctor`, `appimage inspect`, and `appimage diff` are read-only and print human or JSON reports.
 
 ```sh
 freebuff-bridge --help
 freebuff-bridge --version
 freebuff-bridge doctor [--json] [--probe]
 freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
+freebuff-bridge appimage diff <before> <after> [--json]
 freebuff-bridge mcp
 freebuff-bridge acp
 ```
@@ -42,7 +43,7 @@ Flags reported (values are not printed except counts): `trustAgents`, `debug`, a
 ### Human output
 
 ```text
-freebuff-bridge 0.2.1 doctor
+freebuff-bridge 0.3.0 doctor
 platform: linux · node: v26.12.0
 workspace: /home/me/project
 
@@ -52,7 +53,7 @@ workspace: /home/me/project
 [SKIP] freebuff_version: not probed (pass --probe to run `freebuff --version`; the npm launcher may download a binary)
 [PASS] config_dir: /home/me/.config/manicode (exists; contents not inspected)
 [PASS] workspace: /home/me/project (existing directory, inside a git worktree)
-[PASS] bridge: freebuff-bridge 0.2.1
+[PASS] bridge: freebuff-bridge 0.3.0
 
 summary: 6 pass, 0 warn, 0 fail, 1 skip
 result: OK
@@ -65,7 +66,7 @@ result: OK
 ```json
 {
   "ok": true,
-  "bridge": { "name": "freebuff-bridge", "version": "0.2.1" },
+  "bridge": { "name": "freebuff-bridge", "version": "0.3.0" },
   "node": "v26.12.0",
   "platform": "linux",
   "workspace": "/home/me/project",
@@ -95,6 +96,16 @@ without starting the Electron app or orchestrator. File inputs run only the AppI
 nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`ok: false`,
 2 = usage error. Full details, safety model, and limits: [appimage.md](appimage.md).
 
+## `appimage diff`
+
+Offline comparison of two Freebuff Desktop AppImages or extracted AppDirs:
+`freebuff-bridge appimage diff <before> <after> [--json]`. Reuses the `inspect` safety model, runs
+both inspections sequentially, never executes Electron/orchestrator, and reports sorted changes with
+`expected` tags for build-noise fields, mixed-kind notes, and side-prefixed errors. Exit 0 = both
+inspections ok (changed or same), 1 = invalid input/extraction failure or either inspection
+`ok: false` (report still printed with `result: FAILED`), 2 = usage error. Full details:
+[appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
+
 ## Protocol modes
 
 - `freebuff-bridge mcp` — see [mcp.md](mcp.md).
@@ -119,4 +130,4 @@ redacted stderr lines.
 
 `package.json` exposes `bin.freebuff-bridge → dist/cli.js` and limits published files to `dist`,
 `README.md`, `LICENSE`, `CHANGELOG.md`, and `SECURITY.md` (plus `package.json`). `npm pack --dry-run`
-is the sanity check; v0.2.1 is not published to npm.
+is the sanity check; v0.3.0 is not published to npm.
