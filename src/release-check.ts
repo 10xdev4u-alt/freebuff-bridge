@@ -32,7 +32,7 @@ const REQUIRED_PACK_FILES = [
 ];
 const MARKDOWN_ROOTS = ['README.md', 'CHANGELOG.md', 'TEAM.md', 'AGENTS.md', 'SECURITY.md'];
 
-function escapeRegex(value: string): string {
+export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
@@ -194,7 +194,7 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
   const cliTest = readText(path.join(root, 'test', 'cli.test.ts')) ?? '';
   const mcpTest = readText(path.join(root, 'test', 'mcp-server.test.ts')) ?? '';
   add('tests.cli_version', cliTest.includes(`'${version}'`), `test/cli.test.ts pins ${version}`);
-  add('tests.mcp_version', mcpTest.includes(`freebuff-bridge ${version.replace(/\./g, '\\.')}`), `test/mcp-server.test.ts pins ${version}`);
+  add('tests.mcp_version', mcpTest.includes(`freebuff-bridge ${escapeRegex(version)}`), `test/mcp-server.test.ts pins ${version}`);
 
   const priorVersions = listFilesRecursive(path.join(root, 'docs'), (file) => /^release-notes-v\d+\.\d+\.\d+\.md$/.test(path.basename(file)), root)
     .map((rel) => path.basename(rel).replace(/^release-notes-v/, '').replace(/\.md$/, ''))
