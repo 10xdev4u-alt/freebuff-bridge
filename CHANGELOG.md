@@ -6,6 +6,19 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Offline AppImage diff** (`#43`): `freebuff-bridge appimage diff <before> <after> [--json]`
+  compares two AppImages or extracted AppDirs offline with the `inspect` safety model. Reports sorted
+  `{ path, before, after, expected }` changes (identity, desktop, hashes/sizes, markers, build info,
+  resources, warnings), tags build-noise fields as `expected`, suppresses `appimage.*` on mixed
+  kinds with a note, sanitizes untrusted values, and exits 0 (same or changed, both inspections ok),
+  1 (inspection failure/`ok: false`), or 2 (usage). See `docs/appimage.md` and
+  `docs/research/appimage-change-tracking.md`.
+- **AppImage change-tracking guidance** (`#47`): `docs/research/appimage-change-tracking.md`
+  explains build noise vs meaningful signal, marker asymmetry caveats, AppImage/AppDir/mixed
+  comparison and source-path redaction.
+
 ## [0.2.1] — 2026-12-30
 
 Patch release with no CLI or runtime behavior changes. Hosted CI is live and enforced now that the

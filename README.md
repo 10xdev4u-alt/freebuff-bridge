@@ -59,18 +59,22 @@ freebuff-bridge doctor [--json] [--probe]   # read-only environment checks
 freebuff-bridge mcp                         # MCP server over stdio
 freebuff-bridge acp                         # ACP v1 agent over stdio
 freebuff-bridge appimage inspect <path>     # offline static inspection of a Desktop AppImage/AppDir
+freebuff-bridge appimage diff <a> <b>        # offline change comparison of two AppImages/AppDirs
 ```
 
-### Inspect a Freebuff Desktop AppImage
+### Inspect or compare a Freebuff Desktop AppImage
 
 ```sh
 freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json
+freebuff-bridge appimage diff ~/Downloads/Freebuff-0.0.212.AppImage ~/Downloads/Freebuff-0.0.213.AppImage --json
 ```
 
 Offline static inspection of identity, hashes, bundled resources, build info, and guard/MCP/ACP
-markers. It never starts Electron or the orchestrator, never reads Desktop userData or launch
-tokens, and never calls Desktop `/api/*`. For untrusted files, extract in a throwaway VM/container
-and use `--app-dir` for zero execution. See [docs/appimage.md](docs/appimage.md) and
+markers; `appimage diff` reports what changed between two artifacts (with `expected` tags for build
+noise) without starting Electron or the orchestrator, reading Desktop userData/launch tokens, or
+calling Desktop `/api/*`. For untrusted files, extract in a throwaway VM/container and use `--app-dir`
+for zero execution. See [docs/appimage.md](docs/appimage.md),
+[docs/research/appimage-change-tracking.md](docs/research/appimage-change-tracking.md), and
 [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md).
 
 ### T3 Code
@@ -138,9 +142,11 @@ Copy an example and replace placeholder paths:
 - [docs/acp.md](docs/acp.md) — T3 Code/Zed setup, protocol surface, permissions, lifecycle.
 - [docs/architecture.md](docs/architecture.md) — trust boundary, module map, state machine, events,
   error codes, config, limits.
-- [docs/appimage.md](docs/appimage.md) — offline `appimage inspect` for Freebuff Desktop AppImages.
+- [docs/appimage.md](docs/appimage.md) — offline `appimage inspect` and `appimage diff`.
 - [docs/research/appimage-0.0.213.md](docs/research/appimage-0.0.213.md) — Desktop 0.0.213 AppImage
   teardown (architecture, API guard, MCP/ACP surfaces).
+- [docs/research/appimage-change-tracking.md](docs/research/appimage-change-tracking.md) — how to read
+  `appimage diff` output (build noise vs signal, marker caveats).
 - [docs/security/threat-model.md](docs/security/threat-model.md) — assets, threats, mitigations,
   adversarial review register.
 - [docs/security/threat-model-addendum-appimage.md](docs/security/threat-model-addendum-appimage.md)

@@ -8,11 +8,13 @@ Electron app, signing in, or calling Freebuff services.
 ```sh
 freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
 freebuff-bridge appimage inspect --app-dir <extracted-dir> [--json]
+freebuff-bridge appimage diff <before> <after> [--json]
 ```
 
-The command is intended for release verification, change tracking between Desktop versions, and
-research reproducibility (see [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md)).
-It does **not** add a Desktop backend to the bridge and does not extract launch tokens.
+The commands are intended for release verification, change tracking between Desktop versions, and
+research reproducibility (see [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md) and
+[docs/research/appimage-change-tracking.md](research/appimage-change-tracking.md)).
+They do **not** add a Desktop backend to the bridge and do not extract launch tokens.
 
 ## Safety model
 
@@ -109,12 +111,64 @@ result: OK
 Use `--json` for machine-readable output. Exact hashes for 0.0.213 and the architecture behind these
 markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md).
 
+## Comparing two artifacts (`appimage diff`)
+
+```sh
+freebuff-bridge appimage diff <before> <after> [--json]
+```
+
+`appimage diff` runs the same offline inspection on both inputs (AppImage files or extracted AppDirs;
+mixed kinds are allowed) and reports what changed. It extracts and reads sequentially, never starts
+Electron/orchestrator, and uses the same minimal-env/process-group/size-cap safety model as
+`appimage inspect`. If both paths resolve to the same target, it is inspected once and compared with
+itself.
+
+```text
+Freebuff AppImage diff
+before: /home/me/Downloads/Freebuff-0.0.212.AppImage · kind=appimage · identity=@codebuff/freebuff-desktop@0.0.212 (main: electron/main.cjs) · result=OK
+after: /home/me/Downloads/Freebuff-0.0.213.AppImage · kind=appimage · identity=@codebuff/freebuff-desktop@0.0.213 (main: electron/main.cjs) · result=OK
+changes (4):
+  appimage.sha256: "…" -> "…" [expected]
+  desktop.appImageVersion: "0.0.212" -> "0.0.213" [expected]
+  identity.version: "0.0.212" -> "0.0.213" [expected]
+  markers.nativeAcpMarkers: no -> yes
+
+Static inspection only: markers are string presence checks, not proof of runtime behavior or security.
+Tag [expected] marks fields that commonly change on every build (version, hashes, whole-file size).
+result: CHANGED
+```
+
+`--json` returns a report:
+
+| Field | Meaning |
+| --- | --- |
+| `ok` | `true` only when **both** inspections are `ok` (`error` warnings make it `false`). |
+| `kind` | Always `appimage_diff`. |
+| `before` / `after` | `source` (sanitized path), `kind`, `ok`, and `identity` for each side. |
+| `changed` | `true` when `changes` is non-empty. `source`, `extractedDir` and warning order are never treated as content. |
+| `changes[]` | Deterministically sorted by `path`: `{ path, before, after, expected }`. |
+| `notes[]` | Context notes, e.g. mixed `appdir`/`appimage` inputs (which suppress `appimage.*` comparison instead of emitting phantom removals). |
+| `warnings[]` | Warnings from both inspections, prefixed `before:` / `after:`. |
+
+Compared paths: `kind`; `identity.name`, `identity.version`, `identity.main`; `desktop.name`,
+`desktop.exec`, `desktop.appImageVersion`; `appimage.size`, `appimage.sha256`, `appimage.elf`,
+`appimage.appImageMagic`, `appimage.runtimeVersion` (same-kind AppImage inputs only); `hashes.*`,
+`sizes.*`; every `markers.<name>`; top-level `buildInfo.<key>`; `resources[<path>]` compact
+signatures (`file (N bytes)` / `dir (N entries)` / `(absent)`); and a sorted `warnings` summary.
+
+`expected: true` tags fields that commonly change on every build: `identity.version`,
+`desktop.appImageVersion`, `hashes.*`, `sizes.*`, `appimage.size`, `appimage.sha256`, and
+`buildInfo.builtAt` / `buildInfo.commitSha`. All values and paths are sanitized and capped
+(ANSI/control/bidi stripped, token/email-shaped values redacted) before they reach JSON or text
+output. See [docs/research/appimage-change-tracking.md](research/appimage-change-tracking.md) for
+how to read a diff (build noise vs meaningful signal, marker caveats).
+
 ## Exit codes
 
 | Code | Meaning |
 | ---: | --- |
-| 0 | Inspection completed; `ok: true` (warnings allowed). |
-| 1 | Input invalid, extraction failed/timed out, or inspection completed with `error` warnings (`ok: false`). |
+| 0 | `inspect`: completed with `ok: true` (warnings allowed). `diff`: both inspections `ok` (whether or not changes were found). |
+| 1 | Input invalid, extraction failed/timed out, or either inspection produced `error` warnings (`ok: false`); `diff` still prints its report with `result: FAILED`. |
 | 2 | Usage error (missing/extra target, unknown option or subcommand). |
 
 ## Limits
