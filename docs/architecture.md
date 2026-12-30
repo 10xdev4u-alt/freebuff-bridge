@@ -145,7 +145,7 @@ return `turn_not_found` to later polls.
 `needs_user_confirmation`, `session_takeover_required`, `composer_not_empty`,
 `unknown_confirmation`, `composer_busy`, `timeout`, `cancelled`, `crash`, `turn_in_progress`,
 `turn_not_found`, `session_not_found`, `session_closed`, `not_ready`, `invalid_input`,
-`unconfirmed_completion`, `turn_failed`, `session_limit`, `internal`.
+`unconfirmed_completion`, `turn_failed`, `session_limit`, `appimage_failed`, `internal`.
 
 `maxSessions` (default 16) is a hard cap on concurrent live PTY sessions, including sessions with
 active turns; idle sessions are pruned first when auto-pruning is enabled, otherwise creation fails

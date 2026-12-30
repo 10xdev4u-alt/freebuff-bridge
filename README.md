@@ -57,6 +57,7 @@ Optional: `npm link` puts `freebuff-bridge` on `PATH` (`bin → dist/cli.js`).
 freebuff-bridge doctor [--json] [--probe]   # read-only environment checks
 freebuff-bridge mcp                         # MCP server over stdio
 freebuff-bridge acp                         # ACP v1 agent over stdio
+freebuff-bridge appimage inspect <path>     # offline static inspection of a Desktop AppImage/AppDir
 ```
 
 ### T3 Code
@@ -121,6 +122,9 @@ Copy an example and replace placeholder paths:
 - [docs/acp.md](docs/acp.md) — T3 Code/Zed setup, protocol surface, permissions, lifecycle.
 - [docs/architecture.md](docs/architecture.md) — trust boundary, module map, state machine, events,
   error codes, config, limits.
+- [docs/appimage.md](docs/appimage.md) — offline `appimage inspect` for Freebuff Desktop AppImages.
+- [docs/research/appimage-0.0.213.md](docs/research/appimage-0.0.213.md) — Desktop 0.0.213 AppImage
+  teardown (architecture, API guard, MCP/ACP surfaces).
 - [docs/security/threat-model.md](docs/security/threat-model.md) — assets, threats, mitigations,
   adversarial review register.
 - [docs/ci.md](docs/ci.md) — CI workflow, package checks, branch-protection fallback.
