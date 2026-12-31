@@ -30,7 +30,8 @@ empty stdout); `--keep-extracted` and `--app-dir` work as before, and existing t
 unchanged.
 
 ```sh
-freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --markdown >> "$GITHUB_STEP_SUMMARY"
+node dist/cli.js appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --markdown >> "$GITHUB_STEP_SUMMARY"
+# or after `npm link`: freebuff-bridge appimage inspect <path> --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 Tests (AppImage suite 22 → 23; total 122): hostile inspect report (URLs/`www.`, prerelease identity,
