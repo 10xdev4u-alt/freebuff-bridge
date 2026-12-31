@@ -203,6 +203,12 @@ test('workflow policy audit covers version comments, block scalars, docker diges
     const checks = runStaticReleaseChecks(root);
     return { pins: check(checks, 'ci.action_pins'), triggers: check(checks, 'ci.workflow_triggers') };
   };
+  const auditWorkflow = (text: string): { pins: ReleaseCheck; triggers: ReleaseCheck; checks: ReleaseCheck[] } => {
+    const root = makeFixture();
+    writeFile(root, '.github/workflows/ci.yml', text);
+    const checks = runStaticReleaseChecks(root);
+    return { pins: check(checks, 'ci.action_pins'), triggers: check(checks, 'ci.workflow_triggers'), checks };
+  };
   const validStep = `      - uses: actions/checkout@${pinnedSha} # v7.0.1`;
 
   // Version comments need all three numeric components and a token boundary.
@@ -233,11 +239,53 @@ test('workflow policy audit covers version comments, block scalars, docker diges
   const flowNoComment = audit(`      - { name: Checkout, uses: actions/checkout@${pinnedSha} }`);
   assert.equal(flowNoComment.pins.ok, false);
   assert.match(flowNoComment.pins.detail, /missing version comment/);
-  const multiLineFlowPinned = audit(`      - {\n          name: Checkout,\n          "uses": "actions/checkout@${pinnedSha}"\n        } # v7.0.1`);
+  const multiLineFlowPinned = audit(`      - {\n          name: Checkout,\n          "uses": "actions/checkout@${pinnedSha}" # v7.0.1\n        }`);
   assert.equal(multiLineFlowPinned.pins.ok, true, multiLineFlowPinned.pins.detail);
-  const multiLineFlowUnpinned = audit('      - {\n          name: Checkout,\n          uses: actions/checkout@v4\n        } # v4.4.0');
+  const multiLineFlowUnpinned = audit('      - {\n          name: Checkout,\n          uses: actions/checkout@v4 # v4.4.0\n        }');
   assert.equal(multiLineFlowUnpinned.pins.ok, false);
   assert.match(multiLineFlowUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+
+  // `uses` keys in env/with mappings are data, not action references.
+  for (const [label, stepBlock] of [
+    ['env flow', '      - name: Env\n        env: { uses: example }'],
+    ['with flow', '      - name: With\n        with: { uses: example }'],
+    ['env block', '      - name: Env\n        env:\n          uses: example'],
+    ['with block', '      - name: With\n        with:\n          uses: example'],
+  ] as const) {
+    const result = audit(`${validStep}\n${stepBlock}`);
+    assert.equal(result.pins.ok, true, `${label}: ${result.pins.detail}`);
+    assert.match(result.pins.detail, /1 action uses pinned to SHAs/);
+  }
+
+  // Continued scalar values resolve; genuinely empty uses values still fail.
+  const continuedValue = audit(`      - uses:\n          actions/setup-node@${pinnedSha} # v7.2.0`);
+  assert.equal(continuedValue.pins.ok, true, continuedValue.pins.detail);
+  const emptyUses = audit('      - uses:');
+  assert.equal(emptyUses.pins.ok, false);
+  assert.match(emptyUses.pins.detail, /uses .*\(empty\)/);
+
+  // Block scalars end at their content boundary; sibling keys after them are still audited.
+  const blockSibling = audit(`${validStep}\n      - name: |\n          Setup Node\n        uses: actions/setup-node@v4 # v4.0.0`);
+  assert.equal(blockSibling.pins.ok, false, blockSibling.pins.detail);
+  assert.match(blockSibling.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const runScalarSibling = audit(`${validStep}\n      - name: Script\n        run: |\n          echo hi\n        uses: actions/setup-node@v4 # v4.0.0`);
+  assert.equal(runScalarSibling.pins.ok, false, runScalarSibling.pins.detail);
+  assert.match(runScalarSibling.pins.detail, /must be pinned to a 40-hex commit SHA/);
+
+  // A brace inside a plain scalar must not start flow buffering and hide later block uses.
+  const braceInPlainScalar = audit(`${validStep}\n      - name: Build {\n        uses: actions/setup-node@v4 # v4.0.0`);
+  assert.equal(braceInPlainScalar.pins.ok, false, braceInPlainScalar.pins.detail);
+  assert.match(braceInPlainScalar.pins.detail, /must be pinned to a 40-hex commit SHA/);
+
+  // Multiline flow jobs/steps mappings keep each action's version comment attached to that action.
+  const flowJobs = (checkoutComment?: string, setupComment?: string): string =>
+    `name: CI\non: [push]\njobs: {\n  test: {\n    runs-on: ubuntu-latest,\n    steps: [\n      { uses: actions/checkout@${pinnedSha} },${checkoutComment ? ` # ${checkoutComment}` : ''}\n      { uses: actions/setup-node@${pinnedSha} }${setupComment ? ` # ${setupComment}` : ''}\n    ]\n  }\n}`;
+  const flowOneComment = auditWorkflow(flowJobs('v7.0.1'));
+  assert.equal(flowOneComment.pins.ok, false, flowOneComment.pins.detail);
+  assert.match(flowOneComment.pins.detail, /actions\/setup-node missing version comment/);
+  const flowBothComments = auditWorkflow(flowJobs('v7.0.1', 'v7.2.0'));
+  assert.equal(flowBothComments.pins.ok, true, flowBothComments.pins.detail);
+  assert.match(flowBothComments.pins.detail, /2 action uses pinned to SHAs/);
 
   // Docker actions require a valid sha256 digest and count as pinned uses.
   const dockerOk = audit(`      - uses: docker://ghcr.io/example/tool:1.2.3@${digest}`);
@@ -259,7 +307,9 @@ test('workflow policy audit covers version comments, block scalars, docker diges
     'on: "pull_request_target"',
     'on: [push, pull_request_target]',
     'on: [push, "pull_request_target"]',
+    'on: [push,\n  pull_request_target]',
     'on:\n  - push\n  - pull_request_target',
+    'on:\n- push\n- pull_request_target',
     'on:\n  pull_request_target:',
     'on:\n  "pull_request_target":\n    branches: [main]',
     'on: { push: {}, pull_request_target: {} }',
@@ -276,6 +326,7 @@ test('workflow policy audit covers version comments, block scalars, docker diges
     'on: { push: { branches: [main] }, pull_request: {} }',
     'on:\n  push:\n    branches: [main]\n  pull_request:',
     'on:\n  - push\n  - pull_request',
+    'on:\n- push\n- pull_request',
     '"on": [push, workflow_dispatch]',
   ];
   for (const trigger of passingTriggers) {
