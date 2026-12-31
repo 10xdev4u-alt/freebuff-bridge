@@ -37,6 +37,12 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   `main` between release batches" (previously "integrates the next preview" while both pointed at
   `bc5fdca`). Tag/release artifacts unchanged; verification record addendum added.
 
+### Fixed
+
+- **CodeQL `js/bad-tag-filter` in Markdown fuzz coverage regex** (`#145`): made the raw HTML
+  coverage pattern case-insensitive (`/i`) so it matches upper/lower-case tags; clears the open
+  high alert reported on dev push `446d877` so CodeQL returns 0 results.
+
 ## [0.8.0] — 2026-12-31
 
 Eighth preview: adds safe GitHub-flavored Markdown output for `appimage inspect`

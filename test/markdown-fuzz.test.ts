@@ -340,7 +340,7 @@ test('Markdown fuzz: hostile inspect/diff reports render deterministic safe GFM 
   const classes: Array<[string, RegExp]> = [
     ['controls', /\u0000|\u001b|\u007f/],
     ['bidi/zero-width', /\u202e|\u200e|\u200b|\ufeff|\u2028/],
-    ['raw HTML', /<script>|<img|<svg|<\/td>/],
+    ['raw HTML', /<script>|<img|<svg|<\/td>/i],
     ['pipes', /\|/],
     ['backticks', /`/],
     ['quotes', /['"]/],
