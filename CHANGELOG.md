@@ -6,29 +6,56 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-31
+
+Sixth preview: supply-chain and release-gate hardening. Adds a workflow action-pin/trigger audit to
+`verify:release`, deterministic fuzz tests for saved-report JSON parsing and diff invariants,
+example-config validation tests, and a threat-model extension covering v0.3.0–v0.5.0. No
+CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are unchanged.
+
 ### Added
 
-- **Threat-model extension** (`#106`): `docs/security/threat-model-addendum-appimage.md` §7 covers
-  `appimage diff` policy gating, saved-report JSON baseline threats/controls (T10–T19: bounded
-  read, prototype-key collisions, sensitive-key redaction, parse-error non-disclosure, report
-  spoofing, control-character sanitization, CI supply chain/pinned actions/push-only CodeQL,
-  release-script misuse, parser exception/depth limits) and the Capy/CodeRabbit/lead review
-  register additions (R1–R9) with honest residuals; references renumbered §8.
-- **Example config validation tests** (`#105`): `test/examples.test.ts` parses and checks
-  `claude-mcp.json`, `zed-agent-servers.json`, `opencode-mcp.jsonc` (JSONC comment/trailing-comma
-  handling) and `codex-config.toml` structure for expected `freebuff-bridge` MCP/ACP entries, plus
-  placeholder-path/no-secret checks and README references across example docs. 2 tests.
+- **Workflow pin audit in `verify:release`** (`#103`): new static checks `ci.action_pins` (every
+  external `uses:` in `.github/workflows/*.yml|*.yaml` must be pinned to a full 40-hex lowercase
+  commit SHA with a `# vX.Y.Z` version comment; local `./` actions allowed) and `ci.workflow_triggers`
+  (`pull_request_target` forbidden). Real repo: 5 action uses pinned across `ci.yml` and
+  `codeql.yml`; regression tests cover unpinned tags, short SHAs, missing version comments, quoted
+  pins, local actions and forbidden triggers. Static checks 18 → 20; full gate 29 → 31.
 - **Deterministic report-fuzz tests** (`#104`): `test/report-fuzz.test.ts` uses a seeded PRNG to
   mutate saved-report objects (missing/wrong fields, limits, buildInfo deep/obfuscated keys, raw
   sizes, controls/bidi) and random malformed JSON text; parser must only return bounded sanitized
   reports or `BridgeError('invalid_input')` (never raw exceptions), with no prototype keys or raw
   control leakage; random report pairs keep diff schema/sorting/expected invariants and sanitized
   text/JSON. 3 tests, ~0.36 s.
-- **Workflow pin audit in `verify:release`** (`#103`): new static checks `ci.action_pins` (every
-  external `uses:` in `.github/workflows/*.yml|*.yaml` must be pinned to a full 40-hex lowercase
-  commit SHA with a `# vX.Y.Z` version comment; local `./` actions allowed) and `ci.workflow_triggers`
-  (`pull_request_target` forbidden). Docs/ci updated; regression tests cover unpinned tags, short
-  SHAs, missing version comments, quoted pins, local actions and forbidden triggers.
+- **Example config validation tests** (`#105`): `test/examples.test.ts` parses and checks
+  `claude-mcp.json`, `zed-agent-servers.json`, `opencode-mcp.jsonc` (JSONC comment/trailing-comma
+  handling) and `codex-config.toml` structure for expected `freebuff-bridge` MCP/ACP entries, plus
+  placeholder-path/no-secret checks and README references across example docs. 2 tests.
+- **Threat-model extension** (`#106`): `docs/security/threat-model-addendum-appimage.md` §7 covers
+  `appimage diff` policy gating, saved-report JSON baseline threats/controls (T10–T19: bounded
+  read, prototype-key collisions, sensitive-key redaction, parse-error non-disclosure, report
+  spoofing, control-character sanitization, CI supply chain/pinned actions/push-only CodeQL,
+  release-script misuse, parser exception/depth limits) and review register additions (R1–R9) with
+  honest residuals; references renumbered §8. Capy active review: **approve**, four doc nits applied.
+
+### Verification
+
+- **116 automated tests** at release (111 + 3 fuzz + 2 examples; AppImage suite 20, release-check 5,
+  fuzz 3, examples 2); typecheck/build clean. `npm run verify:release -- --appimage <0.0.213>` →
+  exit 0, **31/31 checks** (20 static, 3 commands, 4 pack, 4 AppImage); 38 markdown files
+  link-checked; pack `freebuff-bridge-0.6.0.tgz` 59 files (111,512 B packed, 480,913 B unpacked);
+  real 0.0.213 inspect/diff clean, SHA-256 unchanged, no temp leftovers; real baseline roundtrip
+  report-vs-AppImage exit 0 `ok:true`/`changed:false`.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release prep PR #112 and release PR #113; `dev`
+  pushes `55385ae`, `44488ae`, `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI
+  `52888703569`, CodeQL `52888703563`) and later runs green; CodeQL analyses 0 results.
+- **Capy active reviews (workspace `/tmp/fb-capy-v050`):** v0.5.0 re-check at `8674564` — approve,
+  no remaining findings; threat-model PR #111 (`9f2f351`) — **approve**, no overclaims/missing
+  threats/wrong citations, four non-blocking nits applied; 116/116 tests on branch.
+- **Pi / Codex availability:** Pi provider auth failed twice (401, no Nous Portal token); Codex hit
+  its per-user daily cap (`$0.50`, resets UTC midnight). No Pi verdict is claimed; release
+  verification record is lead-run with Capy active review notes.
 
 ## [0.5.0] — 2026-12-31
 
