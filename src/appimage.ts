@@ -1269,25 +1269,37 @@ const MARKDOWN_ENTITIES: Record<string, string> = {
   '~': '&#126;',
 };
 
-/** Sanitize and HTML-entity-escape a value for one GFM table cell or inline span. */
-function escapeMarkdownCell(value: string, maxLength = 240): string {
+/** Sanitize, HTML-entity-escape, and neutralize autolinks for one GFM cell/inline span. */
+function escapeMarkdownCell(value: string, maxLength = 600): string {
   return sanitizeField(value.replace(/[\r\n\t]+/g, ' '), maxLength)
     .replace(/\s+/g, ' ')
-    .replace(/[&<>`\\*_\[\]~|]/g, (ch) => MARKDOWN_ENTITIES[ch]!);
+    .replace(/[&<>`\\*_\[\]~|]/g, (ch) => MARKDOWN_ENTITIES[ch]!)
+    // GFM autolinks bare `scheme://...` and `www....`; hide the colon/dot so they render literally.
+    .replace(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\//g, (_match, scheme: string) => `${scheme}&#58;//`)
+    .replace(/\bwww\./gi, 'www&#46;');
 }
 
 function formatMarkdownDiffValue(value: AppImageDiffValue): string {
   if (value === null) return '(absent)';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'number') return String(value);
-  return value === '' ? '(empty string)' : escapeMarkdownCell(value, 180);
+  // Quote strings so `true` vs `"yes"` and `null` vs `"(absent)"` cannot collide.
+  return `"${escapeMarkdownCell(value, 600)}"`;
+}
+
+function formatMarkdownIdentity(identity: AppIdentity): string {
+  if (!identity.name && !identity.version) return 'unavailable';
+  const main = identity.main ? ` (main: ${escapeMarkdownCell(identity.main, 200)})` : '';
+  return `${escapeMarkdownCell(identity.name ?? '(unnamed)', 200)}@${escapeMarkdownCell(identity.version ?? '(unknown)', 80)}${main}`;
 }
 
 /**
  * Render a GitHub-flavored Markdown summary for CI job summaries/release notes.
  * Every untrusted value, path, note and warning is passed through the diff
- * sanitizers and Markdown/HTML-entity escaping so table structure and inline
- * formatting cannot be broken by artifact or saved-report content.
+ * sanitizers, Markdown/HTML-entity escaping, and bare-URL neutralization so table
+ * structure, inline formatting, and autolinks cannot be injected by artifact or
+ * saved-report content. String values are quoted to stay distinct from
+ * booleans/null/numbers, and cells keep the sanitized diff-value length limits.
  */
 export function formatAppImageDiffMarkdown(diff: AppImageDiffReport): string {
   const expectedCount = diff.changes.filter((change) => change.expected).length;
@@ -1303,13 +1315,13 @@ export function formatAppImageDiffMarkdown(diff: AppImageDiffReport): string {
   ];
   for (const [label, side] of [['Before', diff.before], ['After', diff.after]] as const) {
     lines.push(
-      `| ${label} | ${escapeMarkdownCell(side.source, 240)} | ${side.kind} | ${escapeMarkdownCell(formatDiffSideIdentity(side.identity), 240)} | ${side.ok ? 'OK' : 'FAILED'} |`,
+      `| ${label} | ${escapeMarkdownCell(side.source, 500)} | ${escapeMarkdownCell(side.kind, 20)} | ${formatMarkdownIdentity(side.identity)} | ${side.ok ? 'OK' : 'FAILED'} |`,
     );
   }
   lines.push('');
   if (diff.notes.length > 0) {
     lines.push('**Notes:**', '');
-    for (const note of diff.notes) lines.push(`- ${escapeMarkdownCell(note, 400)}`);
+    for (const note of diff.notes) lines.push(`- ${escapeMarkdownCell(note, 600)}`);
     lines.push('');
   }
   lines.push(`### Changes (${diff.changes.length})`, '');
@@ -1319,14 +1331,14 @@ export function formatAppImageDiffMarkdown(diff: AppImageDiffReport): string {
     lines.push('| Field | Before | After | Expected |', '| --- | --- | --- | --- |');
     for (const change of diff.changes) {
       lines.push(
-        `| ${escapeMarkdownCell(change.path, 260)} | ${formatMarkdownDiffValue(change.before)} | ${formatMarkdownDiffValue(change.after)} | ${change.expected ? 'yes' : 'no'} |`,
+        `| ${escapeMarkdownCell(change.path, 300)} | ${formatMarkdownDiffValue(change.before)} | ${formatMarkdownDiffValue(change.after)} | ${change.expected ? 'yes' : 'no'} |`,
       );
     }
     lines.push('');
   }
   if (diff.warnings.length > 0) {
     lines.push(`### Warnings (${diff.warnings.length})`, '', '| Level | Message |', '| --- | --- |');
-    for (const warning of diff.warnings) lines.push(`| ${warning.level} | ${escapeMarkdownCell(warning.message, 320)} |`);
+    for (const warning of diff.warnings) lines.push(`| ${escapeMarkdownCell(warning.level, 20)} | ${escapeMarkdownCell(warning.message, 650)} |`);
     lines.push('');
   }
   lines.push(
