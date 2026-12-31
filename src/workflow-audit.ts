@@ -560,7 +560,8 @@ function auditBlockUses(
     const candidate = lines[next]!;
     const { value, comment } = splitYamlComment(candidate.raw);
     if (value.trim()) {
-      auditUsesValue(rel, line.lineNo, `${value.trim()}${comment ? ` # ${comment}` : ''}`, '', state);
+      const combinedComment = comment || kv.comment;
+      auditUsesValue(rel, line.lineNo, `${value.trim()}${combinedComment ? ` # ${combinedComment}` : ''}`, '', state);
       return next;
     }
     next += 1;

@@ -260,6 +260,8 @@ test('workflow policy audit covers version comments, block scalars, docker diges
   // Continued scalar values resolve; genuinely empty uses values still fail.
   const continuedValue = audit(`      - uses:\n          actions/setup-node@${pinnedSha} # v7.2.0`);
   assert.equal(continuedValue.pins.ok, true, continuedValue.pins.detail);
+  const continuedValueKeyComment = audit(`      - uses: # v7.2.0\n          actions/setup-node@${pinnedSha}`);
+  assert.equal(continuedValueKeyComment.pins.ok, true, continuedValueKeyComment.pins.detail);
   const emptyUses = audit('      - uses:');
   assert.equal(emptyUses.pins.ok, false);
   assert.match(emptyUses.pins.detail, /uses .*\(empty\)/);
