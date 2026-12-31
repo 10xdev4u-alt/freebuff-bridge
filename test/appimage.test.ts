@@ -18,6 +18,7 @@ import {
   inspectAppImage,
   parseInspectReportJson,
   readAsarFile,
+  type AppImageDiffReport,
   type AppImageInspectReport,
 } from '../src/appimage.js';
 import { BridgeError } from '../src/errors.js';
@@ -640,7 +641,7 @@ test('CLI appimage diff supports --json, text, changed/same, and strict usage/fa
   assert.match(markdownRun.stdout, /^## Freebuff AppImage diff/);
   assert.match(markdownRun.stdout, /\*\*Result:\*\* CHANGED · \*\*Changes:\*\* \d+ total \(\d+ expected, \d+ unexpected signal\)/);
   assert.match(markdownRun.stdout, /\| Field \| Before \| After \| Expected \|/);
-  assert.match(markdownRun.stdout, /\| identity\.version \| 9\.9\.9-test \| 9\.9\.10-cli \| yes \|/);
+  assert.match(markdownRun.stdout, /\| identity\.version \| "9\.9\.9-test" \| "9\.9\.10-cli" \| yes \|/);
   assert.match(markdownRun.stdout, /\| Side \| Source \| Kind \| Identity \| Result \|/);
 
   const markdownSame = await runCli(['appimage', 'diff', dirA, dirA, '--markdown']);
@@ -744,6 +745,49 @@ test('formatAppImageDiffMarkdown emits valid GFM tables and escapes hostile valu
   assert.match(sameMd, /\*\*Result:\*\* SAME · \*\*Changes:\*\* 0 total \(0 expected, 0 unexpected signal\)/);
   assert.match(sameMd, /### Changes \(0\)\n\nNo changes:/);
   assert.doesNotMatch(sameMd, /\| Field \|/);
+});
+
+test('formatAppImageDiffMarkdown keeps value types distinct, preserves long differences and neutralizes URLs', async () => {
+  const dir = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-md-types-')));
+  const base = await inspectAppDir(dir);
+  const before: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  before.identity.main = `${'a'.repeat(180)}X https://evil.test/x www.evil.test`;
+  after.identity.main = `${'a'.repeat(180)}Y https://good.test/y`;
+  before.buildInfo = { flag: true, absent: null, empty: null, count: 1 };
+  after.buildInfo = { flag: 'yes', absent: '(absent)', empty: '', count: '1' };
+  const diff = diffAppImageReports(before, after);
+  const md = formatAppImageDiffMarkdown(diff);
+
+  assert.match(md, /\| identity\.main \| "a{180}X https&#58;\/\/evil\.test\/x www&#46;evil\.test" \| "a{180}Y https&#58;\/\/good\.test\/y" \| no \|/);
+  assert.match(md, /\| buildInfo\.flag \| yes \| "yes" \| no \|/);
+  assert.match(md, /\| buildInfo\.absent \| \(absent\) \| "\(absent\)" \| no \|/);
+  assert.match(md, /\| buildInfo\.empty \| \(absent\) \| "" \| no \|/);
+  assert.match(md, /\| buildInfo\.count \| 1 \| "1" \| no \|/);
+  assert.doesNotMatch(md, /https?:\/\//i, 'bare http(s) URLs must not survive as autolinks');
+  assert.doesNotMatch(md, /\bwww\./i, 'bare www. prefixes must not survive as autolinks');
+  assert.match(md, /https&#58;\/\//);
+  assert.match(md, /www&#46;/);
+
+  // Enum-looking cells (kind/level) are escaped too, so injected pipes/newlines cannot break tables.
+  const hostile = JSON.parse(JSON.stringify(diff)) as AppImageDiffReport;
+  hostile.before.kind = 'appimage|X\nY' as AppImageDiffReport['before']['kind'];
+  hostile.warnings.push({ level: 'error|Z\nW' as AppImageDiffReport['warnings'][number]['level'], message: 'warn' });
+  const hostileMd = formatAppImageDiffMarkdown(hostile);
+  assert.match(hostileMd, /appimage&#124;X Y/);
+  assert.match(hostileMd, /error&#124;Z W/);
+  assert.doesNotMatch(hostileMd, /\| appimage\|X/);
+  assert.doesNotMatch(hostileMd, /\| error\|Z/);
+  let expectedPipes: number | undefined;
+  for (const line of hostileMd.split('\n')) {
+    if (line.startsWith('|')) {
+      const pipes = (line.match(/\|/g) ?? []).length;
+      if (expectedPipes === undefined) expectedPipes = pipes;
+      assert.equal(pipes, expectedPipes, `inconsistent table row: ${line}`);
+    } else {
+      expectedPipes = undefined;
+    }
+  }
 });
 
 test('CLI appimage diff policy flags exit 3 on changes or unexpected signals with failure/usage precedence', async () => {
@@ -1064,7 +1108,7 @@ test('CLI appimage diff uses saved report JSON with policy flags and rejects mal
   const markdownSaved = await runCli(['appimage', 'diff', reportPath, dirB, '--markdown', '--fail-on-change']);
   assert.equal(markdownSaved.code, 3);
   assert.match(markdownSaved.stdout, /^## Freebuff AppImage diff/);
-  assert.match(markdownSaved.stdout, /\| identity\.version \| 1\.1\.1 \| 2\.2\.2 \| yes \|/);
+  assert.match(markdownSaved.stdout, /\| identity\.version \| "1\.1\.1" \| "2\.2\.2" \| yes \|/);
   assert.match(markdownSaved.stderr, /policy triggered \(--fail-on-change\): 2 change\(s\) found\./);
 
   const malformed = await runCli(['appimage', 'diff', malformedPath, dirA]);

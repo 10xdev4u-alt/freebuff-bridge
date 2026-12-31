@@ -24,12 +24,22 @@ summary for job summaries, release checks, or pasted reports:
 
 Safety and behavior:
 
-- **Markdown/HTML escaping:** every untrusted value, path, note and warning goes through the
-  existing diff sanitizers (ANSI/control/bidi stripping, redaction, caps), newlines/tabs collapse
-  to spaces, and Markdown/HTML metacharacters are emitted as HTML entities (`|` → `&#124;`, `_` →
-  `&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` → `&amp;`, etc.). Raw Markdown source can look
-  entity-encoded for file names containing `_`/`|`, while rendered Markdown shows the literal
-  characters and table/HTML injection is prevented; cells are length-capped.
+- **Markdown/HTML escaping:** every untrusted value, path, note and warning (and enum-like
+  `kind`/`level` cells) goes through the existing diff sanitizers (ANSI/control/bidi stripping,
+  redaction, caps), newlines/tabs collapse to spaces, and Markdown/HTML metacharacters are emitted
+  as HTML entities (`|` → `&#124;`, `_` → `&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` → `&amp;`,
+  etc.). Raw Markdown source can look entity-encoded for file names containing `_`/`|`, while
+  rendered Markdown shows the literal characters and table/HTML injection is prevented.
+- **Bare URLs render literally:** the colon in `scheme://` becomes `&#58;` and the dot in `www.`
+  becomes `&#46;`, so `https://…`/`www.…` in artifact or saved-report values cannot become
+  autolinks in GFM (verified with GitHub's Markdown renderer: no anchors/raw HTML, literal URLs).
+- **String values are quoted:** `true` prints `yes` while string `"yes"` prints `"yes"`; `null`
+  prints `(absent)` while string `"(absent)"` prints `"(absent)"`; empty string prints `""`;
+  numbers vs numeric strings stay distinct.
+- **Long differences preserved:** change values keep the sanitized diff-value limits (up to 600
+  characters) instead of an earlier 180-character Markdown cutoff, so differences near the end of
+  valid values remain visible; side sources use the 500-character sanitized limit and identity
+  fields use their sanitized limits.
 - **Mutual exclusion:** `--json` and `--markdown` together are a usage error (exit 2, empty stdout,
   clear stderr).
 - **Policy flags unchanged:** `--fail-on-change` / `--fail-on-signal` still print the selected
@@ -62,16 +72,21 @@ Example excerpt:
 
 | Field | Before | After | Expected |
 | --- | --- | --- | --- |
-| appimage.sha256 | … | … | yes |
-| desktop.appImageVersion | 0.0.212 | 0.0.213 | yes |
-| identity.version | 0.0.212 | 0.0.213 | yes |
+| appimage.sha256 | "…" | "…" | yes |
+| desktop.appImageVersion | "0.0.212" | "0.0.213" | yes |
+| identity.version | "0.0.212" | "0.0.213" | yes |
 | markers.nativeAcpMarkers | no | yes | no |
 ```
 
-Tests (AppImage suite 20 → 21; total 120): GFM table validation, hostile values (`<script>`,
-`<img>`, pipes, backticks, emphasis/brackets, backslash/newline, bidi/ANSI, email), table column
-parity, no raw controls/HTML/leaks, no-change/SAME, failed inspection exit 1 with FAILED Markdown,
-saved-report baseline with policy exit 3, and `--json --markdown` usage error.
+Tests (AppImage suite 20 → 22; total 121): GFM table validation, hostile values (`<script>`,
+`<img>`, pipes, backticks, emphasis/brackets, backslash/newline, bidi/ANSI, email, bare URLs/www),
+table column parity including injected `kind`/warning levels, no raw controls/HTML/links/leaks,
+boolean/null/number vs string collisions, long differing suffix preservation, no-change/SAME,
+failed inspection exit 1 with FAILED Markdown, saved-report baseline with policy exit 3, and
+`--json --markdown` usage error. GitHub GFM render check: 0 anchors, 0 raw `<script>`, literal URLs
+and quoted strings in table cells. Review follow-up findings from release PR #124 (CodeRabbit and
+reviewer comments on enum escaping, type collisions, truncation, and bare URLs) were fixed in
+#125/PR #126.
 
 ### 2. Cancellation test stabilization and grace-expiry coverage (#118)
 
@@ -113,11 +128,11 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
 
 ## Verification at release
 
-- **120 automated tests** (118 + 1 grace-expiry bridge test + 1 Markdown formatter test; AppImage
-  suite 21, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
+- **121 automated tests** (118 + 1 grace-expiry bridge test + 2 Markdown formatter tests; AppImage
+  suite 22, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
   `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` →
   exit 0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage); 40 markdown files
-  link-checked. Pack `freebuff-bridge-0.7.0.tgz`: **62 files**, 126,280 bytes packed (562,253 bytes unpacked); no `src/`,
+  link-checked. Pack `freebuff-bridge-0.7.0.tgz`: **62 files**, 127,093 bytes packed (564,590 bytes unpacked); no `src/`,
   `test/`, or `node_modules/`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers; real `appimage diff <same> --markdown` prints
@@ -125,11 +140,17 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   mutual-exclusion error and empty stdout.
 - **Cancellation readiness:** `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs
   green locally; grace-expiry fallback covered deterministically.
-- **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` green on PR #120 (`47d53d4`) and PR #121
-  (`3d1a575`); `dev` pushes `56f5d65` (CI `52921378892`, CodeQL `52921378880`) and `45786ce` (CI
-  `52924851404`, CodeQL `52924851433`) green. Release prep PR #123 and release PR `dev → main`
-  gate the final head; `main` push CI + CodeQL run IDs are recorded on the release PR before
-  tagging; CodeQL analyses 0 results.
+- **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
+  (`3d1a575`), #123 (`ae7d744`) and #126 (`5c1af53`, CI `52934667880`); `dev` pushes `56f5d65` (CI
+  `52921378892`, CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`) and
+  `dec837e` (CI `52927055414`, CodeQL `52927055433`) green. PR #126 merge-commit checks and release
+  PR #124 final head/main push run IDs are recorded on PR #124 before tagging; CodeQL analyses 0
+  results.
+- **Review follow-up (PR #124):** CodeRabbit (3 minor: string/primitive collision, 180-char
+  truncation of differing values, bare URL autolinks) and reviewer comments (escape `side.kind` and
+  `warning.level`) were all valid and fixed in #125/PR #126; tests/AppImage suite expanded to 22 and
+  GitHub's GFM renderer produced 0 anchors / 0 raw `<script>` with literal URLs and quoted strings.
+  No Capy verdict for the follow-up (delegations timed out).
 - **Capy availability (honest):** paired-device doctor reported API/device/linked folders OK, but
   Capy review delegations for PR #117 (round 3), #120 and #121 timed out — **no Capy verdict is
   claimed for v0.7.0 PRs**.
