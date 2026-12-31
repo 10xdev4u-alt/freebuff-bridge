@@ -16,6 +16,15 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   merge keys/anchors could hide `write-all` permissions or extra documents. Regression fixtures
   cover workflow and Dependabot separators/anchors/aliases/merge keys plus quoted glob/comment/
   block-scalar decoys. Static checks remain 22.
+- **Deterministic audit fuzz tests** (`#157`): new `test/audit-fuzz.test.ts` uses seeded
+  mulberry32 PRNG to fuzz the workflow and Dependabot scanners: random valid workflows/Dependabot
+  variants (indent styles, same-indent/dash-alone sequences, quotes, comments, quoted globs,
+  shell-quoted and block-scalar decoys), fixed security injections (top-level/job write-all,
+  missing top-level permissions, unpinned actions, `pull_request_target`, anchors/merge keys,
+  bad versions/ecosystems/targets, nested/inline updates, unsupported YAML constructs), plus 60
+  hostile workflow-like and 60 hostile Dependabot-like documents. Asserts no throws, deterministic
+  results, bounded issue strings without raw control characters, fail-closed injections, valid
+  templates passing, and <300 ms fuzz loops. Total tests 127 → 129 (audit-fuzz suite 2).
 
 ### Changed
 

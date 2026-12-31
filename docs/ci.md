@@ -140,7 +140,8 @@ All three workflow checks and `ci.dependabot` also fail closed on YAML construct
 scanner does not model: document separators (`---`/`...`), anchors (`&name`), aliases (`*name`)
 and merge keys (`<<:`), detected outside comments, block-scalar bodies and quoted strings/globs.
 This closes the gap where merge keys/anchors could hide `write-all` permissions or extra
-documents.
+documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
+and Dependabot configs, asserting no throws, deterministic results and fail-closed injections.
 
 Static checks now total **22**; with default gate commands, pack checks and AppImage checks the
 full gate is **33** checks.
