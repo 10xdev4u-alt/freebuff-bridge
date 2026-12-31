@@ -6,6 +6,23 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **`appimage diff --markdown` CI summaries** (`#119`): new mutually-exclusive Markdown output mode
+  (`--json` + `--markdown` is a usage error, exit 2) printing a GFM report with result summary
+  (`CHANGED`/`SAME`/`FAILED`, total/expected/signal counts), before/after table, notes, sorted
+  changes table (or `No changes`), warnings table and disclaimer. Untrusted values, paths, notes
+  and warnings pass through existing diff sanitizers plus newline collapsing and HTML-entity
+  escaping for Markdown/HTML metacharacters (`|`, backticks, `<`, `>`, `&`, `_`, `*`, `[`, `]`,
+  `~`, `\`), so table/HTML injection is prevented; policy flags and exit precedence are unchanged.
+  Works with saved-report baselines, AppImages and AppDirs. Docs: `docs/appimage.md`,
+  `docs/cli.md`, README; threat model T15/T16 updated.
+- **Cancellation test stabilization** (`#118`): raised the ready-path test `cancelGraceMs` from
+  250 ms to 1 s to remove the hosted-CI timing race that flaked Node 24 on PR #117 (`'exited' !==
+  'ready'`), and added a deterministic `ignore-cancel` fake scenario + grace-expiry test asserting
+  cancelled result, terminated/exited session and clean `cancelSession` close. Bridge suite
+  11 → 12 tests; no production behavior change.
+
 ## [0.6.0] — 2026-12-31
 
 Sixth preview: supply-chain and release-gate hardening. Adds a workflow action-pin/trigger audit to

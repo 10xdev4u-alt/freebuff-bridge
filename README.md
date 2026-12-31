@@ -71,6 +71,8 @@ freebuff-bridge appimage diff ~/Downloads/Freebuff-0.0.212.AppImage ~/Downloads/
 # Or keep a lightweight baseline report instead of the old 250 MB AppImage:
 freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json > baseline.json
 freebuff-bridge appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppImage --fail-on-signal --json
+# CI job summary (GitHub-flavored Markdown, escaped; mutually exclusive with --json):
+freebuff-bridge appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppImage --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 Offline static inspection of identity, hashes, bundled resources, build info, and guard/MCP/ACP
