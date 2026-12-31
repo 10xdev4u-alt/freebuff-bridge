@@ -9,7 +9,7 @@
  *   FAKE_FREEBUFF_SCENARIO  success | signed-out | already-running | admission |
  *                           retry | takeover | unknown-confirm | rate-limit |
  *                           spend-limit | refusal | crash | hang | error-message |
- *                           dirty-composer | slow-boot
+ *                           dirty-composer | slow-boot | ignore-cancel
  *   FREEBUFF_CONFIG_DIR     where projects/<basename(cwd)>/chats/<id>/ is written
  *   FAKE_FREEBUFF_BOOT_MS   override boot delay (default 30ms)
  */
@@ -162,7 +162,7 @@ async function startTurn(prompt, modalKind) {
 
   const reply = scenario === 'refusal' ? "I can't help with that request." : `Echo: ${prompt}`;
 
-  if (scenario === 'hang') {
+  if (scenario === 'hang' || scenario === 'ignore-cancel') {
     aiMessage.content = 'Working on it...';
     aiMessage.blocks = [{ type: 'text', content: 'Working on it...', textType: 'text' }];
     writeChatFiles();
@@ -292,7 +292,9 @@ function handleData(data) {
       continue;
     }
     if (char === '\x03') {
-      if (running) cancelRunning();
+      if (scenario === 'ignore-cancel' && running) {
+        // Simulate a hung CLI that ignores Ctrl-C; the bridge must terminate it after grace.
+      } else if (running) cancelRunning();
       else if (modal) closeModalAndRenderReady();
       else {
         draft = '';

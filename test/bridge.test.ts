@@ -26,7 +26,7 @@ function makeBridge(scenario = 'success', extra: Partial<BridgeOptions> = {}): {
       FAKE_FREEBUFF_SCENARIO: scenario,
       FAKE_FREEBUFF_BOOT_MS: '15',
     },
-    sessionOverrides: { bootTimeoutMs: 10_000, turnTimeoutMs: 15_000, pollIntervalMs: 25, cancelGraceMs: 250 },
+    sessionOverrides: { bootTimeoutMs: 10_000, turnTimeoutMs: 15_000, pollIntervalMs: 25, cancelGraceMs: 1_000 },
     ...extra,
   });
   return { bridge, cwd, configDir };
@@ -103,6 +103,31 @@ test('cancelTurn cancels a hung turn and cancelSession close releases the PTY', 
     assert.equal(result.code, 'cancelled');
     assert.equal(bridge.cancelTurn(started.turnId).cancelled, false);
     assert.equal(bridge.getSessionInfo(started.sessionId).status, 'ready');
+
+    const closed = await bridge.cancelSession(started.sessionId, { close: true });
+    assert.equal(closed.closed, true);
+    assert.equal(bridge.listSessions().length, 0);
+    await assert.rejects(() => bridge.cancelSession(started.sessionId), (error: unknown) => error instanceof BridgeError && error.code === 'session_not_found');
+  } finally {
+    await bridge.shutdown();
+  }
+});
+
+test('cancel grace expiry terminates a hung CLI and still closes the session cleanly', async () => {
+  const { bridge, cwd } = makeBridge('ignore-cancel', {
+    sessionOverrides: { bootTimeoutMs: 10_000, turnTimeoutMs: 15_000, pollIntervalMs: 25, cancelGraceMs: 120 },
+  });
+  try {
+    const started = await bridge.startTurn({ cwd, prompt: 'hang around' });
+    await waitFor(() => bridge.getTurn(started.turnId).events.some((event) => event.type === 'assistant_delta'));
+
+    const cancelled = bridge.cancelTurn(started.turnId);
+    assert.equal(cancelled.cancelled, true);
+    const result = await bridge.waitForTurn(started.turnId);
+    assert.equal(result.status, 'cancelled');
+    assert.equal(result.code, 'cancelled');
+    // The fake ignored Ctrl-C, so the bridge fell back to terminating the PTY.
+    assert.equal(bridge.getSessionInfo(started.sessionId).status, 'exited');
 
     const closed = await bridge.cancelSession(started.sessionId, { close: true });
     assert.equal(closed.closed, true);
