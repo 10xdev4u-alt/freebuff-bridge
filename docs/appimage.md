@@ -8,7 +8,7 @@ Electron app, signing in, or calling Freebuff services.
 ```sh
 freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
 freebuff-bridge appimage inspect --app-dir <extracted-dir> [--json]
-freebuff-bridge appimage diff <before> <after> [--json]
+freebuff-bridge appimage diff <before> <after> [--json | --markdown] [--fail-on-change] [--fail-on-signal]
 ```
 
 The commands are intended for release verification, change tracking between Desktop versions, and
@@ -114,7 +114,7 @@ markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-
 ## Comparing two artifacts (`appimage diff`)
 
 ```sh
-freebuff-bridge appimage diff <before> <after> [--json] [--fail-on-change] [--fail-on-signal]
+freebuff-bridge appimage diff <before> <after> [--json | --markdown] [--fail-on-change] [--fail-on-signal]
 ```
 
 `appimage diff` runs the same offline inspection on both inputs — AppImage files or extracted AppDirs
@@ -179,6 +179,55 @@ signatures (`file (N bytes)` / `dir (N entries)` / `(absent)`); and a sorted `wa
 output. See [docs/research/appimage-change-tracking.md](research/appimage-change-tracking.md) for
 how to read a diff (build noise vs meaningful signal, marker caveats).
 
+### Markdown summaries (`--markdown`)
+
+`--markdown` prints a GitHub-flavored Markdown summary intended for CI job summaries, release
+checks, or pasted reports. It is mutually exclusive with `--json` (passing both is a usage error,
+exit 2); policy flags and exit-code precedence are unchanged.
+
+```sh
+freebuff-bridge appimage diff baseline-0.0.213.json ~/Downloads/Freebuff-0.0.214.AppImage --markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+The report contains:
+
+- heading and a one-line **Result** / **Changes** summary (`CHANGED` / `SAME` / `FAILED`, total
+  changes, expected count, unexpected signal count);
+- a before/after table with sanitized source, kind, identity and `OK`/`FAILED` result;
+- notes (for example mixed-kind inputs);
+- a sorted `Field | Before | After | Expected` table, or `No changes: …` when identical;
+- a `Warnings` table when either inspection produced warnings;
+- the static-inspection disclaimer.
+
+Example (changes excerpt):
+
+```markdown
+## Freebuff AppImage diff
+
+**Result:** CHANGED · **Changes:** 4 total (3 expected, 1 unexpected signal)
+
+| Side | Source | Kind | Identity | Result |
+| --- | --- | --- | --- | --- |
+| Before | /home/me/Downloads/Freebuff-0.0.212.AppImage | appimage | @codebuff/freebuff-desktop@0.0.212 (main: electron/main.cjs) | OK |
+| After | /home/me/Downloads/Freebuff-0.0.213.AppImage | appimage | @codebuff/freebuff-desktop@0.0.213 (main: electron/main.cjs) | OK |
+
+### Changes (4)
+
+| Field | Before | After | Expected |
+| --- | --- | --- | --- |
+| appimage.sha256 | … | … | yes |
+| desktop.appImageVersion | 0.0.212 | 0.0.213 | yes |
+| identity.version | 0.0.212 | 0.0.213 | yes |
+| markers.nativeAcpMarkers | no | yes | no |
+```
+
+Every untrusted value, path, note and warning is sanitized like text/JSON output and then
+Markdown-escaped: newlines/tabs collapse to spaces, and Markdown/HTML metacharacters are emitted as
+HTML entities (for example `|` → `&#124;`, `_` → `&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` →
+`&amp;`). The raw Markdown source can therefore look slightly entity-encoded (for example file
+names with `_` or `|`), while rendered Markdown shows the literal characters and table or HTML
+injection is prevented. Values are length-capped substrings of the sanitized diff values.
+
 ### Policy flags (`--fail-on-change`, `--fail-on-signal`)
 
 By default `appimage diff` exits 0 whenever both inspections are ok, even if changes were found.
@@ -189,11 +238,11 @@ Two mutually exclusive flags turn the diff into a gate for CI and release automa
 | `--fail-on-change` | `changed` is true (any change) | there are no changes |
 | `--fail-on-signal` | any change has `expected: false` (unexpected/signal change) | only `expected: true` build-noise changes, or no changes |
 
-- The report is still printed to stdout (text or `--json`, schema unchanged); a one-line diagnostic
-  goes to stderr when a policy triggers.
+- The report is still printed to stdout (text, `--json`, or `--markdown`; data schema unchanged); a
+  one-line diagnostic goes to stderr when a policy triggers.
 - Precedence: usage errors exit 2 before inspection; inspection/extraction failure or either side
   `ok: false` exits 1 even with a policy flag; exit 3 only applies when both sides are ok.
-- Passing both flags together is a usage error (exit 2).
+- Passing both policy flags together, or both `--json` and `--markdown`, is a usage error (exit 2).
 - Mixed AppImage/AppDir inputs report a `kind` change with `expected: false`, so `--fail-on-signal`
   exits 3 on mixed-kind comparisons even when the shared fields match.
 
@@ -203,7 +252,7 @@ Two mutually exclusive flags turn the diff into a gate for CI and release automa
 | ---: | --- |
 | 0 | `inspect`: completed with `ok: true` (warnings allowed). `diff`: both inspections `ok` and no policy flag triggered (whether or not changes were found without a policy flag). |
 | 1 | **Thrown failure** (invalid/missing input, extraction failed/timed out): error on stderr, no report on stdout. **Completed inspection with `error` warnings (`ok: false`)**: report still printed with `result: FAILED`. In `diff` either shape exits 1 and takes precedence over exit 3. |
-| 2 | Usage error (missing/extra target, unknown option or subcommand, both policy flags). |
+| 2 | Usage error (missing/extra target, unknown option or subcommand, both policy flags, or both `--json` and `--markdown`). |
 | 3 | `appimage diff` policy triggered: `--fail-on-change` with any change, or `--fail-on-signal` with at least one `expected: false` change. |
 
 ## Limits
