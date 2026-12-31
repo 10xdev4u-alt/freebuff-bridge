@@ -8,6 +8,12 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **Deterministic report-fuzz tests** (`#104`): `test/report-fuzz.test.ts` uses a seeded PRNG to
+  mutate saved-report objects (missing/wrong fields, limits, buildInfo deep/obfuscated keys, raw
+  sizes, controls/bidi) and random malformed JSON text; parser must only return bounded sanitized
+  reports or `BridgeError('invalid_input')` (never raw exceptions), with no prototype keys or raw
+  control leakage; random report pairs keep diff schema/sorting/expected invariants and sanitized
+  text/JSON. 3 tests, ~0.36 s.
 - **Workflow pin audit in `verify:release`** (`#103`): new static checks `ci.action_pins` (every
   external `uses:` in `.github/workflows/*.yml|*.yaml` must be pinned to a full 40-hex lowercase
   commit SHA with a `# vX.Y.Z` version comment; local `./` actions allowed) and `ci.workflow_triggers`
