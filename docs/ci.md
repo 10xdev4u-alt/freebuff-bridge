@@ -371,7 +371,7 @@ blocked:
   `ci.dependabot` version 2 + npm/github-actions target dev, 3 commands, 4 pack, 4 AppImage);
   tests **126/126** (AppImage 23, markdown-fuzz 2, release-check 8, bridge 12, report-fuzz 3,
   examples 3, plus remaining suites); 44 markdown files link-checked; pack
-  `freebuff-bridge-0.9.0.tgz` 62 files (135,752 B packed, 605,431 B
+  `freebuff-bridge-0.9.0.tgz` 62 files (137,771 B packed, 622,927 B
   unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #142 (`de5a2b3`, CI
   `53025162510`), PR #143 (`49517bd`, CI `53028022832`) and PR #147 (`d5e1e88`, CI

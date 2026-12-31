@@ -184,9 +184,6 @@ Copy an example and replace placeholder paths:
 - [docs/verification/v0.9.0-ci-audit-markdown-fuzz.md](docs/verification/v0.9.0-ci-audit-markdown-fuzz.md) —
   verification record for least-privilege workflow/Dependabot audits and Markdown fuzz tests
   (lead-run + Pi active reviews; hosted CI; CodeQL alert fixed).
-- [docs/verification/v0.9.0-ci-audit-markdown-fuzz.md](docs/verification/v0.9.0-ci-audit-markdown-fuzz.md) —
-  verification record for least-privilege workflow/Dependabot audits and Markdown fuzz tests
-  (lead-run; Pi active reviews; hosted CI; CodeQL alert fix).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.

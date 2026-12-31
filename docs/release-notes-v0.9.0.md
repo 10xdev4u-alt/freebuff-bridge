@@ -38,9 +38,10 @@ npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.A
 ```
 
 Limits: the auditor is a heuristic YAML-subset scanner, not a full YAML/CI parser; anchors,
-aliases, merge keys, flow-style Dependabot entries and multi-document YAML are not modeled and fail
-closed; job-level empty permission blocks are not separately flagged. It is a consistency gate, not
-a security audit.
+aliases, merge keys, flow-style Dependabot entries and multi-document YAML are not modeled and may
+go undetected; job-level empty permission blocks are not separately flagged; permission scope
+names are checked for spelling only, not against GitHub's scope allowlist. It is a consistency
+gate, not a security audit.
 
 ### 2. Deterministic Markdown fuzz tests
 
@@ -90,8 +91,8 @@ node dist/cli.js doctor
   body ~0.1 s plus coverage cases.
 - **`npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, **33 pass / 0 fail** (22 static, 3 commands, 4 pack, 4 AppImage); 44 markdown files
-  link-checked. Pack `freebuff-bridge-0.9.0.tgz`: **62 files**, **135,752 bytes packed**
-  (**605,431 bytes unpacked**); no `src/`, `test/`, or `node_modules/`.
+  link-checked. Pack `freebuff-bridge-0.9.0.tgz`: **62 files**, **137,771 bytes packed**
+  (**622,927 bytes unpacked**); no `src/`, `test/`, or `node_modules/`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers.
 - **Hosted CI:** PR #142 (`de5a2b3`, CI `53025162510`) Node 22/24/26 green; merged to `dev`
@@ -124,9 +125,9 @@ node dist/cli.js doctor
   markers, rendered output shows literal text; custom renderers may differ. Fuzz tests are bounded
   deterministic evidence, not a proof.
 - Workflow permission / Dependabot audits are a heuristic YAML-subset scanner; anchors, aliases,
-  merge keys, flow-style Dependabot entries and multi-document YAML fail closed; CodeQL is push-only
-  and not required on PRs; not published to npm; no Desktop backend, launch-token extraction, or
-  Desktop `/api/*`.
+  merge keys, flow-style Dependabot entries and multi-document YAML are not modeled and may go
+  undetected; CodeQL is push-only and not required on PRs; not published to npm; no Desktop
+  backend, launch-token extraction, or Desktop `/api/*`.
 - Model/reasoning selection, host MCP forwarding, images/audio, tool-call cards, and session history
   replay remain out of scope; ACP v1 only.
 
