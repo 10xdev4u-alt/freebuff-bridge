@@ -754,16 +754,42 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
   before.identity.main = `${'a'.repeat(180)}X https://evil.test/x www.evil.test`;
   after.identity.main = `${'a'.repeat(180)}Y https://good.test/y`;
-  before.buildInfo = { flag: true, absent: null, empty: null, count: 1 };
-  after.buildInfo = { flag: 'yes', absent: '(absent)', empty: '', count: '1' };
+  after.identity.version = '0.7.0-beta';
+  before.buildInfo = {
+    flag: true,
+    absent: null,
+    empty: null,
+    count: 1,
+    spaces: 'a  b',
+    site: 'WWW.example.test',
+    contact: 'foo@1.2.3-beta',
+  };
+  after.buildInfo = {
+    flag: 'yes',
+    absent: '(absent)',
+    empty: '',
+    count: '1',
+    spaces: 'a b',
+    site: 'www.example.test',
+    contact: 'bar@2.3.4-rc',
+  };
   const diff = diffAppImageReports(before, after);
   const md = formatAppImageDiffMarkdown(diff);
 
-  assert.match(md, /\| identity\.main \| "a{180}X https&#58;\/\/evil\.test\/x www&#46;evil\.test" \| "a{180}Y https&#58;\/\/good\.test\/y" \| no \|/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.7\.0-beta/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>9\.9\.9-test/);
+  assert.match(md, /\| buildInfo\.contact \| "foo&#64;<wbr>1\.2\.3-beta" \| "bar&#64;<wbr>2\.3\.4-rc" \| no \|/);
+  assert.doesNotMatch(md, /@/, 'all @ characters are entity-encoded with a word-break separator to prevent mailto autolinks');
+  assert.match(
+    md,
+    /\| identity\.main \| "a{180}X&#9251;https&#58;\/\/evil\.test\/x&#9251;www&#46;evil\.test" \| "a{180}Y&#9251;https&#58;\/\/good\.test\/y" \| no \|/,
+  );
   assert.match(md, /\| buildInfo\.flag \| yes \| "yes" \| no \|/);
   assert.match(md, /\| buildInfo\.absent \| \(absent\) \| "\(absent\)" \| no \|/);
   assert.match(md, /\| buildInfo\.empty \| \(absent\) \| "" \| no \|/);
   assert.match(md, /\| buildInfo\.count \| 1 \| "1" \| no \|/);
+  assert.match(md, /\| buildInfo\.spaces \| "a&#9251;&#9251;b" \| "a&#9251;b" \| no \|/);
+  assert.match(md, /\| buildInfo\.site \| "WWW&#46;example\.test" \| "www&#46;example\.test" \| no \|/);
   assert.doesNotMatch(md, /https?:\/\//i, 'bare http(s) URLs must not survive as autolinks');
   assert.doesNotMatch(md, /\bwww\./i, 'bare www. prefixes must not survive as autolinks');
   assert.match(md, /https&#58;\/\//);

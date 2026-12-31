@@ -1267,30 +1267,43 @@ const MARKDOWN_ENTITIES: Record<string, string> = {
   '[': '&#91;',
   ']': '&#93;',
   '~': '&#126;',
+  // Entity `@` plus a static word-break element breaks GFM email autolinks (incl. prerelease
+  // versions like `0.7.0-beta` or arbitrary `foo@1.2.3-beta` values) while rendering `@` normally.
+  '@': '&#64;<wbr>',
 };
+
+/** Escape Markdown/HTML metacharacters and neutralize bare URL/www autolinks. */
+function escapeMarkdownFragment(value: string): string {
+  return (
+    value
+      .replace(/[&<>`\\*_\[\]~|@]/g, (ch) => MARKDOWN_ENTITIES[ch]!)
+      // GFM autolinks bare `scheme://...` and `www....`; hide the colon/dot so they render literally.
+      .replace(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\//g, (_match, scheme: string) => `${scheme}&#58;//`)
+      .replace(/\b(www)\./gi, (_match, prefix: string) => `${prefix}&#46;`)
+  );
+}
 
 /** Sanitize, HTML-entity-escape, and neutralize autolinks for one GFM cell/inline span. */
 function escapeMarkdownCell(value: string, maxLength = 600): string {
-  return sanitizeField(value.replace(/[\r\n\t]+/g, ' '), maxLength)
-    .replace(/\s+/g, ' ')
-    .replace(/[&<>`\\*_\[\]~|]/g, (ch) => MARKDOWN_ENTITIES[ch]!)
-    // GFM autolinks bare `scheme://...` and `www....`; hide the colon/dot so they render literally.
-    .replace(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\//g, (_match, scheme: string) => `${scheme}&#58;//`)
-    .replace(/\bwww\./gi, 'www&#46;');
+  return escapeMarkdownFragment(sanitizeField(value.replace(/[\r\n\t]+/g, ' '), maxLength).replace(/\s+/g, ' '));
 }
 
 function formatMarkdownDiffValue(value: AppImageDiffValue): string {
   if (value === null) return '(absent)';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'number') return String(value);
-  // Quote strings so `true` vs `"yes"` and `null` vs `"(absent)"` cannot collide.
-  return `"${escapeMarkdownCell(value, 600)}"`;
+  // Quote strings so `true` vs `"yes"` and `null` vs `"(absent)"` cannot collide. Spaces are
+  // shown as visible open-box markers because Markdown/HTML collapse ordinary space runs.
+  const escaped = escapeMarkdownFragment(sanitizeField(value, 600));
+  return `"${escaped.replace(/ /g, '&#9251;')}"`;
 }
 
 function formatMarkdownIdentity(identity: AppIdentity): string {
   if (!identity.name && !identity.version) return 'unavailable';
   const main = identity.main ? ` (main: ${escapeMarkdownCell(identity.main, 200)})` : '';
-  return `${escapeMarkdownCell(identity.name ?? '(unnamed)', 200)}@${escapeMarkdownCell(identity.version ?? '(unknown)', 80)}${main}`;
+  // `@` (including this separator) becomes `&#64;<wbr>`, so GFM's email autolink rule cannot
+  // treat `name@version` as a mailto link while the rendered identity still shows `@`.
+  return `${escapeMarkdownCell(identity.name ?? '(unnamed)', 200)}&#64;<wbr>${escapeMarkdownCell(identity.version ?? '(unknown)', 80)}${main}`;
 }
 
 /**
