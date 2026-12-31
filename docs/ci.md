@@ -120,10 +120,24 @@ version/doc drift and package problems before a release PR:
 4. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
    `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
-5. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`: every external `uses:` action
-   must be pinned to a full 40-hex lowercase commit SHA with a version comment (`# vX.Y.Z`; local
-   `./` actions allowed), and `pull_request_target` triggers are rejected. Current workflows have 5
-   pinned action uses across `ci.yml` and `codeql.yml`.
+5. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
+   - `ci.action_pins` — every external `uses:` action must be pinned to a full 40-hex lowercase
+     commit SHA with a version comment (`# vX.Y.Z`; local `./` actions allowed; `docker://`
+     actions must be digest-pinned); `ci.workflow_triggers` rejects `pull_request_target` in
+     top-level `on` triggers. Current workflows have 5 pinned action uses across `ci.yml` and
+     `codeql.yml`.
+   - `ci.workflow_permissions` — every workflow must declare explicit top-level `permissions:`;
+     top-level scopes must be read-only (`read`/`none`, `read-all`, or `{}`), `write-all` is
+     forbidden anywhere, and job-level writes are allowed only as narrow mappings (e.g. CodeQL
+     `security-events: write`). Malformed scopes/access values, invalid shapes, duplicate or empty
+     top-level blocks fail; comments and block-scalar script bodies are ignored.
+   - `ci.dependabot` — `.github/dependabot.yml` (or `.yaml`) must declare `version: 2` and
+     `updates:` block entries for both `npm` and `github-actions`, each with
+     `target-branch: dev`; missing/wrong version, missing ecosystems, missing/non-`dev` target
+     branches and malformed entries fail; comments and quoted scalars are handled.
+
+Static checks now total **22**; with default gate commands, pack checks and AppImage checks the
+full gate is **33** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;

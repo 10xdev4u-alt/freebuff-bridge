@@ -52,6 +52,11 @@ function makeFixture(version = '1.2.3'): string {
     '.github/workflows/ci.yml',
     'name: CI\non:\n  push:\n    branches: [main, dev]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v7.0.1\n      - uses: ./.github/actions/local-helper',
   );
+  writeFile(
+    root,
+    '.github/dependabot.yml',
+    'version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    target-branch: dev\n    schedule:\n      interval: weekly\n  - package-ecosystem: github-actions\n    directory: /\n    target-branch: dev\n    schedule:\n      interval: weekly',
+  );
   return root;
 }
 
@@ -99,6 +104,10 @@ test('static release checks pass on a consistent fixture', () => {
   assert.match(check(checks, 'docs.links').detail, /markdown files checked/);
   assert.match(check(checks, 'ci.action_pins').detail, /1 action uses pinned to SHAs in 1 workflow/);
   assert.equal(check(checks, 'ci.workflow_triggers').ok, true);
+  assert.equal(check(checks, 'ci.workflow_permissions').ok, true);
+  assert.equal(check(checks, 'ci.workflow_permissions').detail, 'least-privilege permissions in 1 workflow(s)');
+  assert.equal(check(checks, 'ci.dependabot').ok, true);
+  assert.match(check(checks, 'ci.dependabot').detail, /version 2, npm \+ github-actions entries target dev/);
 });
 
 test('static release checks catch version, changelog, release-note, stale and link drift', () => {
@@ -397,6 +406,172 @@ test('workflow policy audit covers version comments, block scalars, docker diges
   }
   // A trigger-looking comment outside the on value is ignored.
   assert.equal(audit(`${validStep}\n      # pull_request_target:`).triggers.ok, true);
+});
+
+test('workflow permissions audit enforces least privilege and ignores decoys', () => {
+  const pinnedSha = '11d5960a326750d5838078e36cf38b85af677262';
+  const workflow = (top: string, extra = ''): string =>
+    `name: CI\non: [push]\n${top}\njobs:\n  test:\n    runs-on: ubuntu-latest\n${extra}    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`;
+  const audit = (top: string, extra = ''): ReleaseCheck => {
+    const root = makeFixture();
+    writeFile(root, '.github/workflows/ci.yml', workflow(top, extra));
+    return check(runStaticReleaseChecks(root), 'ci.workflow_permissions');
+  };
+
+  for (const [label, top] of [
+    ['read scopes', 'permissions:\n  contents: read\n  issues: none'],
+    ['read-all', 'permissions: read-all'],
+    ['empty flow mapping', 'permissions: {}'],
+    ['spaced empty flow mapping', 'permissions: { }'],
+    ['quoted keys', '"permissions":\n  "contents": "read"'],
+    ['comments', 'permissions: # least privilege\n  contents: read # only read'],
+    ['flow read mapping', 'permissions: { contents: read, issues: none }'],
+  ] as const) {
+    const result = audit(top);
+    assert.equal(result.ok, true, `${label}: ${result.detail}`);
+  }
+
+  // Job-level narrow writes are allowed (e.g. CodeQL security-events: write).
+  const jobWrite = audit('permissions:\n  contents: read', '    permissions:\n      security-events: write\n');
+  assert.equal(jobWrite.ok, true, jobWrite.detail);
+  const jobFlowWrite = audit('permissions:\n  contents: read', '    permissions: { security-events: write }\n');
+  assert.equal(jobFlowWrite.ok, true, jobFlowWrite.detail);
+  const mixedJobs = makeFixture();
+  writeFile(
+    mixedJobs,
+    '.github/workflows/codeql.yml',
+    `name: CodeQL\non: push\npermissions:\n  contents: read\njobs:\n  analyze:\n    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      contents: read\n      security-events: write\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const mixedResult = check(runStaticReleaseChecks(mixedJobs), 'ci.workflow_permissions');
+  assert.equal(mixedResult.ok, true, mixedResult.detail);
+  assert.equal(mixedResult.detail, 'least-privilege permissions in 2 workflow(s)');
+
+  // Comments and block scalar script bodies cannot smuggle forbidden permissions.
+  const scriptRoot = makeFixture();
+  writeFile(
+    scriptRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions:\n  contents: read\n# permissions: write-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Script\n        run: |\n          permissions:\n            contents: write\n          permissions: write-all\n          write-all`,
+  );
+  const scriptResult = check(runStaticReleaseChecks(scriptRoot), 'ci.workflow_permissions');
+  assert.equal(scriptResult.ok, true, scriptResult.detail);
+
+  for (const [label, top, extra, pattern] of [
+    ['missing top-level', '', '', /missing top-level permissions/],
+    ['top-level write scope', 'permissions:\n  contents: write', '', /top-level permission contents must be read or none \(got write\)/],
+    ['top-level flow write', 'permissions: { contents: write }', '', /top-level permission contents must be read or none \(got write\)/],
+    ['top-level write-all', 'permissions: write-all', '', /write-all is forbidden/],
+    ['job-level write-all', 'permissions:\n  contents: read', '    permissions: write-all\n', /write-all is forbidden/],
+    ['duplicate top-level', 'permissions:\n  contents: read\npermissions:\n  issues: read', '', /duplicate top-level permissions block/],
+    ['empty top-level block', 'permissions:', '', /top-level permissions block is empty/],
+    ['invalid access', 'permissions:\n  contents: admin', '', /invalid scope or access/],
+    ['invalid scope', 'permissions:\n  Bad_Scope: read', '', /invalid scope or access/],
+    ['malformed flow mapping', 'permissions: { contents: read', '', /malformed permissions flow mapping/],
+    ['invalid scalar', 'permissions: read', '', /permissions must be a mapping/],
+    ['malformed block entry', 'permissions:\n  contents:', '', /malformed permission entry/],
+    ['job-level invalid access', 'permissions:\n  contents: read', '    permissions:\n      actions: admin\n', /invalid scope or access/],
+  ] as const) {
+    const result = audit(top, extra);
+    assert.equal(result.ok, false, `${label} must fail`);
+    assert.match(result.detail, pattern, `${label}: ${result.detail}`);
+  }
+});
+
+test('dependabot audit requires version 2, npm + github-actions entries and target dev', () => {
+  const valid = `version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+`;
+  const audit = (text?: string, rel = '.github/dependabot.yml'): ReleaseCheck => {
+    const root = makeFixture();
+    if (rel === '.github/dependabot.yaml' || text === undefined) {
+      fs.rmSync(path.join(root, '.github/dependabot.yml'));
+    }
+    if (text !== undefined) writeFile(root, rel, text);
+    return check(runStaticReleaseChecks(root), 'ci.dependabot');
+  };
+
+  const ok = audit(valid);
+  assert.equal(ok.ok, true, ok.detail);
+  assert.match(ok.detail, /\.github\/dependabot\.yml: version 2, npm \+ github-actions entries target dev/);
+
+  const commented = audit(`# version: 1
+version: "2" # current schema
+updates:
+  # package-ecosystem: docker
+  - package-ecosystem: 'npm' # JS dependencies
+    directory: /
+    target-branch: "dev" # integration branch
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+`);
+  assert.equal(commented.ok, true, commented.detail);
+
+  const dashAlone = audit(`version: 2
+updates:
+  -
+    package-ecosystem: npm
+    directory: /
+    target-branch: dev
+  -
+    package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+`);
+  assert.equal(dashAlone.ok, true, dashAlone.detail);
+
+  const yamlExt = audit(valid, '.github/dependabot.yaml');
+  assert.equal(yamlExt.ok, true, yamlExt.detail);
+  assert.match(yamlExt.detail, /\.github\/dependabot\.yaml: version 2/);
+
+  const missing = audit();
+  assert.equal(missing.ok, false);
+  assert.match(missing.detail, /missing \.github\/dependabot\.yml/);
+
+  const singleEcosystem = (ecosystem: string): string => `version: 2
+updates:
+  - package-ecosystem: ${ecosystem}
+    directory: /
+    target-branch: dev
+`;
+  for (const [label, text, pattern] of [
+    ['missing version', 'updates:\n  - package-ecosystem: npm\n    target-branch: dev\n', /missing version: 2/],
+    ['wrong version', valid.replace('version: 2', 'version: 1'), /version must be 2 \(got 1\)/],
+    ['missing updates', 'version: 2\n', /missing top-level updates sequence/],
+    ['inline updates', 'version: 2\nupdates: []\n', /updates must be a block sequence/],
+    ['empty updates', 'version: 2\nupdates:\n# none\n', /updates sequence is empty/],
+    ['non-sequence updates', 'version: 2\nupdates:\n  package-ecosystem: npm\n', /updates must be a sequence of mappings/],
+    ['missing ecosystem field', 'version: 2\nupdates:\n  - directory: /\n    target-branch: dev\n', /updates entry missing package-ecosystem/],
+    ['missing npm', singleEcosystem('github-actions'), /missing dependabot ecosystem npm/],
+    ['missing github-actions', singleEcosystem('npm'), /missing dependabot ecosystem github-actions/],
+    ['invalid ecosystem', singleEcosystem('NPM'), /invalid dependabot ecosystem NPM/],
+    ['missing target branch', 'version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n  - package-ecosystem: npm\n    directory: /\n', /updates entry github-actions missing target-branch: dev/],
+    ['wrong target branch', valid.replaceAll('target-branch: dev', 'target-branch: main'), /target-branch must be dev \(got main\)/],
+    ['unexpected updates content', 'version: 2\nupdates:\n  package-ecosystem: npm\n  target-branch: dev\n', /updates must be a sequence of mappings/],
+  ] as const) {
+    const result = audit(text);
+    assert.equal(result.ok, false, `${label} must fail`);
+    assert.match(result.detail, pattern, `${label}: ${result.detail}`);
+  }
 });
 
 test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {
