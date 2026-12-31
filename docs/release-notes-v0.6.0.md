@@ -110,7 +110,7 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   examples 2); typecheck/build clean. `npm run verify:release -- --appimage
   ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit 0, **31 pass / 0 fail** (20 static, 3
   commands, 4 pack, 4 AppImage), 38 markdown files link-checked. Pack `freebuff-bridge-0.6.0.tgz`:
-  **59 files**, 111,512 bytes packed (480,913 bytes unpacked), includes `dist/release-check.*`; no
+  **59 files**, 112,125 bytes packed (482,967 bytes unpacked), includes `dist/release-check.*`; no
   `src/`, `test/`, or `node_modules/`.
 - **Workflow pin audit:** `ci.action_pins` — 5 action uses pinned to SHAs in 2 workflows;
   `ci.workflow_triggers` — no `pull_request_target`.
@@ -118,7 +118,8 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   no temp leftovers; baseline roundtrip report-vs-AppImage exit 0 (`ok:true`, `changed:false`,
   single extraction).
 - **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
-  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release prep PR #112, release PR #113; `dev`
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`) and release-prep PR #112 (`92de381`); the release
+  PR `dev → main` gates the final head; `dev`
   pushes `55385ae`, `44488ae`, `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI
   `52888703569`, CodeQL `52888703563`) and later runs green; CodeQL analyses 0 results.
 - **Capy active reviews (workspace `/tmp/fb-capy-v050`):** v0.5.0 re-check `8674564` — approve, no
