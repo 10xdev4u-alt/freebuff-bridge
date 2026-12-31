@@ -941,11 +941,15 @@ export function diffAppImageReports(before: AppImageInspectReport, after: AppIma
 }
 
 export const MAX_REPORT_BYTES = 1024 * 1024;
+const MAX_REPORT_RAW_STRING = 4096;
+const MAX_REPORT_RAW_KEY = 512;
 const MAX_REPORT_RESOURCES = 500;
 const MAX_REPORT_WARNINGS = 200;
 const MAX_REPORT_BUILD_INFO_KEYS = 30;
 const MAX_REPORT_BUILD_INFO_ITEMS = 30;
 const MAX_REPORT_BUILD_INFO_DEPTH = 3;
+const REDACTED_VALUE = '[redacted]';
+const SENSITIVE_BUILD_INFO_KEY = /password|passwd|secret|token|api[_-]?key|authorization|cookie|fingerprint/;
 const SHA256_HEX = /^[0-9a-fA-F]{64}$/;
 
 function reportRecord(value: unknown, label: string): Record<string, unknown> {
@@ -957,6 +961,9 @@ function reportString(record: Record<string, unknown>, key: string, label: strin
   const value = record[key];
   if (value === undefined) return undefined;
   if (typeof value !== 'string') throw new BridgeError('invalid_input', `Invalid inspection report: ${label} must be a string`);
+  if (value.length > MAX_REPORT_RAW_STRING) {
+    throw new BridgeError('invalid_input', `Invalid inspection report: ${label} exceeds raw size limit of ${MAX_REPORT_RAW_STRING} characters`);
+  }
   return sanitizeField(value, maxLength);
 }
 
@@ -978,25 +985,45 @@ function reportHash(record: Record<string, unknown>, key: string, label: string)
   return value.toLowerCase();
 }
 
+function sanitizeReportBuildInfoString(value: string): string {
+  // Match `redactValue(..., { maxString: 200 })` truncation marker so a saved
+  // inspect report round-trips unchanged, then strip controls and redact.
+  const clipped = value.length > 200 ? `${value.slice(0, 200)}…[truncated]` : value;
+  return stripControlChars(redactString(clipped)).trim();
+}
+
 function sanitizeReportBuildInfoValue(value: unknown, depth: number): unknown {
-  if (typeof value === 'string') return sanitizeField(value, 200);
+  if (typeof value === 'string') {
+    if (value.length > MAX_REPORT_RAW_STRING) {
+      throw new BridgeError('invalid_input', `Invalid inspection report: buildInfo string exceeds raw size limit of ${MAX_REPORT_RAW_STRING} characters`);
+    }
+    return sanitizeReportBuildInfoString(value);
+  }
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'boolean' || value === null) return value;
+  if (depth >= MAX_REPORT_BUILD_INFO_DEPTH) return '[depth-limit]';
   if (Array.isArray(value)) {
-    if (depth >= MAX_REPORT_BUILD_INFO_DEPTH) return sanitizeField(stableStringify(value), 200);
     return value.slice(0, MAX_REPORT_BUILD_INFO_ITEMS).map((item) => sanitizeReportBuildInfoValue(item, depth + 1));
   }
   if (isRecord(value)) {
-    if (depth >= MAX_REPORT_BUILD_INFO_DEPTH) return sanitizeField(stableStringify(value), 200);
     const out = Object.create(null) as Record<string, unknown>;
-    for (const key of Object.keys(value).slice(0, MAX_REPORT_BUILD_INFO_KEYS)) {
+    let kept = 0;
+    for (const key of Object.keys(value)) {
+      if (kept >= MAX_REPORT_BUILD_INFO_KEYS) break;
+      if (key.length > MAX_REPORT_RAW_KEY) {
+        throw new BridgeError('invalid_input', `Invalid inspection report: buildInfo key exceeds raw size limit of ${MAX_REPORT_RAW_KEY} characters`);
+      }
       // Sanitize first: zero-width/control stripping can collapse obfuscated keys
       // (e.g. "__pro\u200bto__") into prototype-sensitive names.
-      const safeKey = sanitizeField(key, 80);
+      const safeKey = sanitizeField(key, 200);
       if (!safeKey || safeKey === '__proto__' || safeKey === 'constructor' || safeKey === 'prototype') continue;
+      if (Object.prototype.hasOwnProperty.call(out, safeKey)) continue;
       const item = value[key];
       if (item === undefined) continue;
-      out[safeKey] = sanitizeReportBuildInfoValue(item, depth + 1);
+      out[safeKey] = SENSITIVE_BUILD_INFO_KEY.test(safeKey.toLowerCase())
+        ? REDACTED_VALUE
+        : sanitizeReportBuildInfoValue(item, depth + 1);
+      kept += 1;
     }
     return out;
   }
@@ -1037,7 +1064,7 @@ export function parseInspectReportJson(text: string, options: { source?: string 
     const desktopRaw = reportRecord(root.desktop, 'desktop');
     const parsedDesktop: NonNullable<AppImageInspectReport['desktop']> = {};
     const desktopName = reportString(desktopRaw, 'name', 'desktop.name', 200);
-    const desktopExec = reportString(desktopRaw, 'exec', 'desktop.exec', 200);
+    const desktopExec = reportString(desktopRaw, 'exec', 'desktop.exec', 300);
     const desktopVersion = reportString(desktopRaw, 'appImageVersion', 'desktop.appImageVersion', 80);
     if (desktopName !== undefined) parsedDesktop.name = desktopName;
     if (desktopExec !== undefined) parsedDesktop.exec = desktopExec;
@@ -1127,8 +1154,10 @@ export function parseInspectReportJson(text: string, options: { source?: string 
     };
   }
 
+  const ok = root.ok && !warnings.some((warning) => warning.level === 'error');
+
   return {
-    ok: root.ok,
+    ok,
     kind,
     source,
     ...(desktop !== undefined ? { desktop } : {}),
@@ -1141,6 +1170,37 @@ export function parseInspectReportJson(text: string, options: { source?: string 
     warnings,
     ...(appimage !== undefined ? { appimage } : {}),
   };
+}
+
+function readBoundedReportFile(filePath: string): string {
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const chunks: Buffer[] = [];
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let total = 0;
+    for (;;) {
+      const bytesRead = fs.readSync(fd, buffer, 0, buffer.length, total);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > MAX_REPORT_BYTES) {
+        throw new BridgeError('invalid_input', `Inspection report is too large (exceeds limit ${MAX_REPORT_BYTES} bytes)`);
+      }
+      chunks.push(Buffer.from(buffer.subarray(0, bytesRead)));
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+  } catch (error) {
+    if (error instanceof BridgeError) throw error;
+    throw new BridgeError('invalid_input', `Could not read inspection report: ${sanitizeField(errorMessage(error), 200)}`);
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // best-effort close
+      }
+    }
+  }
 }
 
 async function inspectDiffInput(target: string, options: InspectAppImageOptions): Promise<AppImageInspectReport> {
@@ -1156,12 +1216,8 @@ async function inspectDiffInput(target: string, options: InspectAppImageOptions)
       if (stat.size > MAX_REPORT_BYTES) {
         throw new BridgeError('invalid_input', `Inspection report is too large (${stat.size} bytes; limit ${MAX_REPORT_BYTES})`);
       }
-      let text: string;
-      try {
-        text = fs.readFileSync(resolved, 'utf8');
-      } catch (error) {
-        throw new BridgeError('invalid_input', `Could not read inspection report: ${sanitizeField(errorMessage(error), 200)}`);
-      }
+      // Bounded read (MAX_REPORT_BYTES + 1 max) avoids a stat -> unbounded readFile TOCTOU.
+      const text = readBoundedReportFile(resolved);
       return parseInspectReportJson(text, { source: resolved });
     }
     if (!stat.isDirectory()) {

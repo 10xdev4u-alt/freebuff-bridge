@@ -138,6 +138,14 @@ appear.
 (`[redacted-email]`) and known token shapes. `buildInfo` passes through `redactValue` with `maxDepth: 3`,
 `maxItems: 30`, `maxString: 200`.
 
+**Saved-report inputs (#87/#99/#101)** — `parseInspectReportJson` applies its own bounded
+normalizer to untrusted report `buildInfo`: sensitive key names (`password`, `secret`, `token`,
+`apiKey`, `authorization`, `cookie`, `fingerprint`, …) become `[redacted]` before recursing; depth-3
+objects/arrays become `[depth-limit]`; strings >200 chars keep the inspector's `…[truncated]` marker
+before control stripping/redaction; prototype-sensitive keys (raw or collapsed after sanitization)
+are skipped; duplicates keep the first value. `desktop.exec` uses the inspector's 300-char cap and
+`ok` is forced `false` if any warning is level `error`, so an unchanged artifact round-trips `SAME`.
+
 **Inferred** — implications for the diff:
 
 - **Never diff `source`/`extractedDir` as content.** They name where the maintainer's copy lives. That is
@@ -229,17 +237,29 @@ of being executed/extracted as an AppImage. Directories named `.json` still go t
 AppImage/AppDir targets are unchanged. Report/report and report/artifact comparisons are allowed.
 
 ```bash
+mkdir -p out || exit 1
 node dist/cli.js appimage inspect Freebuff-0.0.213.AppImage --json > baseline-0.0.213.json
 node dist/cli.js appimage diff baseline-0.0.213.json Freebuff-0.0.214.AppImage \
   --fail-on-signal --json > out/diff.json 2> out/diff.err
 ```
 
-- **Validation/bounds:** max report file 1 MiB; root object with `kind` `appimage`/`appdir`, boolean
-  `ok`, `identity`/`hashes`/`sizes`/`markers` objects, all 9 markers booleans, 64-hex SHA-256 values
-  (lowercased), non-negative safe integer sizes, optional `desktop`, optional `appimage` metadata
-  (size/sha256/elf/appImageMagic required if present), `resources` ≤ 500 (`file`/`dir`, non-empty
-  path, optional non-negative integer size/entries), `warnings` ≤ 200 (`warn`/`error` + message),
-  optional `buildInfo` bounded to depth 3 / 30 keys / 30 items / 200-char strings.
+- **Validation/bounds:** max report file 1 MiB (bounded open/read, no stat→read TOCTOU); raw field
+  strings ≤ 4096 chars and raw `buildInfo` keys ≤ 512 chars (rejected before redaction);
+  root object with `kind` `appimage`/`appdir`, boolean `ok` (normalized to `false` if any
+  `warn`/`error` warning has level `error`), `identity`/`hashes`/`sizes`/`markers` objects, all 9
+  markers booleans, 64-hex SHA-256 values (lowercased), non-negative safe integer sizes, optional
+  `desktop` (`name` 200, `exec` 300, `appImageVersion` 80 — same caps as `inspectAppDir`), optional
+  `appimage` metadata (size/sha256/elf/appImageMagic required if present), `resources` ≤ 500
+  (`file`/`dir`, non-empty path, optional non-negative integer size/entries), `warnings` ≤ 200
+  (`warn`/`error` + message ≤ 600), optional `buildInfo` bounded to depth 3 / 30 kept keys / 30
+  items.
+- **`buildInfo` normalization (`#99`, `#101`):** keys are sanitized before dangerous-name checks
+  (obfuscated `__pro\u200bto__` etc. are skipped; collapsed duplicates keep the first value; maps use
+  null prototypes; 200-char keys); sensitive key names
+  (`password|passwd|secret|token|api[_-]?key|authorization|cookie|fingerprint`) become `[redacted]`
+  before recursing; objects/arrays at depth 3 become the fixed `[depth-limit]` marker (no traversal);
+  strings > 200 chars keep the inspector's `…[truncated]` marker then strip controls/redact, so
+  unchanged artifacts round-trip `SAME`.
 - **Trust:** saved reports are untrusted data — bounded, validated, every string passed through
   `sanitizeField` (ANSI/control/bidi stripped, redaction, caps); unknown fields and `extractedDir`
   are dropped; the report side is never executed and spawns no temp dirs; `source` is replaced by

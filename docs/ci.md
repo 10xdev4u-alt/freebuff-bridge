@@ -227,20 +227,26 @@ blocked:
 
 ### v0.5.0 release gate (2026-12-31, saved-report baselines)
 
-- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
-  0, **29 pass / 0 fail** (18 static, 3 commands, 4 pack, 4 AppImage); tests **110/110**; 36 markdown
-  files link-checked; pack `freebuff-bridge-0.5.0.tgz` 59 files (106,924 B packed, 463,729 B
-  unpacked, includes `dist/release-check.*`); real 0.0.213 inspect exit 0 + diff-vs-self exit 0
-  (`changed:false`), SHA-256 `2cc970a4…455884` unchanged, no temp leftovers. Real baseline
-  roundtrip: `inspect --json` → 2,525-byte report → `diff report.json Freebuff-0.0.213.AppImage
-  --json` exit 0 in 6.13 s (`ok:true`, `changed:false`); report-vs-itself SAME with no execution.
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` on the
+  final fix branch → exit 0, **29 pass / 0 fail** (18 static, 3 commands, 4 pack, 4 AppImage); tests
+  **111/111**; 36 markdown files link-checked; pack `freebuff-bridge-0.5.0.tgz` 59 files (108,878 B
+  packed, 471,012 B unpacked, includes `dist/release-check.*`); real 0.0.213 inspect exit 0 +
+  diff-vs-self exit 0 (`changed:false`), SHA-256 `2cc970a4…455884` unchanged, no temp leftovers.
+  Real baseline roundtrip after fixes: `inspect --json` → 2,525-byte report → `diff
+  report.json Freebuff-0.0.213.AppImage --json` exit 0 in **4.42 s** (`ok:true`, `changed:false`);
+  report-vs-itself SAME with no execution.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #91 (`828e3a7`), #93
-  (`0b7112c`), #94 (`cd60f2b`), #95 (`20cb720`) and `dev` pushes `519d669` (CI `52840735794`,
-  CodeQL `52840735817`), `6fcb4bc` (CI `52842695181`, CodeQL `52842695348`), `01e4524` (CI
-  `52844604710`), `734cfee` (CI `52845345317`, CodeQL `52845345329`); CodeQL analyses 0 results.
-  Release prep PR #97 and release PR #98 gate this version; `main` push CI + CodeQL must be green
-  before tagging `v0.5.0`.
-- Team availability recorded honestly: Pi provider auth failed twice (401), Capy paired-device
-  inactive, Codex daily cap `$0.50` reached; #88 docs and the v0.5.0 verification record are
-  lead-authored; no independent Pi/Capy verdict is claimed. Lead review is in #90; full record:
+  (`0b7112c`), #94 (`cd60f2b`), #95 (`20cb720`), #100 (`d7fad6f`), #102 and `dev` pushes `519d669`
+  (CI `52840735794`, CodeQL `52840735817`), `6fcb4bc` (CI `52842695181`, CodeQL `52842695348`),
+  `01e4524` (CI `52844604710`), `734cfee` (CI `52845345317`, CodeQL `52845345329`), `33a1df9` (CI
+  `52846840460`, CodeQL `52846840424`), `999357d`; CodeQL analyses 0 results. Release prep PR #97
+  and release PR #98 gate this version; `main` push CI + CodeQL must be green before tagging
+  `v0.5.0`.
+- Review/team availability recorded honestly: Pi provider auth failed twice (401) and Codex hit the
+  daily cap `$0.50`; #88 docs are lead-authored. **Capy became active** via paired-device workspace
+  `/tmp/fb-capy-v050` (#90) and reviewed v0.5.0 ("ship-ready with one Medium redaction gap" + Low
+  findings); CodeRabbit also reviewed PR #98 (10 minor findings). All verified findings fixed in
+  #101/PR #102 (sensitive-key `[redacted]`, error-warning-derived `ok:false`, bounded open/read,
+  first-wins duplicate keys, `[depth-limit]` no traversal, desktop.exec 300 cap, `…[truncated]`
+  roundtrip, raw size limits, runbook fixes). No Pi verdict claimed; full record:
   [verification/v0.5.0-baseline-diff.md](verification/v0.5.0-baseline-diff.md).

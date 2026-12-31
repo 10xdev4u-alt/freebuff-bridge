@@ -32,7 +32,8 @@ merge with a merge commit (`gh pr merge N --merge --delete-branch`) → `dev` pu
 ## 2. Prepare the release
 
 1. Create/choose milestone and open a release issue (`release: vX.Y.Z — ...`).
-2. Branch from `dev`: `git switch -C docs/<issue>-vX.Y.Z-release origin/dev`.
+2. Fetch the latest remote and branch from the latest `origin/dev`:
+   `git fetch --prune origin && git switch -C docs/<issue>-vX.Y.Z-release origin/dev`.
 3. Bump the version everywhere:
    - `package.json` and `package-lock.json` (root `version` and `packages[""].version`);
    - `src/version.ts` (`VERSION`);
@@ -76,26 +77,37 @@ merge with a merge commit (`gh pr merge N --merge --delete-branch`) → `dev` pu
    - `CI` push run passes Node 22/24/26;
    - `CodeQL` push run succeeds and code-scanning analysis has 0 results (check
      `gh api repos/.../code-scanning/analyses` and alerts on `refs/heads/main`).
-5. If anything fails on `main`, do not tag; fix forward through `dev` + a new PR to `main`.
+5. If anything fails on `main` **before tagging**, do not tag. Bring the release merge commit into
+   `dev` first — fast-forward `dev` to `main` (`git push origin refs/heads/main:refs/heads/dev`), or
+   merge `origin/main` into a recovery branch — then open a fix PR to `dev` and a new release PR
+   `dev → main` (main's merge commit is now an ancestor, so the strict up-to-date check passes).
 
 ## 4. Tag and publish
 
 ```sh
+set -euo pipefail
+RELEASE_SHA=<release-merge-sha>
+git fetch --prune origin
 git checkout main && git pull --ff-only origin main
-git tag -a vX.Y.Z <release-merge-sha> -m "vX.Y.Z — <theme>" -m "<short summary>"
-git push origin vX.Y.Z
+test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+if git rev-parse -q --verify "refs/tags/vX.Y.Z" >/dev/null; then echo "local tag vX.Y.Z already exists" >&2; exit 1; fi
+git tag -a vX.Y.Z "$RELEASE_SHA" -m "vX.Y.Z — <theme>" -m "<short summary>"
+test "$(git rev-list -n 1 vX.Y.Z)" = "$RELEASE_SHA"
+git push origin "refs/tags/vX.Y.Z"
+test "$(git ls-remote --tags origin 'refs/tags/vX.Y.Z*' | awk '$2 == "refs/tags/vX.Y.Z^{}" { print $1 }')" = "$RELEASE_SHA"
 gh release create vX.Y.Z -R 10xdev4u-alt/freebuff-bridge \
   --title "vX.Y.Z — <theme>" --notes-file docs/release-notes-vX.Y.Z.md --latest --verify-tag
 ```
 
-Verify the annotated tag points at the release merge commit (`git ls-remote --tags ... 'refs/tags/vX.Y.Z*'`)
-and `gh release list` shows it as latest.
+Every command stops on failure (`set -euo pipefail`). If a local `vX.Y.Z` tag already exists or does
+not point at `$RELEASE_SHA`, nothing is pushed or published. `--verify-tag` also requires the remote
+tag to exist. Confirm `gh release list` shows it as latest.
 
 ## 5. Sync `dev` and close out
 
-1. Fast-forward `dev` to `main` (admin bypass for the protected-branch sync):
-   `git push origin origin/main:refs/heads/dev`; verify `git ls-remote --heads origin` shows
-   `main` and `dev` at the same release commit.
+1. Fast-forward `dev` to `main` (admin bypass for the protected-branch sync), using an explicit
+   refspec: `git push origin refs/heads/main:refs/heads/dev`; verify `git ls-remote --heads origin`
+   shows `refs/heads/main` and `refs/heads/dev` at the same release commit.
 2. Close the milestone (`gh api -X PATCH repos/.../milestones/<n> -f state=closed`); confirm the
    release PR body closed every issue (`gh issue list --state open`, `gh pr list --state open`).
 3. Delete any stale remote feature branches; only `main` and `dev` should remain.
