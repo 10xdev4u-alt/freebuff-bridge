@@ -812,6 +812,12 @@ test('parseInspectReportJson rejects malformed, wrong-shape, oversized or out-of
     );
   };
 
+  const parsed = parseInspectReportJson(json({ ...base, ok: true, warnings: [{ level: 'error', message: 'boom' }] }));
+  assert.equal(parsed.ok, false, 'error-level warning must force ok:false');
+  assert.equal(parsed.warnings[0]?.level, 'error');
+  assert.equal(parseInspectReportJson(json({ ...base, ok: false, warnings: [] })).ok, false);
+  assert.equal(parseInspectReportJson(json(base)).ok, true);
+
   reject('{not json', /Invalid inspection report JSON/);
   assert.throws(
     () => parseInspectReportJson('{"note":"ghp_abcdefghijklmnopqrstuvwxyz0123456789","path":"/home/private",}'),
@@ -822,6 +828,9 @@ test('parseInspectReportJson rejects malformed, wrong-shape, oversized or out-of
       !/ghp_|private|note/.test(error.message),
   );
   reject('[1,2,3]', /root must be an object/);
+  reject(json({ ...base, identity: { name: 'x'.repeat(4097) } }), /identity\.name exceeds raw size limit of 4096 characters/);
+  reject(json({ ...base, buildInfo: { ['k'.repeat(513)]: 'v' } }), /buildInfo key exceeds raw size limit of 512 characters/);
+  reject(json({ ...base, buildInfo: { description: 'x'.repeat(4097) } }), /buildInfo string exceeds raw size limit of 4096 characters/);
   reject(json({ ...base, kind: 'zip' }), /kind must be "appimage" or "appdir"/);
   reject(json({ ...base, ok: 'yes' }), /ok must be a boolean/);
   reject(json({ ...base, identity: 'nope' }), /identity must be an object/);
@@ -883,6 +892,11 @@ test('parseInspectReportJson sanitizes untrusted fields, bounds buildInfo and dr
       list: Array.from({ length: 40 }, (_, index) => `item${index}\u001b`),
       contact: 'foo@example.com',
       big: 'x'.repeat(500),
+      password: 'hunter2',
+      apiKey: 'abc123',
+      nestedBox: { authorization: 'Bearer xyz', cookie: 'c=1', fingerprint: 'fp', token: 't', public: 'kept' },
+      ab: 'first',
+      ['a\u200bb']: 'second',
       ['__proto__']: { polluted: true },
       ['__pro\u200bto__']: { polluted: 'zero-width' },
       ['construc\u200btor']: 'x',
@@ -910,14 +924,25 @@ test('parseInspectReportJson sanitizes untrusted fields, bounds buildInfo and dr
   assert.equal(Object.prototype.hasOwnProperty.call(buildInfo, 'safe\u200bkey'), false);
   const deepValue = buildInfo.deep as { a?: { b?: unknown } };
   assert.equal(typeof deepValue, 'object');
-  assert.equal(typeof deepValue.a?.b, 'string');
+  assert.equal(deepValue.a?.b, '[depth-limit]');
   assert.equal((buildInfo.list as unknown[]).length, 30);
-  assert.equal(String(buildInfo.big).length, 201);
+  assert.equal(String(buildInfo.big).length, 212);
+  assert.equal(String(buildInfo.big).endsWith('…[truncated]'), true);
+  assert.equal(buildInfo.password, '[redacted]');
+  assert.equal(buildInfo.apiKey, '[redacted]');
+  const nestedBox = buildInfo.nestedBox as Record<string, unknown>;
+  assert.equal(Object.getPrototypeOf(nestedBox), null);
+  assert.equal(nestedBox.authorization, '[redacted]');
+  assert.equal(nestedBox.cookie, '[redacted]');
+  assert.equal(nestedBox.fingerprint, '[redacted]');
+  assert.equal(nestedBox.token, '[redacted]');
+  assert.equal(nestedBox.public, 'kept');
+  assert.equal(buildInfo.ab, 'first');
   const serialized = JSON.stringify(parsed);
   // eslint-disable-next-line no-control-regex
   const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/;
   assert.equal(controls.test(serialized), false);
-  assert.doesNotMatch(serialized, /foo@example\.com/);
+  assert.doesNotMatch(serialized, /foo@example\.com|hunter2|abc123|Bearer xyz|"second"/);
   assert.equal(controls.test(parsed.source), false);
   assert.equal(controls.test(parsed.identity.name ?? ''), false);
   assert.equal(controls.test(parsed.desktop?.name ?? ''), false);
@@ -965,4 +990,34 @@ test('CLI appimage diff uses saved report JSON with policy flags and rejects mal
   const help = await runCli(['appimage', 'diff', '--help']);
   assert.equal(help.code, 0);
   assert.match(help.stdout, /Compare Desktop AppImages\/AppDirs or saved inspect reports offline/);
+});
+
+test('saved report round-trips long desktop.exec, long buildInfo strings, depth limits and sensitive keys exactly', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-report-roundtrip-'));
+  const dir = makeExtractedDir(root);
+  const longExec = `AppRun --no-sandbox --${'x'.repeat(330)}`;
+  fs.writeFileSync(path.join(dir, 'freebuff.desktop'), `[Desktop Entry]\nName=Freebuff\nExec=${longExec}\nX-AppImage-Version=9.9.9\n`);
+  fs.writeFileSync(
+    path.join(dir, 'resources', 'orchestrator', 'build-info.json'),
+    JSON.stringify({
+      builtAt: '2026-01-01T00:00:00.000Z',
+      description: 'y'.repeat(250),
+      nested: { a: { b: { c: { d: 'deep' } } } },
+      password: 'hunter2',
+      apiKey: 'abc123',
+    }),
+  );
+  const inspected = await inspectAppDir(dir);
+  assert.equal(inspected.desktop?.exec?.length, 301, 'inspector caps desktop.exec at 300 + ellipsis');
+  assert.equal(String(inspected.buildInfo?.description).length, 212, 'inspector uses 200 + …[truncated]');
+  assert.equal(inspected.buildInfo?.password, '[redacted]');
+  const reportPath = path.join(root, 'baseline.json');
+  fs.writeFileSync(reportPath, JSON.stringify(inspected));
+
+  const diff = await diffAppImages(reportPath, dir);
+  assert.equal(diff.ok, true);
+  assert.equal(diff.changed, false, `unchanged AppDir vs parsed report should be SAME, got: ${JSON.stringify(diff.changes)}`);
+  assert.deepEqual(diff.changes, []);
+  const serialized = JSON.stringify(diff);
+  assert.doesNotMatch(serialized, /hunter2|abc123/);
 });
