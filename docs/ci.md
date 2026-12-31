@@ -254,3 +254,23 @@ blocked:
   first-wins duplicate keys, `[depth-limit]` no traversal, desktop.exec 300 cap, `…[truncated]`
   roundtrip, raw size limits, runbook fixes). No Pi verdict claimed; full record:
   [verification/v0.5.0-baseline-diff.md](verification/v0.5.0-baseline-diff.md).
+
+### v0.6.0 release gate (2026-12-31, CI pin audit + fuzz tests + threat model)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **31 pass / 0 fail** (20 static incl. `ci.action_pins` 5 uses / 2 workflows +
+  `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **116/116**; 38 markdown files
+  link-checked; pack `freebuff-bridge-0.6.0.tgz` 59 files (112,125 B packed, 482,967 B unpacked);
+  real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers; baseline
+  report-vs-AppImage roundtrip `ok:true`/`changed:false`.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`) and release-prep PR #112 (`92de381`); the release
+  PR `dev → main` gates the final head; `dev`
+  pushes `55385ae`, `44488ae`, `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI
+  `52888703569`, CodeQL `52888703563`) and later runs green; CodeQL analyses 0 results.
+- **Capy active reviews** in `/tmp/fb-capy-v050`: v0.5.0 re-check at `8674564` approve (no
+  remaining findings); threat-model extension PR #111 (`9f2f351`) **approve**, four non-blocking
+  doc nits applied; branch tests 116/116.
+- **Pi / Codex unavailable:** Pi auth failed twice (401), Codex daily cap; no Pi verdict claimed.
+  Lead verification record:
+  [verification/v0.6.0-ci-fuzz-threat-model.md](verification/v0.6.0-ci-fuzz-threat-model.md).

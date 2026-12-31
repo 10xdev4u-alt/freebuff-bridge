@@ -215,6 +215,8 @@ No test reads the real config dir or needs a signed-in Freebuff account.
   record for diff policy flags, `verify:release`, and CodeQL.
 - [v0.5.0 baseline diff verification](verification/v0.5.0-baseline-diff.md) — lead record for
   saved-report baselines and parse-error hardening (Pi/Capy unavailable).
+- [v0.6.0 CI/fuzz/threat-model verification](verification/v0.6.0-ci-fuzz-threat-model.md) — lead +
+  Capy active review record for action-pin audit, fuzz tests, examples validation, threat model.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
