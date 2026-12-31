@@ -8,6 +8,12 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **Threat-model extension** (`#106`): `docs/security/threat-model-addendum-appimage.md` §7 covers
+  `appimage diff` policy gating, saved-report JSON baseline threats/controls (T10–T19: bounded
+  read, prototype-key collisions, sensitive-key redaction, parse-error non-disclosure, report
+  spoofing, control-character sanitization, CI supply chain/pinned actions/push-only CodeQL,
+  release-script misuse, parser exception/depth limits) and the Capy/CodeRabbit/lead review
+  register additions (R1–R9) with honest residuals; references renumbered §8.
 - **Example config validation tests** (`#105`): `test/examples.test.ts` parses and checks
   `claude-mcp.json`, `zed-agent-servers.json`, `opencode-mcp.jsonc` (JSONC comment/trailing-comma
   handling) and `codex-config.toml` structure for expected `freebuff-bridge` MCP/ACP entries, plus

@@ -278,10 +278,83 @@ Update this table after each review pass and when #33/#34 merge.
 
 ---
 
-## 7. References
+## 7. Extension — `appimage diff`, saved-report inputs, CI and release tooling (v0.3.0–v0.6.0)
+
+Scope: additions since the original inspector review — offline `appimage diff` and policy flags
+(#43/#51, #68/#74), saved-report JSON baselines (#87/#91, #92/#93, #99/#100, #101/#102), release
+verification script (#69/#76, #103/#108), push-only CodeQL and CI supply-chain hardening
+(#44/#55, #70/#77), and the release runbook (#88/#95). Lead-authored extension with Capy active
+review; review history is in §7.3.
+
+### 7.1 Assets and trust boundaries
+
+| Asset | Why it matters | Boundary |
+| --- | --- | --- |
+| Saved report JSON | Untrusted file passed as a diff input; can carry arbitrary strings, nested data, prototype keys, secrets | `parseInspectReportJson` (bounded read, strict validation, sanitization) |
+| Diff output / `--json` | Untrusted artifact and report strings rendered in terminal or CI logs | `sanitizeField` in diff values/notes/warnings and text formatter |
+| CI gate semantics | `--fail-on-change` / `--fail-on-signal` exit 3 must reflect real inspection state | `expected` tagging, precedence `2 → 1 → 3 → 0`, `ok` normalization |
+| Release/CI configuration | Workflow supply chain and release checks must not be bypassed by tag-pinned actions or dangerous triggers | pinned SHA audit, read-only permissions, push-only CodeQL, release script |
+| Maintainer local checkout | `verify:release` runs repo checks/commands | read-only static checks; documented ignored `dist/` refresh; no network/git/tag/push |
+
+### 7.2 Threats and controls (T10–T19)
+
+| ID | Threat | Controls | Residual |
+| --- | --- | --- | --- |
+| T10 | Report-file DoS / TOCTOU: giant report, huge strings, deep/nested buildInfo, changing file between stat and read | 1 MiB bounded `openSync`/`readSync` loop (stat only fast-reject), raw strings ≤ 4096, raw keys ≤ 512, resources ≤ 500, warnings ≤ 200, buildInfo depth 3 / 30 kept keys / 30 items / 200-char + `…[truncated]` marker, raw limits enforced before redaction | Local file can still be swapped by same-user attacker; no resource exhaustion beyond caps |
+| T11 | Prototype pollution / key collision in `buildInfo` | Keys sanitized before dangerous-name check (`__proto__`/`constructor`/`prototype` skipped even when zero-width obfuscated), collapsed duplicates keep first, 30-key cap after filtering, null-prototype maps and null-proto stable stringify | JSON semantics of crafted duplicate keys keep first value by design |
+| T12 | Sensitive data in report `buildInfo`/fields or parse errors | Sensitive key names (`password|passwd|secret|token|api[_-]?key|authorization|cookie|fingerprint`) → `[redacted]` before recursing; all strings `sanitizeField`/control-strip/redact; report `source` replaced with report path and never diffed; `extractedDir`/unknown fields dropped; malformed JSON returns fixed `Invalid inspection report JSON` (no parser snippets) | Values under non-sensitive-looking keys are only pattern-redacted; saved reports are untrusted static data |
+| T13 | Report spoofing / overclaiming | `ok` normalized `false` if any warning level is `error`; reports are never executed; docs state static diff is not proof of authenticity/behavior; mixed-kind `kind` is a signal; `expected` tags drive `--fail-on-signal` | A crafted report can describe fake inspection data; diff proves only what inputs say |
+| T14 | Report side effects/execution | `.json` regular files parsed only (no runtime/extraction/temp dirs); directories named `.json` still AppDir; same-path shortcut reads once | `.json` extension reserves report parsing; `.json`-named AppImage would be parsed as JSON and rejected |
+| T15 | Exit-code/policy confusion | Precedence 2 (usage incl. both flags) → 1 (thrown failure stderr-only or completed `ok:false` report printed FAILED) → 3 (policy) → 0; both flags usage error before inspection; report printed + one-line stderr diagnostic; tests + fuzz invariants | Downstream CI must treat exit 3 as policy finding and read report JSON |
+| T16 | Terminal/control injection through diff output | All change values/paths/notes/warnings/text sanitized (ANSI/control/bidi stripped, redacted, capped); fuzz tests assert no raw controls/bidi in text/JSON | JSON consumers must treat strings as untrusted display data |
+| T17 | CI supply chain / workflow abuse | `verify:release` audits `ci.action_pins` (full 40-hex SHA + version comment) and `ci.workflow_triggers` (no `pull_request_target`); workflow permissions read-only; push-only CodeQL pinned v4.39.7 peeled commit with least-privilege job permissions; Dependabot targets `dev`, minor/patch grouped, majors separate | Compromised upstream action SHA or GitHub platform compromise out of scope; CodeQL not required on PRs |
+| T18 | Misuse of release verification script | Static checks read-only; gate commands use literal `spawnSync` argv (`npm run typecheck/test/build`, `npm pack --dry-run --json`), may refresh ignored `dist/`; no network/git/tag/push; `--appimage` asserts exit 0/`ok:true`/no warnings/`changed:false`, SHA-256 unchanged, no leftover temp dirs | Not a security audit or independent verification; needs dev deps (`tsx`) installed |
+| T19 | Parser exceptions / stack overflow leaking raw errors | Depth-3 objects/arrays become fixed `[depth-limit]` without traversal; parse/validation failures only `BridgeError('invalid_input')`; deterministic fuzz suites (#104) exercise mutated reports, malformed JSON text, random diff pairs (~0.36 s, 116 tests at v0.6.0) | Deterministic fuzzing is bounded evidence, not a proof; no live signed-in Desktop/Freebuff run |
+
+### 7.3 Review register additions (v0.5.0–v0.6.0)
+
+| Ref | Source | Finding | Status | Where |
+| --- | --- | --- | --- | --- |
+| R1 | Lead review #90 / #92 | `JSON.parse` error messages included input snippets; malformed `.json` could echo arbitrary file bytes | **Resolved** in #92/PR #93 — fixed generic `Invalid inspection report JSON`; API + CLI tests assert secrets/paths not echoed | `src/appimage.ts` `parseInspectReportJson` |
+| R2 | Lead review #99/#101 | Raw-key prototype check ran before `sanitizeField`; zero-width `__pro\u200bto__` could collapse to `__proto__`; normal object map | **Resolved** in #99/PR #100 (key sanitize-first, null-proto maps) + #101/PR #102 (duplicate first-wins, 30-key cap after filter) | `sanitizeReportBuildInfoValue` |
+| R3 | Capy active red-team in `/tmp/fb-capy-v050` (#90) — **Medium** | Saved-report `buildInfo` lacked key-name redaction (`password`/`apiKey` values appeared verbatim) | **Resolved** in #101/PR #102 — sensitive keys → `[redacted]` before recursion; tests cover top-level, nested, zero-width obfuscated keys; Capy re-check at `8674564`: approve | `sanitizeReportBuildInfoValue` |
+| R4 | Capy #90 — Low | `ok:true` with error-level warnings trusted as OK | **Resolved** in #101/PR #102 — `ok = root.ok && no error warnings`; regression test | `parseInspectReportJson` |
+| R5 | Capy #90 — Low | `statSync` then unbounded `readFileSync` TOCTOU | **Resolved** in #101/PR #102 — bounded `openSync`/`readSync` loop ≤ 1 MiB; stat only fast-reject | `readBoundedReportFile` |
+| R6 | Capy #90 — Low | Collapsed duplicate keys overwrote silently; 30-key slice before filtering | **Resolved** in #101/PR #102 — sanitize first, first-wins, cap after filtering; test | `sanitizeReportBuildInfoValue` |
+| R7 | Capy #90 — Low docs | Research §5 missing saved-report buildInfo path; runbook dev sync refspec ambiguous | **Resolved** in #101/PR #102 — §5 updated; explicit `refs/heads/main:refs/heads/dev` | research doc, runbook §5 |
+| R8 | CodeRabbit PR #98 (10 minor) | Depth-3 stringify traversed untrusted subtree (stack overflow/raw TypeError); `desktop.exec` cap 200 vs inspector 300; buildInfo truncation marker mismatch (`…` vs `…[truncated]`); sensitive keys; unbounded raw string work before redaction; runbook fetch/recovery/tag/sync steps; TEAM pending wording; research `mkdir out` | **Resolved** in #101/PR #102 — `[depth-limit]` marker, exec 300, `…[truncated]` idempotent roundtrip, raw 4096/512 bounds, runbook/tag fail-fast/sync/fetch fixes, TEAM pending wording, `mkdir -p out \|\| exit 1`; regression tests incl. long exec/buildInfo roundtrip SAME | `src/appimage.ts`, `docs/runbooks/release.md`, research doc, `TEAM.md` |
+| R9 | CodeRabbit PR #80 (7 findings, v0.4.0) | Gating examples used non-executable `./dist/cli.js`, missing `out/` dir, no `*)` case fallback, signal field in expected example, link parser angle/balanced-paren gaps, version assertion too loose, outcome wording | **Resolved** in #85/PR #86 — all validated and fixed; 29/29 gate at the time; see release notes v0.4.0 | `docs/research/appimage-change-tracking.md` §7, `src/release-check.ts`, release docs |
+
+### 7.4 Review history and residuals
+
+- **Lead reviews:** #46 (v0.3.0), #72 (v0.4.0), #90 (v0.5.0) recorded lead findings honestly when
+  Capy was inactive; active Capy run later superseded the v0.5.0 part.
+- **Capy:** active red-team run for v0.5.0 in paired-device workspace `/tmp/fb-capy-v050`
+  (project id set) — initial verdict "ship-ready with one Medium redaction gap" + Low findings;
+  all fixed in #101/PR #102; re-check at `8674564`: **approve, no remaining findings** (non-blocking
+  note: warnings-only diffs remain `changed:true` per documented diff semantics).
+- **CodeRabbit:** PR #80 (v0.4.0, 7 findings) fixed in #85/PR #86; PR #98 (v0.5.0, 10 findings)
+  fixed in #101/PR #102; stale `CHANGES_REQUESTED` reviews dismissed only after fixes with
+  justifications recorded on the PRs.
+- **Pi / Codex:** Pi provider auth failed twice (401, no Nous Portal token) for v0.5.0; Codex hit
+  per-user daily cap ($0.50, resets UTC midnight). No Pi verdict is claimed for v0.5.0/v0.6.0;
+  lead-run verification records state that explicitly.
+- **Unchanged residuals:** no live signed-in Freebuff/Freebuff Desktop run; `inspect`/`diff` are
+  static and not a sandbox or signature verifier; extraction runs the AppImage runtime (`--app-dir`
+  / VM for hostile files); markers can be spoofed/renamed; saved reports are untrusted static data;
+  CodeQL is push-only, not required on PRs; no exhaustive fuzzing/proof.
+- **Update trigger:** re-run this extension review when adding new diff input types, report fields
+  consumed from JSON, workflow triggers/actions, or release-gate commands.
+
+---
+
+## 8. References
 
 - [threat-model.md](threat-model.md) — baseline bridge threat model and findings register.
 - [appimage-0.0.213.md](../research/appimage-0.0.213.md) — offline teardown (issue #26, Codex): guard
   markers, `requiresLaunchToken`, `x-freebuff-launch-id`, `freebuff_launch_`, stdin-only launch id.
 - AGENTS.md — product guardrails (no credential/launch-token reads, no Desktop `/api/*`, no patching).
 - Issue #28 — this addendum and the review register; PR #35 — this document; PR #33/#29 — feature; PR #34/#27 — independent verification.
+- [release-notes-v0.5.0.md](../release-notes-v0.5.0.md), [verification/v0.5.0-baseline-diff.md](../verification/v0.5.0-baseline-diff.md) — saved-report baselines, Capy/CodeRabbit fixes, 111 tests/29-check gate.
+- [runbooks/release.md](../runbooks/release.md), [ci.md](../ci.md) — release procedure, workflow pin audit, CodeQL/required checks.
+- [appimage-change-tracking.md](../research/appimage-change-tracking.md) — diff field semantics, gating flags, saved-report inputs, upstream watch.
