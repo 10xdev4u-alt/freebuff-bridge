@@ -192,6 +192,100 @@ test('static release checks catch version, changelog, release-note, stale and li
   assert.match(triggerResult.detail, /pull_request_target forbidden/);
 });
 
+test('workflow policy audit covers version comments, block scalars, docker digests, flow mappings and trigger forms', () => {
+  const pinnedSha = '11d5960a326750d5838078e36cf38b85af677242';
+  const digest = `sha256:${'a'.repeat(64)}`;
+  const workflow = (stepsBlock: string, trigger = 'on: [push]'): string =>
+    `name: CI\n${trigger}\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n${stepsBlock}`;
+  const audit = (stepsBlock: string, trigger?: string): { pins: ReleaseCheck; triggers: ReleaseCheck } => {
+    const root = makeFixture();
+    writeFile(root, '.github/workflows/ci.yml', workflow(stepsBlock, trigger));
+    const checks = runStaticReleaseChecks(root);
+    return { pins: check(checks, 'ci.action_pins'), triggers: check(checks, 'ci.workflow_triggers') };
+  };
+  const validStep = `      - uses: actions/checkout@${pinnedSha} # v7.0.1`;
+
+  // Version comments need all three numeric components and a token boundary.
+  for (const comment of ['# v7', '# v7.0', '# v7.0.1.2', '# v7.0.1x']) {
+    const { pins } = audit(`      - uses: actions/checkout@${pinnedSha} ${comment}`);
+    assert.equal(pins.ok, false, `${comment} must fail`);
+    assert.match(pins.detail, /missing version comment \(# vX\.Y\.Z\)/);
+  }
+  assert.equal(audit(`      - uses: actions/checkout@${pinnedSha} # v7.0.1 pinned`).pins.ok, true);
+
+  // Block scalar script content is ignored for both pins and triggers.
+  const withBlockScalar = audit(
+    `${validStep}\n      - name: Script\n        run: |\n          uses: actions/checkout@v4 # v4.4.0\n          pull_request_target:\n          - { uses: actions/checkout@v4 }`,
+    'on: [push, pull_request]',
+  );
+  assert.equal(withBlockScalar.pins.ok, true, withBlockScalar.pins.detail);
+  assert.match(withBlockScalar.pins.detail, /1 action uses pinned to SHAs in 1 workflow/);
+  assert.equal(withBlockScalar.triggers.ok, true, withBlockScalar.triggers.detail);
+
+  // Quoted keys and flow mappings are inspected.
+  const quotedKey = audit(`      - "uses": actions/checkout@${pinnedSha} # v7.0.1`);
+  assert.equal(quotedKey.pins.ok, true, quotedKey.pins.detail);
+  const flowPinned = audit(`      - { name: Checkout, "uses": "actions/checkout@${pinnedSha}" } # v7.0.1`);
+  assert.equal(flowPinned.pins.ok, true, flowPinned.pins.detail);
+  const flowUnpinned = audit('      - { name: Checkout, uses: actions/checkout@v4 } # v4.4.0');
+  assert.equal(flowUnpinned.pins.ok, false);
+  assert.match(flowUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const flowNoComment = audit(`      - { name: Checkout, uses: actions/checkout@${pinnedSha} }`);
+  assert.equal(flowNoComment.pins.ok, false);
+  assert.match(flowNoComment.pins.detail, /missing version comment/);
+  const multiLineFlowPinned = audit(`      - {\n          name: Checkout,\n          "uses": "actions/checkout@${pinnedSha}"\n        } # v7.0.1`);
+  assert.equal(multiLineFlowPinned.pins.ok, true, multiLineFlowPinned.pins.detail);
+  const multiLineFlowUnpinned = audit('      - {\n          name: Checkout,\n          uses: actions/checkout@v4\n        } # v4.4.0');
+  assert.equal(multiLineFlowUnpinned.pins.ok, false);
+  assert.match(multiLineFlowUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+
+  // Docker actions require a valid sha256 digest and count as pinned uses.
+  const dockerOk = audit(`      - uses: docker://ghcr.io/example/tool:1.2.3@${digest}`);
+  assert.equal(dockerOk.pins.ok, true, dockerOk.pins.detail);
+  assert.match(dockerOk.pins.detail, /1 action uses pinned to SHAs/);
+  for (const badDocker of [
+    'docker://ghcr.io/example/tool:1.2.3',
+    `docker://ghcr.io/example/tool@sha256:${'A'.repeat(64)}`,
+    `docker://ghcr.io/example/tool@sha256:${'a'.repeat(63)}`,
+  ]) {
+    const result = audit(`      - uses: ${badDocker}`);
+    assert.equal(result.pins.ok, false, `${badDocker} must fail`);
+    assert.match(result.pins.detail, /docker action must be pinned by digest/);
+  }
+
+  // Forbidden triggers: scalar, sequence (flow/block), mapping (flow/block), quoted keys.
+  const failingTriggers = [
+    'on: pull_request_target',
+    'on: "pull_request_target"',
+    'on: [push, pull_request_target]',
+    'on: [push, "pull_request_target"]',
+    'on:\n  - push\n  - pull_request_target',
+    'on:\n  pull_request_target:',
+    'on:\n  "pull_request_target":\n    branches: [main]',
+    'on: { push: {}, pull_request_target: {} }',
+    'on: { push: {}, "pull_request_target": { branches: [main] } }',
+  ];
+  for (const trigger of failingTriggers) {
+    const result = audit(validStep, trigger);
+    assert.equal(result.triggers.ok, false, `trigger must fail: ${JSON.stringify(trigger)}`);
+    assert.match(result.triggers.detail, /pull_request_target forbidden/);
+  }
+  const passingTriggers = [
+    'on: push',
+    'on: [push, pull_request]',
+    'on: { push: { branches: [main] }, pull_request: {} }',
+    'on:\n  push:\n    branches: [main]\n  pull_request:',
+    'on:\n  - push\n  - pull_request',
+    '"on": [push, workflow_dispatch]',
+  ];
+  for (const trigger of passingTriggers) {
+    const result = audit(validStep, trigger);
+    assert.equal(result.triggers.ok, true, `trigger should pass: ${JSON.stringify(trigger)} (${result.triggers.detail})`);
+  }
+  // A trigger-looking comment outside the on value is ignored.
+  assert.equal(audit(`${validStep}\n      # pull_request_target:`).triggers.ok, true);
+});
+
 test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-release-links-'));
   writeFile(root, 'README.md', '# Readme');
