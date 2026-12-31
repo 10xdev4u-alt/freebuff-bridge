@@ -67,8 +67,8 @@ node dist/cli.js doctor
   report-fuzz 3, examples 3, plus remaining suites); typecheck/build clean.
 - **`npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, **33 pass / 0 fail** (22 static, 3 commands, 4 pack, 4 AppImage); 46 markdown files
-  link-checked; pack `freebuff-bridge-0.10.0.tgz`: **62 files**, **140,199 bytes packed**
-  (**633,043 bytes unpacked**); no `src/`, `test/`, or `node_modules/`.
+  link-checked; pack `freebuff-bridge-0.10.0.tgz`: **62 files**, **141,539 bytes packed**
+  (**641,003 bytes unpacked**); no `src/`, `test/`, or `node_modules/`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers.
 - **Hosted CI:** PR #158 final head `e820232` (CI `53047087983`; first head `394611d`, CI
@@ -81,11 +81,15 @@ node dist/cli.js doctor
   `magpie/freeai/cheaperinference/beam-contributor` actively reviewed PR #158 (**APPROVE**:
   detection logic and fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; a minor
   false positive on the shell-quoted decoy `run: echo '<<: *decoy'` was found and fixed in
-  `e820232` with space-preceded quote masking, structural-boundary token checks and regression
-  tests, then CI re-verified) and PR #159 (**APPROVE**: typecheck clean, 129/129 tests, 22/22
-  static, 5 deterministic fuzz runs with bounded timing, docs consistent). Capy paired-device
-  delegation still timed out and Codex hit daily cap — no Capy/Codex verdict claimed. CodeRabbit
-  skips PRs to `dev` by config; release PR review/triage is recorded on the release PR.
+  `e820232` (quote masking + structural-boundary checks), later hardened to structural node
+  scanning in #163/PR #164, then CI re-verified) and PR #159
+  (**APPROVE**: typecheck clean, 129/129 tests, 22/22 static, 5 deterministic fuzz runs with
+  bounded timing, docs consistent). Release PR #162 CodeRabbit review requested changes with 4
+  findings (plain-scalar quote masking hiding flow entries, multi-line quoted scalar state,
+  punctuation inside plain scalars as false boundaries, `|+2`/`>+2` block-scalar header order);
+  all were fixed in #163/PR #164 with structural YAML node scanning and regression tests, and Pi
+  re-reviewed the fix. Capy paired-device delegation still timed out and Codex hit daily cap — no
+  Capy/Codex verdict claimed; release PR review resolution is recorded on the release PR.
   Verification record:
   [docs/verification/v0.10.0-yaml-audit-fuzz.md](../docs/verification/v0.10.0-yaml-audit-fuzz.md).
 

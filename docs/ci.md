@@ -415,7 +415,7 @@ blocked:
   Dependabot, 3 commands, 4 pack, 4 AppImage); tests **129/129** (release-check 9, audit-fuzz 2,
   AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites); 46
   markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files
-  (140,199 B packed, 633,043 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
+  (141,539 B packed, 641,003 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
   SHA-256 unchanged, no temp leftovers; audit-fuzz loops asserted <300 ms (~35 ms workflow /
   ~14 ms Dependabot local; Pi runs ~57 ms / ~22 ms).
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #158 final head `e820232` (CI
@@ -424,6 +424,11 @@ blocked:
   (CI `53048713123`, CodeQL `53048713178`; analysis `2524100573` 0 results, 0 open alerts) green;
   release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
   recorded on the release PR before tagging.
+- **Release PR #162 review fixes:** CodeRabbit requested changes with 4 findings (plain-scalar
+  quote masking hiding later flow anchors/aliases, multi-line quoted scalar state, plain-scalar
+  punctuation as false node boundary, `|+2`/`>+2` block-scalar header orders); all fixed in
+  #163/PR #164 via structural YAML node scanning + regression tests, Pi APPROVE; hosted checks/dev
+  push recorded on release PR #162.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #158 (APPROVE: detection logic and
   fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor false positive on
