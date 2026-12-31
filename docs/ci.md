@@ -362,3 +362,29 @@ blocked:
   **122/122 tests**, **20/20 static gate** (42 markdown links), AppImage 23/23, manual
   `inspect --markdown`, `--json --markdown` exit 2, pack sizes match; cosmetic README dev-status
   wording fixed in #138/PR #139. Tag/release artifacts unchanged.
+
+### v0.9.0 release gate (2027-01-01, least-privilege CI audit + Markdown fuzz)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **33 pass / 0 fail** (22 static incl. `ci.action_pins` 5 uses / 2 workflows,
+  `ci.workflow_triggers`, `ci.workflow_permissions` least-privilege permissions in 2 workflows,
+  `ci.dependabot` version 2 + npm/github-actions target dev, 3 commands, 4 pack, 4 AppImage);
+  tests **126/126** (AppImage 23, markdown-fuzz 2, release-check 8, bridge 12, report-fuzz 3,
+  examples 3, plus remaining suites); 44 markdown files link-checked; pack
+  `freebuff-bridge-0.9.0.tgz` 62 files (135,752 B packed, 605,431 B
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #142 (`de5a2b3`, CI
+  `53025162510`), PR #143 (`49517bd`, CI `53028022832`) and PR #147 (`d5e1e88`, CI
+  `53029608180`); `dev` pushes `0c9fca0` (CI `53025587718`, CodeQL `53025587846`; analysis
+  `2523405551` 0 results), `446d877` (CI `53028654621`, CodeQL `53028654555`; analysis
+  `2523497073` had 1 result = high `js/bad-tag-filter` alert #3) and `46b71b5` (CI `53029873246`,
+  CodeQL `53029873407`; analysis `2523532607` 0 results, alert #3 fixed, 0 open alerts) green;
+  release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
+  recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #142 (APPROVE:
+  124/124 tests, 22/22 static, adversarial probes found no fail-open bypass), PR #143 (APPROVE:
+  126/126 tests, 22/22 static, 3 deterministic fuzz runs) and PR #147 (APPROVE: diff scope,
+  126/126 tests, minimal `/i` fix). Capy delegation still timed out and Codex hit daily cap — no
+  Capy/Codex verdict claimed. Verification record:
+  [verification/v0.9.0-ci-audit-markdown-fuzz.md](verification/v0.9.0-ci-audit-markdown-fuzz.md).
