@@ -120,6 +120,10 @@ version/doc drift and package problems before a release PR:
 4. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
    `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
+5. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`: every external `uses:` action
+   must be pinned to a full 40-hex lowercase commit SHA with a version comment (`# vX.Y.Z`; local
+   `./` actions allowed), and `pull_request_target` triggers are rejected. Current workflows have 5
+   pinned action uses across `ci.yml` and `codeql.yml`.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
@@ -250,3 +254,41 @@ blocked:
   first-wins duplicate keys, `[depth-limit]` no traversal, desktop.exec 300 cap, `…[truncated]`
   roundtrip, raw size limits, runbook fixes). No Pi verdict claimed; full record:
   [verification/v0.5.0-baseline-diff.md](verification/v0.5.0-baseline-diff.md).
+
+### v0.6.0 release gate (2026-12-31, CI pin audit + fuzz tests + threat model)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **31 pass / 0 fail** (20 static incl. `ci.action_pins` 5 uses / 2 workflows +
+  `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **118/118** (release-check 6, fuzz 3,
+  examples 3); fuzz test-body runtime **~0.09–0.15 s** depending on load (under #104's `<300 ms`
+  budget; 140 mutated reports, 120 malformed strings, 24 varied schema-valid report pairs); 38
+  markdown files link-checked; pack `freebuff-bridge-0.6.0.tgz` 62 files (123,281 B packed, 550,679 B unpacked);
+  real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers; baseline
+  report-vs-AppImage roundtrip `ok:true`/`changed:false`.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), PR #115
+  (`083875d`), PR #116 (final head `6c587af` CI `52910797128`; first Node 24 run hit the flaky
+  `bridge.test.ts:92` timing assertion and passed on rerun) and PR #117 (head CI `52913578383`;
+  Node 24 rerun green; final head checks recorded on PR #113); `dev` pushes `55385ae` (CI
+  `52886427618`, CodeQL `52886427590`), `44488ae` (CI `52887133121`, CodeQL `52887133138`),
+  `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI `52888703569`, CodeQL
+  `52888703563`), `a3961ec` (CI `52891739384`, CodeQL `52891739360`), `02dc7e3` (CI `52900315315`,
+  CodeQL `52900315394`) and PR #116 merge commit `64c3eed` (CI `52910979625`, CodeQL `52910979699`)
+  are green. Release PR #113 final head and post-merge `main` push CI/CodeQL evidence is recorded on
+  PR #113 before tagging; CodeQL analyses 0 results.
+- **CodeRabbit release-PR #113 review, three rounds:** round 1 (10 minor inline + 1 nitpick + #104
+  runtime warning) fixed in #114/PR #115; round 2 (7 minor inline + 1 doc minor: env/with action
+  context, per-entry comments, continued scalars, block-scalar content boundary, brace-in-plain-
+  scalar, TOML malformed cases, pending-check wording, trigger-audit coverage) fixed in PR #116;
+  round 3 (5 code + 2 docs minor: same-indent steps, next-line `on:` values, YAML scalar-boundary
+  quotes/apostrophes, next-line flow collections, recorded merge-commit run IDs) fixed in PR #117;
+  OpenGrep `.exec` reported false positive (`RegExp.exec`).
+- **Capy active reviews** in `/tmp/fb-capy-v050`: v0.5.0 re-check at `8674564` approve (no
+  remaining findings); threat-model extension PR #111 (`9f2f351`) **approve**, four doc nits
+  applied; release-prep PR #112 (`85d71ee`) **approve** after two doc nits; PR #115 (`083875d`)
+  **approve** after round-1 fixes; PR #116 round-2 review **approve**, no blocking findings; PR #117
+  round-3 review timed out twice on the paired device — **no verdict claimed for round 3** (Capy did
+  not independently review #103–#105 code).
+- **Pi / Codex unavailable:** Pi auth failed twice (401), Codex daily cap; no Pi verdict claimed.
+  Lead verification record:
+  [verification/v0.6.0-ci-fuzz-threat-model.md](verification/v0.6.0-ci-fuzz-threat-model.md).

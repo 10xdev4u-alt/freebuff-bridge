@@ -51,7 +51,7 @@ function fixture(): { root: string; workspace: string; configDir: string; env: R
 test('--version, --help, and no-args print clean text and exit 0', async () => {
   const version = await cli(['--version']);
   assert.equal(version.code, 0);
-  assert.equal(version.stdout, '0.5.0\n');
+  assert.equal(version.stdout, '0.6.0\n');
   assert.equal(version.stderr, '');
 
   for (const args of [['--help'], ['-h'], ['help'], []]) {
@@ -100,7 +100,7 @@ test('doctor --json returns a parseable healthy report, exit 0, with no secrets'
   assert.equal(report.ok, true);
   assert.equal(report.workspace, f.workspace);
   assert.equal(report.bridge.name, 'freebuff-bridge');
-  assert.equal(report.bridge.version, '0.5.0');
+  assert.equal(report.bridge.version, '0.6.0');
   assert.ok(Array.isArray(report.checks));
   assert.equal(report.checks.find((check: { name: string }) => check.name === 'freebuff_cli').status, 'pass');
   assert.equal(report.summary.fail, 0);

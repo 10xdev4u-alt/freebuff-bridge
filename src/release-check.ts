@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { auditWorkflowText } from './workflow-audit.js';
+
 export interface ReleaseCheck {
   name: string;
   ok: boolean;
@@ -315,6 +317,35 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
     'docs.links',
     missingLinks.length === 0,
     missingLinks.length === 0 ? `${markdownFiles.length} markdown files checked` : `missing: ${missingLinks.slice(0, 8).join('; ')}${missingLinks.length > 8 ? ` (+${missingLinks.length - 8} more)` : ''}`,
+  );
+
+  // Workflow hygiene: every external action `uses:` must be pinned to a full
+  // 40-hex commit SHA with a version comment, and pull_request_target is forbidden.
+  const workflowDir = path.join(root, '.github', 'workflows');
+  const workflowFiles = listFilesRecursive(workflowDir, (file) => /\.ya?ml$/.test(file), root).sort();
+  const pinIssues: string[] = [];
+  const triggerIssues: string[] = [];
+  let actionUses = 0;
+  for (const rel of workflowFiles) {
+    const text = readText(path.join(root, rel)) ?? '';
+    const audit = auditWorkflowText(rel, text);
+    pinIssues.push(...audit.pinIssues);
+    triggerIssues.push(...audit.triggerIssues);
+    actionUses += audit.actionUses;
+  }
+  add(
+    'ci.action_pins',
+    workflowFiles.length > 0 && actionUses > 0 && pinIssues.length === 0,
+    workflowFiles.length === 0
+      ? 'no workflow files found under .github/workflows'
+      : pinIssues.length > 0
+        ? pinIssues.slice(0, 6).join('; ')
+        : `${actionUses} action uses pinned to SHAs in ${workflowFiles.length} workflow(s)`,
+  );
+  add(
+    'ci.workflow_triggers',
+    workflowFiles.length > 0 && triggerIssues.length === 0,
+    workflowFiles.length === 0 ? 'no workflow files found' : triggerIssues.length > 0 ? `pull_request_target forbidden at ${triggerIssues.join(', ')}` : 'no pull_request_target triggers',
   );
 
   return checks;
