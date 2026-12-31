@@ -1268,7 +1268,7 @@ const MARKDOWN_ENTITIES: Record<string, string> = {
   ']': '&#93;',
   '~': '&#126;',
   // Entity `@` plus a static word-break element breaks GFM email autolinks (incl. prerelease
-  // versions like `0.9.0-beta` or arbitrary `foo@1.2.3-beta` values) while rendering `@` normally.
+  // versions like `0.10.0-beta` or arbitrary `foo@1.2.3-beta` values) while rendering `@` normally.
   '@': '&#64;<wbr>',
 };
 

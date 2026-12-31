@@ -407,3 +407,28 @@ blocked:
   126/126 tests, minimal `/i` fix). Capy delegation still timed out and Codex hit daily cap — no
   Capy/Codex verdict claimed. Verification record:
   [verification/v0.9.0-ci-audit-markdown-fuzz.md](verification/v0.9.0-ci-audit-markdown-fuzz.md).
+
+### v0.10.0 release gate (2027-01-01, fail-closed YAML audit + audit fuzz)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **33 pass / 0 fail** (22 static incl. fail-closed YAML construct rejection in workflows +
+  Dependabot, 3 commands, 4 pack, 4 AppImage); tests **129/129** (release-check 9, audit-fuzz 2,
+  AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites); 46
+  markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files
+  (140,199 B packed, 633,043 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
+  SHA-256 unchanged, no temp leftovers; audit-fuzz loops asserted <300 ms (~35 ms workflow /
+  ~14 ms Dependabot local; Pi runs ~57 ms / ~22 ms).
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #158 final head `e820232` (CI
+  `53047087983`; first head `394611d` CI `53046421893`) and PR #159 head `14bef1e` (CI
+  `53048208663`); dev pushes `303c46c` (CI `53047276898`, CodeQL `53047276887`) and `bb4a74b`
+  (CI `53048713123`, CodeQL `53048713178`; analysis `2524100573` 0 results, 0 open alerts) green;
+  release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
+  recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #158 (APPROVE: detection logic and
+  fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor false positive on
+  shell-quoted decoy `run: echo '<<: *decoy'` fixed in `e820232` with regression tests) and PR
+  #159 (APPROVE: 129/129 tests, 22/22 static, 5 deterministic fuzz runs ~57 ms/~22 ms, docs
+  consistent). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
+  claimed. Verification record:
+  [verification/v0.10.0-yaml-audit-fuzz.md](verification/v0.10.0-yaml-audit-fuzz.md).

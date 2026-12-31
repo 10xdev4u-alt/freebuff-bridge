@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.10.0] — 2027-01-01
+
+Tenth preview: closes the residual YAML-audit gap and fuzz-tests the auditors, with no CLI/runtime
+behavior changes. `verify:release` now explicitly rejects unmodeled YAML constructs (document
+separators, anchors, aliases, merge keys) so hidden mappings cannot bypass CI checks, and
+deterministic fuzz tests cover the workflow/Dependabot audit scanners. Core bridge/MCP/ACP
+behavior, defaults, JSON schema and guardrails are unchanged.
+
 ### Added
 
 - **Fail-closed YAML construct checks in CI audits** (`#156`): the workflow audits
@@ -39,6 +47,31 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   record (main CI `53044058948` + CodeQL `53044059037`, analysis `2523966440` 0 results, 0 open
   alerts; `dev` synced; milestone #11 closed) and post-release addendum recorded in verification
   record, `docs/ci.md`, release notes, README and TEAM.
+
+### Verification
+
+- **129 automated tests** at release (release-check 9, audit-fuzz 2, AppImage 23, markdown-fuzz 2,
+  bridge 12, report-fuzz 3, examples 3, plus remaining suites); typecheck/build clean; audit-fuzz
+  loops asserted <300 ms (observed ~35 ms workflow / ~14 ms Dependabot; Pi runs ~57 ms / ~22 ms).
+- `npm run verify:release -- --appimage <0.0.213>` → exit 0, **33/33 checks** (22 static incl.
+  fail-closed YAML constructs in workflows + Dependabot, 3 commands, 4 pack, 4 AppImage); 46
+  markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files (~140 KB packed,
+  ~633 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp
+  leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #158 final head `e820232`
+  (CI `53047087983`; first head `394611d` CI `53046421893`), PR #159 head `14bef1e` (CI
+  `53048208663`); dev push `bb4a74b` (CI `53048713123`, CodeQL `53048713178`; analysis
+  `2524100573` **0 results**, 0 open alerts) green. Release-prep PR and release PR `dev → main`
+  gate the final head; `main` push CI + CodeQL run IDs (0 results) recorded on the release PR
+  before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #158 (APPROVE:
+  detection logic/fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor
+  false positive on a shell-quoted plain-scalar decoy fixed in `e820232` with regression,
+  re-verified CI) and PR #159 (APPROVE: typecheck, 129/129 tests, 22/22 static, 5 deterministic
+  fuzz runs, bounded timing, docs consistent). Capy delegation still timed out and Codex hit
+  daily cap — no verdict claimed from them. Release-prep PR and release PR reviews are recorded
+  on the release PR.
 
 ## [0.9.0] — 2027-01-01
 
