@@ -645,6 +645,88 @@ updates:
   }
 });
 
+test('workflow and dependabot audits reject unmodeled YAML constructs while ignoring decoys', () => {
+  const pinnedSha = '11d5960a326750d5838078e36cf38b85af677262';
+  const validWorkflow = `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`;
+
+  const sepRoot = makeFixture();
+  writeFile(sepRoot, '.github/workflows/ci.yml', `---\n${validWorkflow}`);
+  const sepChecks = runStaticReleaseChecks(sepRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(sepChecks, name);
+    assert.equal(result.ok, false, `${name} must reject a document separator`);
+    assert.match(result.detail, /unsupported YAML document separator/, `${name}: ${result.detail}`);
+  }
+
+  const anchorRoot = makeFixture();
+  writeFile(
+    anchorRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  base: &perms\n    permissions: write-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    <<: *perms\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const anchorChecks = runStaticReleaseChecks(anchorRoot);
+  const anchorPerm = check(anchorChecks, 'ci.workflow_permissions');
+  assert.equal(anchorPerm.ok, false);
+  assert.match(anchorPerm.detail, /unsupported YAML anchor\/alias token \(&perms\)/);
+  assert.match(anchorPerm.detail, /unsupported YAML merge key \(<<:\)/);
+  assert.match(anchorPerm.detail, /unsupported YAML anchor\/alias token \(\*perms\)/);
+  assert.equal(check(anchorChecks, 'ci.action_pins').ok, false);
+  assert.equal(check(anchorChecks, 'ci.workflow_triggers').ok, false);
+
+  const flowAnchorRoot = makeFixture();
+  writeFile(
+    flowAnchorRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: { <<: *perms, base: &perms { permissions: write-all } }\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const flowAnchor = check(runStaticReleaseChecks(flowAnchorRoot), 'ci.workflow_permissions');
+  assert.equal(flowAnchor.ok, false);
+  assert.match(flowAnchor.detail, /unsupported YAML merge key/);
+  assert.match(flowAnchor.detail, /unsupported YAML anchor\/alias token/);
+
+  const decoyRoot = makeFixture();
+  writeFile(
+    decoyRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\n# <<: *comment\nenv:\n  GLOB: "*"\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n        env:\n          PATTERN: "release/*"\n      - name: Script\n        run: |\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all\n      - name: Quoted script\n        run: echo '<<: *decoy' && echo "<<: *decoy" && echo Don't &anchor`,
+  );
+  const decoyChecks = runStaticReleaseChecks(decoyRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(decoyChecks, name).ok, true, `${name}: ${check(decoyChecks, name).detail}`);
+  }
+
+  const validDependabot = `version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    groups:
+      minor:
+        patterns:
+          - "*"
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+`;
+  const dep = (text: string): ReleaseCheck => {
+    const root = makeFixture();
+    writeFile(root, '.github/dependabot.yml', text);
+    return check(runStaticReleaseChecks(root), 'ci.dependabot');
+  };
+  const depValid = dep(validDependabot);
+  assert.equal(depValid.ok, true, depValid.detail);
+  const depSep = dep(`${validDependabot}\n---\nsecond: true\n`);
+  assert.equal(depSep.ok, false);
+  assert.match(depSep.detail, /unsupported YAML document separator/);
+  const depAnchor = dep(`${validDependabot}\nshared: &common\n  target-branch: main\nother: *common\n`);
+  assert.equal(depAnchor.ok, false);
+  assert.match(depAnchor.detail, /unsupported YAML anchor\/alias token \(&common\)/);
+  assert.match(depAnchor.detail, /unsupported YAML anchor\/alias token \(\*common\)/);
+  const depMerge = dep(`${validDependabot}\nextra:\n  <<: *shared\n`);
+  assert.equal(depMerge.ok, false);
+  assert.match(depMerge.detail, /unsupported YAML merge key \(<<:\)/);
+});
+
 test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-release-links-'));
   writeFile(root, 'README.md', '# Readme');

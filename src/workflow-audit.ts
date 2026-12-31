@@ -13,6 +13,7 @@
 export interface WorkflowAuditState {
   pinIssues: string[];
   triggerIssues: string[];
+  yamlIssues: string[];
   actionUses: number;
 }
 
@@ -252,6 +253,59 @@ function splitFlowMappingEntries(inner: string): Array<[string, string]> {
     entries.push([unquoteYamlScalar(trimmed.slice(0, colon)), trimmed.slice(colon + 1).trim()]);
   }
   return entries;
+}
+
+/**
+ * Mask quoted scalar contents so YAML syntax indicators inside strings do not match.
+ * Quotes at YAML boundaries (after `:`, `-`, `,`, `[`, `{`, ...) and space-preceded quotes
+ * inside plain scalars (e.g. shell commands like `run: echo '<<: *decoy'`) are masked;
+ * apostrophes inside words (`Don't`) are left alone so they cannot hide later syntax.
+ */
+function stripQuotedSpans(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    const spacePrecededQuote = i > 0 && (text[i - 1] === ' ' || text[i - 1] === '\t');
+    if ((ch === '"' || ch === "'") && (isYamlQuoteStart(text, i) || spacePrecededQuote)) {
+      const close = closingQuoteIndex(text, i);
+      if (close < 0) {
+        out += ' '.repeat(text.length - i);
+        break;
+      }
+      out += ' '.repeat(close - i + 1);
+      i = close;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * Explicitly reject YAML constructs the heuristic scanner does not model instead of
+ * silently skipping them: document separators, anchors, aliases and merge keys.
+ * Comments, block-scalar bodies (already removed by cleanWorkflowLines) and quoted
+ * strings/globs are ignored. Failures are reported as deterministic issue strings.
+ */
+function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): string[] {
+  const issues: string[] = [];
+  for (const line of lines) {
+    if (line.indent === 0 && /^(---|\.\.\.)(?:\s|$)/.test(line.text)) {
+      issues.push(`${rel}:${line.lineNo} unsupported YAML document separator`);
+    }
+    const syntax = stripQuotedSpans(line.text);
+    if (/^(?:-\s+)?<<\s*:/.test(syntax) || /(?:[{,]|\[)\s*<<\s*:/.test(syntax)) {
+      issues.push(`${rel}:${line.lineNo} unsupported YAML merge key (<<:)`);
+    }
+    const tokens = new Set<string>();
+    for (const match of syntax.matchAll(/(^|[:,\[{\-])\s*([&*][A-Za-z0-9_-]+)/g)) {
+      tokens.add(match[2]!);
+    }
+    if (tokens.size > 0) {
+      issues.push(`${rel}:${line.lineNo} unsupported YAML anchor/alias token (${[...tokens].join(', ')})`);
+    }
+  }
+  return issues;
 }
 
 function triggerValueHasForbidden(raw: string): boolean {
@@ -821,8 +875,9 @@ function auditBlockWorkflow(lines: WorkflowScanLine[], rel: string, state: Workf
 
 /** Audit one workflow file for action pinning and forbidden triggers. */
 export function auditWorkflowText(rel: string, text: string): WorkflowAuditState {
-  const state: WorkflowAuditState = { pinIssues: [], triggerIssues: [], actionUses: 0 };
+  const state: WorkflowAuditState = { pinIssues: [], triggerIssues: [], yamlIssues: [], actionUses: 0 };
   const lines = cleanWorkflowLines(text);
+  state.yamlIssues.push(...findUnsupportedYamlIssues(rel, lines));
   for (const lineNo of findForbiddenTriggers(lines)) state.triggerIssues.push(`${rel}:${lineNo}`);
   auditBlockWorkflow(lines, rel, state);
   return state;
@@ -1022,8 +1077,8 @@ function auditFlowJobLine(
  * inside `env`, `with`, steps or other nested mappings are ignored.
  */
 export function auditWorkflowPermissions(rel: string, text: string): string[] {
-  const issues: string[] = [];
   const lines = cleanWorkflowLines(text);
+  const issues: string[] = findUnsupportedYamlIssues(rel, lines);
   let topLevelFound = false;
   let inJobs = false;
   let jobIndent: number | undefined;
@@ -1140,8 +1195,8 @@ export function auditWorkflowPermissions(rel: string, text: string): string[] {
  * and every entry targeting the integration branch `dev`.
  */
 export function auditDependabotConfig(rel: string, text: string): string[] {
-  const issues: string[] = [];
   const lines = cleanWorkflowLines(text);
+  const issues: string[] = findUnsupportedYamlIssues(rel, lines);
   let version: string | undefined;
   let updatesIndex = -1;
   for (let index = 0; index < lines.length; index += 1) {

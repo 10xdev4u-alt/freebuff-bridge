@@ -325,6 +325,7 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
   const workflowFiles = listFilesRecursive(workflowDir, (file) => /\.ya?ml$/.test(file), root).sort();
   const pinIssues: string[] = [];
   const triggerIssues: string[] = [];
+  const yamlIssues: string[] = [];
   const permissionIssues: string[] = [];
   let actionUses = 0;
   for (const rel of workflowFiles) {
@@ -332,22 +333,30 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
     const audit = auditWorkflowText(rel, text);
     pinIssues.push(...audit.pinIssues);
     triggerIssues.push(...audit.triggerIssues);
+    yamlIssues.push(...audit.yamlIssues);
     permissionIssues.push(...auditWorkflowPermissions(rel, text));
     actionUses += audit.actionUses;
   }
+  const pinProblems = [...pinIssues, ...yamlIssues];
   add(
     'ci.action_pins',
-    workflowFiles.length > 0 && actionUses > 0 && pinIssues.length === 0,
+    workflowFiles.length > 0 && actionUses > 0 && pinProblems.length === 0,
     workflowFiles.length === 0
       ? 'no workflow files found under .github/workflows'
-      : pinIssues.length > 0
-        ? pinIssues.slice(0, 6).join('; ')
+      : pinProblems.length > 0
+        ? pinProblems.slice(0, 6).join('; ')
         : `${actionUses} action uses pinned to SHAs in ${workflowFiles.length} workflow(s)`,
   );
   add(
     'ci.workflow_triggers',
-    workflowFiles.length > 0 && triggerIssues.length === 0,
-    workflowFiles.length === 0 ? 'no workflow files found' : triggerIssues.length > 0 ? `pull_request_target forbidden at ${triggerIssues.join(', ')}` : 'no pull_request_target triggers',
+    workflowFiles.length > 0 && triggerIssues.length === 0 && yamlIssues.length === 0,
+    workflowFiles.length === 0
+      ? 'no workflow files found'
+      : triggerIssues.length > 0
+        ? `pull_request_target forbidden at ${triggerIssues.join(', ')}`
+        : yamlIssues.length > 0
+          ? yamlIssues.slice(0, 6).join('; ')
+          : 'no pull_request_target triggers',
   );
   add(
     'ci.workflow_permissions',
