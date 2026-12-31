@@ -6,6 +6,13 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-31
+
+Seventh preview: CI-friendly Markdown summaries for `appimage diff` plus cancellation-test
+reliability. Adds `--markdown` output with entity-escaped GFM tables, stabilizes the timing-sensitive
+cancel test and adds deterministic grace-expiry coverage. No core bridge/MCP/ACP runtime behavior
+changes; defaults, diff JSON schema and Freebuff guardrails are unchanged.
+
 ### Added
 
 - **`appimage diff --markdown` CI summaries** (`#119`): new mutually-exclusive Markdown output mode
@@ -22,6 +29,26 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   'ready'`), and added a deterministic `ignore-cancel` fake scenario + grace-expiry test asserting
   cancelled result, terminated/exited session and clean `cancelSession` close. Bridge suite
   11 → 12 tests; no production behavior change.
+
+### Verification
+
+- **120 automated tests** at release (118 + 1 grace-expiry bridge test + 1 Markdown formatter test;
+  AppImage suite 21, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
+  `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static, 3 commands,
+  4 pack, 4 AppImage); 40 markdown files link-checked; pack `freebuff-bridge-0.7.0.tgz` 62 files
+  (126,280 B packed, 562,253 B unpacked); real 0.0.213 inspect/diff clean, SHA-256 unchanged, no temp leftovers;
+  real `appimage diff <same> --markdown` prints SAME summary, `--json --markdown` exits 2.
+- Readiness: `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs green locally
+  (pre-existing Node 24 flake addressed by #118; no production code changed).
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #120 (`47d53d4`) and PR #121
+  (`3d1a575`); `dev` pushes `56f5d65` (CI `52921378892`, CodeQL `52921378880`) and `45786ce` (CI
+  `52924851404`, CodeQL `52924851433`) green. Release prep PR #123 and release PR `dev → main`
+  gate the final head; `main` push CI + CodeQL must be green before tagging (recorded on PR #123/
+  release PR).
+- **Capy availability:** paired-device doctor OK (API/device/linked `/tmp`), but review delegations
+  for PR #117 (round 3), #120 and #121 timed out — no Capy verdict is claimed for v0.7.0 PRs.
+- **Pi / Codex availability:** Pi provider auth failed twice (401) and Codex hit its per-user daily
+  cap (`$0.50`); no Pi/Codex verdict is claimed. v0.7.0 verification is lead-run with hosted CI.
 
 ## [0.6.0] — 2026-12-31
 
