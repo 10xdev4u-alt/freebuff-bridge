@@ -381,6 +381,11 @@ blocked:
   CodeQL `53029873407`; analysis `2523532607` 0 results, alert #3 fixed, 0 open alerts) green;
   release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
   recorded on the release PR before tagging.
+- **Release PR #149 review fixes:** CodeRabbit requested changes with 12 minor/trivial findings; all
+  fixed in #150/PR #151 (`7fe845c`, merged dev `7fd8346`; PR CI `53041567956`; dev push CI
+  `53042556058` + CodeQL `53042556040`, analysis `2523922208` 0 results; Pi APPROVE). Automatic
+  re-review was rate-limited (Run ID `fe825014-eb81-445e-bb31-09a204ab7284`); stale review dismissed
+  with recorded justification after fixes were verified.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #142 (APPROVE:
   124/124 tests, 22/22 static, adversarial probes found no fail-open bypass), PR #143 (APPROVE:

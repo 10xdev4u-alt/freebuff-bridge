@@ -111,9 +111,14 @@ node dist/cli.js doctor
   deterministic fuzz runs, docs accurate; noted `<300 ms` wall-clock assertion passed comfortably
   and coverage checks input classes while per-output invariants check rendered safety) and PR #147
   (**APPROVE**: diff scope, npm ci 25 packages, typecheck, markdown-fuzz 2/2, 22/22 static, 126/126
-  tests, minimal `/i` fix). Capy paired-device delegations still timed out and Codex hit its daily
-  cap — no Capy/Codex verdict claimed. CodeRabbit skips PRs to `dev` by config; release PR review
-  and triage are recorded on the release PR. Verification record:
+  tests, minimal `/i` fix). PR #151 release-review fixes were also independently reviewed by Pi
+  (**APPROVE** on `7fe845c`: all 12 CodeRabbit findings implemented, 126/126 tests, 22/22 static,
+  full gate 33/33, pack 62 files 137,771 B / 622,927 B, docs accurate). Capy paired-device
+  delegations still timed out and Codex hit its daily cap — no Capy/Codex verdict claimed.
+  CodeRabbit skips PRs to `dev` by config; release PR #149 review's 12 findings were fixed in
+  #150/PR #151; automatic re-review was rate-limited (`fe825014-eb81-445e-bb31-09a204ab7284`) and
+  the stale review was dismissed with recorded justification after fixes were verified. Verification
+  record:
   [docs/verification/v0.9.0-ci-audit-markdown-fuzz.md](../docs/verification/v0.9.0-ci-audit-markdown-fuzz.md).
 
 ## Known limits
