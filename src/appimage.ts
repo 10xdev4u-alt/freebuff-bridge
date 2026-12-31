@@ -1292,9 +1292,15 @@ function formatMarkdownDiffValue(value: AppImageDiffValue): string {
   if (value === null) return '(absent)';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'number') return String(value);
-  // Quote strings so `true` vs `"yes"` and `null` vs `"(absent)"` cannot collide. Spaces are
-  // shown as visible open-box markers because Markdown/HTML collapse ordinary space runs.
-  const escaped = escapeMarkdownFragment(sanitizeField(value, 600));
+  // Quote strings so `true` vs `"yes"` and `null` vs `"(absent)"` cannot collide. Encode
+  // literal backslashes and U+2423 open-box characters before replacing spaces with the
+  // visible `␣` marker (`&#9251;`), making the mapping injective:
+  //   `\` -> `\\`, literal `␣` -> `\␣`, space -> `␣`.
+  // This keeps `"a b"` (`"a␣b"`), `"a␣b"` (`"a\␣b"`), and `"a\\b"` distinct after HTML decoding.
+  const visible = sanitizeField(value, 600)
+    .replace(/\\/g, '\\\\')
+    .replace(/\u2423/g, '\\\u2423');
+  const escaped = escapeMarkdownFragment(visible);
   return `"${escaped.replace(/ /g, '&#9251;')}"`;
 }
 

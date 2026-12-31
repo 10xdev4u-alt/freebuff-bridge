@@ -763,6 +763,8 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
     spaces: 'a  b',
     site: 'WWW.example.test',
     contact: 'foo@1.2.3-beta',
+    spaceVsMarker: 'a b',
+    slashes: 'x\\y',
   };
   after.buildInfo = {
     flag: 'yes',
@@ -772,6 +774,8 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
     spaces: 'a b',
     site: 'www.example.test',
     contact: 'bar@2.3.4-rc',
+    spaceVsMarker: 'a\u2423b',
+    slashes: 'x\\\\y',
   };
   const diff = diffAppImageReports(before, after);
   const md = formatAppImageDiffMarkdown(diff);
@@ -790,6 +794,8 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   assert.match(md, /\| buildInfo\.count \| 1 \| "1" \| no \|/);
   assert.match(md, /\| buildInfo\.spaces \| "a&#9251;&#9251;b" \| "a&#9251;b" \| no \|/);
   assert.match(md, /\| buildInfo\.site \| "WWW&#46;example\.test" \| "www&#46;example\.test" \| no \|/);
+  assert.match(md, /\| buildInfo\.spaceVsMarker \| "a&#9251;b" \| "a&#92;␣b" \| no \|/);
+  assert.match(md, /\| buildInfo\.slashes \| "x&#92;&#92;y" \| "x&#92;&#92;&#92;&#92;y" \| no \|/);
   assert.doesNotMatch(md, /https?:\/\//i, 'bare http(s) URLs must not survive as autolinks');
   assert.doesNotMatch(md, /\bwww\./i, 'bare www. prefixes must not survive as autolinks');
   assert.match(md, /https&#58;\/\//);
