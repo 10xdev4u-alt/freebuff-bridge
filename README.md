@@ -72,6 +72,7 @@ freebuff-bridge appimage diff ~/Downloads/Freebuff-0.0.212.AppImage ~/Downloads/
 freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json > baseline.json
 freebuff-bridge appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppImage --fail-on-signal --json
 # CI job summary (GitHub-flavored Markdown, escaped; mutually exclusive with --json):
+freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --markdown >> "$GITHUB_STEP_SUMMARY"
 freebuff-bridge appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppImage --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 

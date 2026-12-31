@@ -6,6 +6,17 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **`appimage inspect --markdown`** (`#131`): safe GFM inspection report (heading + Result/Kind/
+  Warnings/Markers summary; Field/Value table for source, kind, identity, desktop, AppImage,
+  app.asar, orchestrator, buildInfo JSON, extracted path; 9-row Markers table; Resources table
+  capped at 100 rows with remainder note; Warnings table; disclaimer). Reuses hardened Markdown
+  escaping/URL/@/mailto/entity helpers; mutually exclusive with `--json` (usage exit 2); existing
+  text/JSON/`--keep-extracted`/`--app-dir` behavior unchanged. Tests: hostile inspect report +
+  CLI `--markdown`/conflict; AppImage suite 22 → 23 (total 122). Docs: `docs/appimage.md`,
+  `docs/cli.md`, README; threat model T15/T16 updated.
+
 ## [0.7.0] — 2026-12-31
 
 Seventh preview: CI-friendly Markdown summaries for `appimage diff` plus cancellation-test

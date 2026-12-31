@@ -8,7 +8,7 @@ reports.
 freebuff-bridge --help
 freebuff-bridge --version
 freebuff-bridge doctor [--json] [--probe]
-freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
+freebuff-bridge appimage inspect <AppImage|AppDir> [--json | --markdown] [--keep-extracted]
 freebuff-bridge appimage diff <before> <after> [--json | --markdown]
 freebuff-bridge mcp
 freebuff-bridge acp
@@ -90,8 +90,10 @@ never read or printed.
 ## `appimage inspect`
 
 Offline static inspection of a Freebuff Desktop AppImage or extracted AppDir:
-`freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]`.
-Reports identity, hashes, runtime version, bundled resources, and static guard/MCP/ACP markers
+`freebuff-bridge appimage inspect <AppImage|AppDir> [--json | --markdown] [--keep-extracted]`.
+`--markdown` prints a safe GitHub-flavored Markdown inspection summary (field/markers/resources/
+warnings tables; same escaping/URL/@/mailto hardening as `appimage diff --markdown`) and is mutually
+exclusive with `--json` (exit 2). Reports identity, hashes, runtime version, bundled resources, and static guard/MCP/ACP markers
 without starting the Electron app or orchestrator. File inputs run only the AppImage runtime's
 `--appimage-extract` (and `--appimage-version`) inside a private temp dir; directory inputs execute
 nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`ok: false`,
