@@ -260,26 +260,29 @@ blocked:
 - `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
   0, **31 pass / 0 fail** (20 static incl. `ci.action_pins` 5 uses / 2 workflows +
   `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **118/118** (release-check 6, fuzz 3,
-  examples 3); fuzz test-body runtime **~0.09 s** locally (under #104's `<300 ms` budget; 140
-  mutated reports, 120 malformed strings, 24 varied schema-valid report pairs); 38 markdown files
-  link-checked; pack `freebuff-bridge-0.6.0.tgz` 59 files (116,677 B packed, 508,186 B unpacked);
+  examples 3); fuzz test-body runtime **~0.09–0.15 s** depending on load (under #104's `<300 ms`
+  budget; 140 mutated reports, 120 malformed strings, 24 varied schema-valid report pairs); 38
+  markdown files link-checked; pack `freebuff-bridge-0.6.0.tgz` 62 files (121,366 B packed, 537,837 B unpacked);
   real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers; baseline
   report-vs-AppImage roundtrip `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
-  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), follow-up PR
-  #115 and the final release PR `dev → main`; `dev` pushes `55385ae` (CI `52886427618`, CodeQL
-  `52886427590`), `44488ae` (CI `52887133121`, CodeQL `52887133138`), `ee4719d` (CI `52887872784`,
-  CodeQL `52887872732`), `0bb6938` (CI `52888703569`, CodeQL `52888703563`), `a3961ec` (CI
-  `52891739384`, CodeQL `52891739360`) and later runs green; CodeQL analyses 0 results.
-- **CodeRabbit release-PR #113 review:** 10 minor inline findings + 1 nitpick + #104 runtime
-  warning triaged; valid findings fixed in #114/PR #115 (YAML-aware workflow scanner with block
-  scalar/quoted/flow/docker/trigger fixes, structured TOML parser, varied diff fuzz reports,
-  threat-model T11/T12/T16/T18/T19 and Capy scope corrections); OpenGrep `.exec` reported false
-  positive (`RegExp.exec`).
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), PR #115
+  (`083875d`) and PR #116; `dev` pushes `55385ae` (CI `52886427618`, CodeQL `52886427590`),
+  `44488ae` (CI `52887133121`, CodeQL `52887133138`), `ee4719d` (CI `52887872784`, CodeQL
+  `52887872732`), `0bb6938` (CI `52888703569`, CodeQL `52888703563`), `a3961ec` (CI `52891739384`,
+  CodeQL `52891739360`), `02dc7e3` (CI `52900315315`, CodeQL `52900315394`) and the PR #116 merge
+  commit are green. Release PR #113 final head and post-merge `main` push CI/CodeQL evidence is
+  recorded on PR #113 before tagging; CodeQL analyses 0 results.
+- **CodeRabbit release-PR #113 review, two rounds:** round 1 (10 minor inline + 1 nitpick + #104
+  runtime warning) fixed in #114/PR #115; round 2 (7 minor inline + 1 doc minor: env/with action
+  context, per-entry comments, continued scalars, block-scalar content boundary, brace-in-plain-
+  scalar, TOML malformed cases, pending-check wording, trigger-audit coverage) fixed in PR #116;
+  OpenGrep `.exec` reported false positive (`RegExp.exec`).
 - **Capy active reviews** in `/tmp/fb-capy-v050`: v0.5.0 re-check at `8674564` approve (no
-  remaining findings); threat-model extension PR #111 (`9f2f351`) **approve**, four non-blocking
-  doc nits applied; release-prep PR #112 (`85d71ee`) **approve** after two doc nits applied (did
-  not independently review #103–#105 code).
+  remaining findings); threat-model extension PR #111 (`9f2f351`) **approve**, four doc nits
+  applied; release-prep PR #112 (`85d71ee`) **approve** after two doc nits; PR #115 (`083875d`)
+  **approve** after round-1 fixes; PR #116 round-2 review: **approve**, no blocking findings (did not
+  independently review #103–#105 code).
 - **Pi / Codex unavailable:** Pi auth failed twice (401), Codex daily cap; no Pi verdict claimed.
   Lead verification record:
   [verification/v0.6.0-ci-fuzz-threat-model.md](verification/v0.6.0-ci-fuzz-threat-model.md).

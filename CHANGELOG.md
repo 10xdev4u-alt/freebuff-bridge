@@ -20,14 +20,20 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   commit SHA with a `# vX.Y.Z` version comment — three numeric components plus token boundary; local
   `./` actions allowed; digest-pinned `docker://...@sha256:<64 lowercase hex>` accepted) and
   `ci.workflow_triggers` (`pull_request_target` forbidden in top-level `on` scalar, flow/block
-  sequence, flow/block mapping and quoted-key forms). The YAML-aware scanner ignores comments and
-  block-scalar script bodies (`run: |`), handles quoted `uses` keys and flow mappings. Real repo:
-  5 action uses pinned across `ci.yml` and `codeql.yml`; regression tests cover unpinned tags, short
-  SHAs, incomplete/extra version comments, quoted pins, flow mappings, digest-pinned/malformed
-  docker actions, local actions, block-scalar decoys and all forbidden/allowed trigger forms
-  (release-check suite 5 → 6). Static checks 18 → 20; full gate 29 → 31.
+  sequence, flow/block mapping, quoted-key, multiline-flow and zero-indented block-sequence forms).
+  The context-aware YAML subset scanner in `src/workflow-audit.ts` ignores comments and block-scalar
+  script bodies using the scalar's actual content boundary, audits `uses` only in step and
+  reusable-workflow job mappings (ignoring `env`/`with` data keys), resolves continued scalar
+  values, keeps version comments attached to their own action entry, and handles quoted keys plus
+  single/multi-line flow mappings. Real repo: 5 action uses pinned across `ci.yml` and `codeql.yml`;
+  regression tests cover unpinned tags, short SHAs, incomplete/extra version comments, quoted pins,
+  flow mappings, digest-pinned/malformed docker actions, local actions, block-scalar decoys/sibling
+  keys, brace-in-plain-scalar decoys, continued values, env/with false positives, per-action comment
+  attribution and all forbidden/allowed trigger forms (release-check suite 5 → 6). Static checks
+  18 → 20; full gate 29 → 31.
 - **Deterministic report-fuzz tests** (`#104`): `test/report-fuzz.test.ts` uses seeded PRNGs and
-  runs in ~0.09 s of test-body time (under the `<300 ms` budget): 140 mutated saved-report objects
+  runs in ~0.09–0.15 s of test-body time depending on load (under the `<300 ms` budget): 140 mutated
+  saved-report objects
   (missing/wrong fields, limits, buildInfo deep/obfuscated keys, raw sizes, controls/bidi) must
   return a bounded sanitized report or `BridgeError('invalid_input')` (never raw exceptions), with
   no prototype keys or raw control leakage and accepted reports self-diffing unchanged; 120 random
@@ -38,21 +44,22 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   resource, warning, buildInfo and identity/desktop changes. 3 tests.
 - **Example config validation tests** (`#105`): `test/examples.test.ts` parses and checks
   `claude-mcp.json`, `zed-agent-servers.json`, `opencode-mcp.jsonc` (JSONC comment/trailing-comma
-  handling) and a dependency-free TOML subset parser for `codex-config.toml` (tables, keys,
-  strings, arrays, booleans, ints; rejects invalid syntax, duplicate tables/keys and key/table
-  conflicts; asserts `command`/`args` stay under `mcp_servers.freebuff-bridge` and env values under
-  its `.env` table), plus placeholder-path/no-secret checks and README references across example
-  docs. 2 → 3 tests.
+  handling) and a dependency-free TOML subset parser for `codex-config.toml` (tables, keys, basic
+  strings with validated TOML escapes, arrays, booleans, decimal ints without leading zeros; rejects
+  invalid syntax, duplicate tables/keys, key/table and ancestor-key conflicts; asserts
+  `command`/`args` stay under `mcp_servers.freebuff-bridge` and env values under its `.env` table),
+  plus placeholder-path/no-secret checks and README references across example docs. 2 → 3 tests.
 - **Threat-model extension** (`#106`): `docs/security/threat-model-addendum-appimage.md` §7 covers
   `appimage diff` policy gating, saved-report JSON baseline threats/controls (T10–T19: bounded
   read, prototype-key collisions, sensitive-key redaction, parse-error non-disclosure, report
   spoofing, control-character sanitization, CI supply chain/pinned actions/push-only CodeQL,
-  release-script misuse, parser exception/depth limits) and review register additions (R1–R10) with
+  release-script misuse, parser exception/depth limits) and review register additions (R1–R11) with
   honest residuals; references renumbered §8. Capy active review: **approve**, four doc nits applied.
-  CodeRabbit review of release PR #113 (10 minor + 1 nitpick + #104 runtime warning) triaged and
-  fixed in #114/PR #115: YAML-aware workflow scanner, TOML parser, varied diff fuzz inputs,
-  T11/T12/T16/T18/T19/scoping doc corrections; OpenGrep `.exec` finding was a false positive
-  (`RegExp.exec`, not `child_process`).
+  CodeRabbit reviews of release PR #113 (round 1: 10 minor + 1 nitpick + #104 runtime warning;
+  round 2: 7 minor + 1 doc minor) triaged and fixed in #114/PR #115 and PR #116: context-aware
+  workflow scanner, hardened TOML parser, varied diff fuzz inputs, T11/T12/T16/T17/T18/T19/scoping
+  and pending-checks doc corrections; OpenGrep `.exec` finding was a false positive (`RegExp.exec`,
+  not `child_process`).
 
 ### Verification
 
@@ -60,21 +67,23 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   1 workflow edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build
   clean. `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static,
   3 commands, 4 pack, 4 AppImage); 38 markdown files link-checked; pack
-  `freebuff-bridge-0.6.0.tgz` 59 files (116,677 B packed, 508,186 B unpacked); real 0.0.213
+  `freebuff-bridge-0.6.0.tgz` 62 files (121,366 B packed, 537,837 B unpacked); real 0.0.213
   inspect/diff clean, SHA-256 unchanged, no temp leftovers; real baseline roundtrip
   report-vs-AppImage exit 0 `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
-  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`) and follow-up
-  PR #115; release PR #113 gates the final head; CodeRabbit review on #113 triaged and fixed in
-  #115. `dev` pushes `55385ae` (CI `52886427618`, CodeQL `52886427590`), `44488ae` (CI
-  `52887133121`, CodeQL `52887133138`), `ee4719d` (CI `52887872784`, CodeQL `52887872732`),
-  `0bb6938` (CI `52888703569`, CodeQL `52888703563`), `a3961ec` (CI `52891739384`, CodeQL
-  `52891739360`) and later runs green; CodeQL analyses 0 results.
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), follow-up
+  PR #115 (`083875d`) and round-2 PR #116; release PR #113's final head and post-merge `main` push
+  CI + CodeQL must be green before tagging (recorded on PR #113). `dev` pushes `55385ae` (CI
+  `52886427618`, CodeQL `52886427590`), `44488ae` (CI `52887133121`, CodeQL `52887133138`),
+  `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI `52888703569`, CodeQL
+  `52888703563`), `a3961ec` (CI `52891739384`, CodeQL `52891739360`), `02dc7e3` (CI `52900315315`,
+  CodeQL `52900315394`) and the PR #116 merge commit are green; CodeQL analyses 0 results.
 - **Capy active reviews (workspace `/tmp/fb-capy-v050`):** v0.5.0 re-check at `8674564` — approve,
   no remaining findings; threat-model PR #111 (`9f2f351`) — **approve**, no overclaims/missing
   threats/wrong citations, four non-blocking nits applied; release-prep PR #112 (`85d71ee`) —
-  **approve** after two doc nits applied (pack sizes, pending release-PR wording); Capy did not
-  independently review #103–#105 code.
+  **approve** after two doc nits applied; PR #115 (`083875d`) — **approve** after all round-1
+  CodeRabbit findings fixed; round-2 PR #116 — **approve**, no blocking findings. Capy did not independently review
+  #103–#105 code.
 - **Pi / Codex availability:** Pi provider auth failed twice (401, no Nous Portal token); Codex hit
   its per-user daily cap (`$0.50`, resets UTC midnight). No Pi verdict is claimed; release
   verification record is lead-run with Capy active review notes.
