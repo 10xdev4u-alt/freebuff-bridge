@@ -299,22 +299,25 @@ blocked:
   0, **31 pass / 0 fail** (20 static incl. `ci.action_pins` 5 uses / 2 workflows +
   `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **121/121** (AppImage 22, bridge 12,
   release-check 6, fuzz 3, examples 3); 40 markdown files link-checked; pack
-  `freebuff-bridge-0.7.0.tgz` 62 files (127,093 B packed, 564,590 B unpacked); real 0.0.213 inspect/diff-vs-self
+  `freebuff-bridge-0.7.0.tgz` 62 files (127,801 B packed, 566,311 B unpacked); real 0.0.213 inspect/diff-vs-self
   clean, SHA-256 unchanged, no temp leftovers; real `appimage diff <same> --markdown` prints SAME
-  summary and `--json --markdown` exits 2; GitHub GFM render of hostile Markdown sample produced 0
-  anchors / 0 raw `<script>` with literal URLs and quoted strings.
+  summary and `--json --markdown` exits 2; GitHub GFM render of hostile Markdown sample
+  (prerelease identity, URLs/www, `␣` spaces, email-like values, `<script>`/pipes/backticks)
+  produced 0 anchors / 0 raw `<script>` with literal URLs/quotes/emails and visible space
+  difference.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
-  (`3d1a575`), release-prep PR #123 (`ae7d744`), follow-up PR #126 (`5c1af53`, CI `52934667880`)
-  and release PR `dev → main`; `dev` pushes `56f5d65` (CI `52921378892`, CodeQL `52921378880`),
-  `45786ce` (CI `52924851404`, CodeQL `52924851433`) and `dec837e` (CI `52927055414`, CodeQL
-  `52927055433`) green; PR #126 merge-commit checks and `main` push CI + CodeQL evidence are
+  (`3d1a575`), release-prep PR #123 (`ae7d744`), PR #126 (`5c1af53`, CI `52934667880`), follow-up
+  PR #128 (`31ec3c3`, CI `52943844728`) and release PR `dev → main`; `dev` pushes `56f5d65` (CI
+  `52921378892`, CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`),
+  `dec837e` (CI `52927055414`, CodeQL `52927055433`) and `f5fa722` (CI `52936116031`, CodeQL
+  `52936116027`) are green; PR #128 merge-commit checks and `main` push CI + CodeQL evidence are
   recorded on the release PR before tagging; CodeQL analyses 0 results.
 - **Cancellation flake:** pre-existing Node 24 race on PR #117 (`'exited' !== 'ready'`) fixed in
   #118/PR #120 by raising ready-path test grace to 1 s and adding deterministic grace-expiry test;
   bridge suite 12/12, 10/10 local stress runs.
-- **Release PR #124 review:** CodeRabbit (3 minor) + reviewer inline comments (2) on Markdown
-  diff escaping/type collisions/truncation/bare URLs were valid and fixed in #125/PR #126
-  (AppImage suite 22; 121 tests); GFM render check passed.
-- **Capy/Pi/Codex unavailable:** Capy doctor OK but review delegations for #117/#120/#121/#126 timed
-  out (no verdict claimed); Pi auth 401 twice; Codex daily cap. Lead verification record:
+- **Release PR #124 review:** round 1 CodeRabbit (3 minor) + reviewer inline comments (2) fixed in
+  #125/PR #126; round 2 CodeRabbit (3 minor: visible whitespace, `WWW.` case, `@` mailto autolinks)
+  fixed in #127/PR #128 (AppImage suite 22; 121 tests); GitHub GFM render check passed.
+- **Capy/Pi/Codex unavailable:** Capy doctor OK but review delegations for #117/#120/#121/#126/#128
+  timed out (no verdict claimed); Pi auth 401 twice; Codex daily cap. Lead verification record:
   [verification/v0.7.0-markdown-diff-cancel.md](verification/v0.7.0-markdown-diff-cancel.md).

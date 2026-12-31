@@ -213,8 +213,8 @@ Example (changes excerpt):
 
 | Side | Source | Kind | Identity | Result |
 | --- | --- | --- | --- | --- |
-| Before | /home/me/Downloads/Freebuff-0.0.212.AppImage | appimage | @codebuff/freebuff-desktop@0.0.212 (main: electron/main.cjs) | OK |
-| After | /home/me/Downloads/Freebuff-0.0.213.AppImage | appimage | @codebuff/freebuff-desktop@0.0.213 (main: electron/main.cjs) | OK |
+| Before | /home/me/Downloads/Freebuff-0.0.212.AppImage | appimage | &#64;<wbr>codebuff/freebuff-desktop&#64;<wbr>0.0.212 (main: electron/main.cjs) | OK |
+| After | /home/me/Downloads/Freebuff-0.0.213.AppImage | appimage | &#64;<wbr>codebuff/freebuff-desktop&#64;<wbr>0.0.213 (main: electron/main.cjs) | OK |
 
 ### Changes (4)
 
@@ -229,14 +229,26 @@ Example (changes excerpt):
 Every untrusted value, path, note, warning, and even enum-like cells (`kind`, warning `level`)
 are sanitized like text/JSON output and then Markdown-escaped: newlines/tabs collapse to spaces,
 and Markdown/HTML metacharacters are emitted as HTML entities (for example `|` → `&#124;`, `_` →
-`&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` → `&amp;`). Bare URLs cannot become autolinks:
-the colon in `scheme://` becomes `&#58;` and the dot in `www.` becomes `&#46;`, so
-`https://example.test` renders as literal text rather than a clickable link (email-shaped values
-are already redacted by `redactString`). This was checked against GitHub's GFM renderer: no
-anchors or raw HTML were produced and literal URL/quote text appeared in table cells. The raw
-Markdown source can therefore look slightly entity-encoded (for example file names with `_`, `|`,
-or URLs), while rendered Markdown shows the literal characters and table/HTML/link injection is
-prevented.
+`&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` → `&amp;`). Autolinks are neutralized while
+rendered text stays literal:
+
+- **URLs:** the colon in `scheme://` becomes `&#58;` and the dot in `www.` becomes `&#46;` with the
+  original case preserved (`WWW.` → `WWW&#46;`, so case-only changes remain visible). Email-shaped
+  values are already redacted by `redactString`.
+- **`@` / mailto:** every `@` becomes `&#64;<wbr>` — an entity plus a static word-break element —
+  so GFM's email autolink rule cannot turn identity cells such as
+  `@codebuff/freebuff-desktop@0.7.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
+  rendered text still shows `@`.
+- **Whitespace in change values:** strings are double-quoted and every space is shown as a visible
+  open-box marker (`␣`, emitted as `&#9251;`), so `"a  b"` and `"a b"` render as `"a␣␣b"` vs
+  `"a␣b"` and cannot collapse to the same text in Markdown or HTML.
+
+This was checked against GitHub's GFM renderer with a hostile sample (prerelease identity,
+URLs/`www.`, spaces, email-like values, `<script>`, pipes/backticks): **0 anchors, 0 raw
+`<script>`**, literal URLs/quotes/emails in cells, visible `␣` whitespace difference, and 12 table
+rows across 4 tables. The raw Markdown source therefore looks entity/tag-encoded (file names with
+`_`, `|`, URLs, `@` show `&#…;`/`<wbr>`), while rendered Markdown shows the literal characters and
+table/HTML/link injection is prevented.
 
 ### Policy flags (`--fail-on-change`, `--fail-on-signal`)
 
