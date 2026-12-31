@@ -196,6 +196,11 @@ The report contains:
 - a before/after table with sanitized source, kind, identity and `OK`/`FAILED` result;
 - notes (for example mixed-kind inputs);
 - a sorted `Field | Before | After | Expected` table, or `No changes: …` when identical;
+  string values are double-quoted in Markdown so they stay distinct from booleans (`yes`/`no`),
+  `null` (`(absent)`), numbers, and the empty string (`""`) — for example boolean `true` prints
+  `yes` while string `"yes"` prints `"yes"`, and `null` prints `(absent)` while string
+  `"(absent)"` prints `"(absent)"`; values keep the sanitized diff-value limits (up to 600
+  characters) so long differences are not truncated away before they can be seen;
 - a `Warnings` table when either inspection produced warnings;
 - the static-inspection disclaimer.
 
@@ -215,18 +220,23 @@ Example (changes excerpt):
 
 | Field | Before | After | Expected |
 | --- | --- | --- | --- |
-| appimage.sha256 | … | … | yes |
-| desktop.appImageVersion | 0.0.212 | 0.0.213 | yes |
-| identity.version | 0.0.212 | 0.0.213 | yes |
+| appimage.sha256 | "…" | "…" | yes |
+| desktop.appImageVersion | "0.0.212" | "0.0.213" | yes |
+| identity.version | "0.0.212" | "0.0.213" | yes |
 | markers.nativeAcpMarkers | no | yes | no |
 ```
 
-Every untrusted value, path, note and warning is sanitized like text/JSON output and then
-Markdown-escaped: newlines/tabs collapse to spaces, and Markdown/HTML metacharacters are emitted as
-HTML entities (for example `|` → `&#124;`, `_` → `&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` →
-`&amp;`). The raw Markdown source can therefore look slightly entity-encoded (for example file
-names with `_` or `|`), while rendered Markdown shows the literal characters and table or HTML
-injection is prevented. Values are length-capped substrings of the sanitized diff values.
+Every untrusted value, path, note, warning, and even enum-like cells (`kind`, warning `level`)
+are sanitized like text/JSON output and then Markdown-escaped: newlines/tabs collapse to spaces,
+and Markdown/HTML metacharacters are emitted as HTML entities (for example `|` → `&#124;`, `_` →
+`&#95;`, `<` → `&lt;`, backtick → `&#96;`, `&` → `&amp;`). Bare URLs cannot become autolinks:
+the colon in `scheme://` becomes `&#58;` and the dot in `www.` becomes `&#46;`, so
+`https://example.test` renders as literal text rather than a clickable link (email-shaped values
+are already redacted by `redactString`). This was checked against GitHub's GFM renderer: no
+anchors or raw HTML were produced and literal URL/quote text appeared in table cells. The raw
+Markdown source can therefore look slightly entity-encoded (for example file names with `_`, `|`,
+or URLs), while rendered Markdown shows the literal characters and table/HTML/link injection is
+prevented.
 
 ### Policy flags (`--fail-on-change`, `--fail-on-signal`)
 

@@ -18,12 +18,18 @@ changes; defaults, diff JSON schema and Freebuff guardrails are unchanged.
 - **`appimage diff --markdown` CI summaries** (`#119`): new mutually-exclusive Markdown output mode
   (`--json` + `--markdown` is a usage error, exit 2) printing a GFM report with result summary
   (`CHANGED`/`SAME`/`FAILED`, total/expected/signal counts), before/after table, notes, sorted
-  changes table (or `No changes`), warnings table and disclaimer. Untrusted values, paths, notes
-  and warnings pass through existing diff sanitizers plus newline collapsing and HTML-entity
-  escaping for Markdown/HTML metacharacters (`|`, backticks, `<`, `>`, `&`, `_`, `*`, `[`, `]`,
-  `~`, `\`), so table/HTML injection is prevented; policy flags and exit precedence are unchanged.
-  Works with saved-report baselines, AppImages and AppDirs. Docs: `docs/appimage.md`,
-  `docs/cli.md`, README; threat model T15/T16 updated.
+  changes table (or `No changes`), warnings table and disclaimer. Untrusted values, paths, notes,
+  warnings and enum-like cells (`kind`, `level`) pass through existing diff sanitizers plus
+  newline collapsing and HTML-entity escaping for Markdown/HTML metacharacters (`|`, backticks,
+  `<`, `>`, `&`, `_`, `*`, `[`, `]`, `~`, `\`), so table/HTML injection is prevented; bare
+  `scheme://`/`www.` autolinks are neutralized (`&#58;`/`&#46;`), string values are double-quoted
+  to stay distinct from booleans/null/numbers/empty string (`true` → `yes` vs `"yes"`, `null` →
+  `(absent)` vs `"(absent)"`, empty string → `""`), and change values keep the sanitized diff
+  limits (up to 600 chars) so long differing values remain distinguishable. Policy flags and exit
+  precedence are unchanged. Works with saved-report baselines, AppImages and AppDirs. Docs:
+  `docs/appimage.md`, `docs/cli.md`, README; threat model T15/T16 updated. Release-PR #124 review
+  findings (string/primitive collisions, 180-char cutoff hiding differences, bare URL links,
+  `kind`/`level` escaping) fixed in #125/PR #126.
 - **Cancellation test stabilization** (`#118`): raised the ready-path test `cancelGraceMs` from
   250 ms to 1 s to remove the hosted-CI timing race that flaked Node 24 on PR #117 (`'exited' !==
   'ready'`), and added a deterministic `ignore-cancel` fake scenario + grace-expiry test asserting
@@ -32,21 +38,23 @@ changes; defaults, diff JSON schema and Freebuff guardrails are unchanged.
 
 ### Verification
 
-- **120 automated tests** at release (118 + 1 grace-expiry bridge test + 1 Markdown formatter test;
-  AppImage suite 21, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
+- **121 automated tests** at release (118 + 1 grace-expiry bridge test + 2 Markdown formatter tests;
+  AppImage suite 22, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
   `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static, 3 commands,
   4 pack, 4 AppImage); 40 markdown files link-checked; pack `freebuff-bridge-0.7.0.tgz` 62 files
-  (126,280 B packed, 562,253 B unpacked); real 0.0.213 inspect/diff clean, SHA-256 unchanged, no temp leftovers;
-  real `appimage diff <same> --markdown` prints SAME summary, `--json --markdown` exits 2.
+  (~127 KB packed, ~565 KB unpacked); real 0.0.213 inspect/diff clean, SHA-256 unchanged, no temp leftovers;
+  real `appimage diff <same> --markdown` prints SAME summary, `--json --markdown` exits 2; GitHub
+  GFM render check of hostile Markdown produced 0 anchors / 0 raw `<script>` with literal URLs and
+  quoted strings.
 - Readiness: `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs green locally
   (pre-existing Node 24 flake addressed by #118; no production code changed).
-- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #120 (`47d53d4`) and PR #121
-  (`3d1a575`); `dev` pushes `56f5d65` (CI `52921378892`, CodeQL `52921378880`) and `45786ce` (CI
-  `52924851404`, CodeQL `52924851433`) green. Release prep PR #123 and release PR `dev → main`
-  gate the final head; `main` push CI + CodeQL must be green before tagging (recorded on PR #123/
-  release PR).
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
+  (`3d1a575`), #123 (`ae7d744`) and #126; `dev` pushes `56f5d65` (CI `52921378892`, CodeQL
+  `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`), `dec837e` (CI `52927055414`,
+  CodeQL `52927055433`) and the PR #126 merge are green. Release PR #124 final head checks and
+  `main` push CI + CodeQL are recorded on the release PR before tagging; CodeQL analyses 0 results.
 - **Capy availability:** paired-device doctor OK (API/device/linked `/tmp`), but review delegations
-  for PR #117 (round 3), #120 and #121 timed out — no Capy verdict is claimed for v0.7.0 PRs.
+  for PR #117 (round 3), #120, #121 and #126 timed out — no Capy verdict is claimed for v0.7.0 PRs.
 - **Pi / Codex availability:** Pi provider auth failed twice (401) and Codex hit its per-user daily
   cap (`$0.50`); no Pi/Codex verdict is claimed. v0.7.0 verification is lead-run with hosted CI.
 
