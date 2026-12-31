@@ -101,7 +101,7 @@ adds **§7** (v0.3.0–v0.6.0; references renumbered §8):
 - **Capy active review**: approve — accurate against code/docs, no overclaims/missing threats/wrong
   citations; four non-blocking documentation nits applied on PR #111; release-prep PR #112 reviewed
   with two doc nits applied and re-checked approve; PR #115 approved after round-1 CodeRabbit fixes;
-  PR #116 round-2 review: review pending at writing (Capy did not independently review #103–#105
+  PR #116 round-2 review: **approve**, no blocking findings (Capy did not independently review #103–#105
   code).
 
 ## Install (from source)
@@ -137,8 +137,8 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build clean.
   `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` →
   exit 0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage), 38 markdown files
-  link-checked. Pack `freebuff-bridge-0.6.0.tgz`: **62 files**, 121,345 bytes packed (537,696 bytes
-  unpacked), includes `dist/release-check.*` and `dist/workflow-audit.*` and `dist/workflow-audit.*`; no `src/`, `test/`, or
+  link-checked. Pack `freebuff-bridge-0.6.0.tgz`: **62 files**, 121,366 bytes packed (537,837 bytes
+  unpacked), includes `dist/release-check.*` and `dist/workflow-audit.*`; no `src/`, `test/`, or
   `node_modules/`.
 - **Fuzz runtime (#104 budget `<300 ms`):** test bodies total **~0.09–0.15 s** locally (Node 26,
   isolated vs full-suite load) counting 140 mutated reports, 120 malformed strings and 24 varied
@@ -164,7 +164,7 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
 - **Capy active reviews (workspace `/tmp/fb-capy-v050`):** v0.5.0 re-check `8674564` — approve, no
   remaining findings; threat-model PR #111 `9f2f351` — **approve**, four doc nits applied;
   release-prep PR #112 `85d71ee` — **approve** after two doc nits applied; PR #115 `083875d` —
-  **approve** after round-1 fixes; PR #116 round-2 review: review pending at writing (Capy did not
+  **approve** after round-1 fixes; PR #116 round-2 review: **approve**, no blocking findings (Capy did not
   independently review #103–#105 code).
 - **Pi / Codex availability (honest):** Pi provider auth failed twice (`401`, no Nous Portal
   access token); Codex hit its per-user daily cap (`$0.50`, resets UTC midnight). No Pi verdict is

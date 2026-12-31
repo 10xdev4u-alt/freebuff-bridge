@@ -67,7 +67,7 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   1 workflow edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build
   clean. `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static,
   3 commands, 4 pack, 4 AppImage); 38 markdown files link-checked; pack
-  `freebuff-bridge-0.6.0.tgz` 62 files (121,345 B packed, 537,696 B unpacked); real 0.0.213
+  `freebuff-bridge-0.6.0.tgz` 62 files (121,366 B packed, 537,837 B unpacked); real 0.0.213
   inspect/diff clean, SHA-256 unchanged, no temp leftovers; real baseline roundtrip
   report-vs-AppImage exit 0 `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
@@ -82,7 +82,7 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   no remaining findings; threat-model PR #111 (`9f2f351`) — **approve**, no overclaims/missing
   threats/wrong citations, four non-blocking nits applied; release-prep PR #112 (`85d71ee`) —
   **approve** after two doc nits applied; PR #115 (`083875d`) — **approve** after all round-1
-  CodeRabbit findings fixed; round-2 PR #116 — review pending at writing. Capy did not independently review
+  CodeRabbit findings fixed; round-2 PR #116 — **approve**, no blocking findings. Capy did not independently review
   #103–#105 code.
 - **Pi / Codex availability:** Pi provider auth failed twice (401, no Nous Portal token); Codex hit
   its per-user daily cap (`$0.50`, resets UTC midnight). No Pi verdict is claimed; release

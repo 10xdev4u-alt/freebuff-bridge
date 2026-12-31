@@ -262,7 +262,7 @@ blocked:
   `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **118/118** (release-check 6, fuzz 3,
   examples 3); fuzz test-body runtime **~0.09–0.15 s** depending on load (under #104's `<300 ms`
   budget; 140 mutated reports, 120 malformed strings, 24 varied schema-valid report pairs); 38
-  markdown files link-checked; pack `freebuff-bridge-0.6.0.tgz` 62 files (121,345 B packed, 537,696 B unpacked);
+  markdown files link-checked; pack `freebuff-bridge-0.6.0.tgz` 62 files (121,366 B packed, 537,837 B unpacked);
   real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers; baseline
   report-vs-AppImage roundtrip `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
@@ -281,7 +281,7 @@ blocked:
 - **Capy active reviews** in `/tmp/fb-capy-v050`: v0.5.0 re-check at `8674564` approve (no
   remaining findings); threat-model extension PR #111 (`9f2f351`) **approve**, four doc nits
   applied; release-prep PR #112 (`85d71ee`) **approve** after two doc nits; PR #115 (`083875d`)
-  **approve** after round-1 fixes; PR #116 round-2 review: review pending at writing (did not
+  **approve** after round-1 fixes; PR #116 round-2 review: **approve**, no blocking findings (did not
   independently review #103–#105 code).
 - **Pi / Codex unavailable:** Pi auth failed twice (401), Codex daily cap; no Pi verdict claimed.
   Lead verification record:
