@@ -6,8 +6,8 @@ and which API-guard / MCP / ACP markers does its orchestrator bundle contain?" w
 Electron app, signing in, or calling Freebuff services.
 
 ```sh
-freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
-freebuff-bridge appimage inspect --app-dir <extracted-dir> [--json]
+freebuff-bridge appimage inspect <AppImage|AppDir> [--json | --markdown] [--keep-extracted]
+freebuff-bridge appimage inspect --app-dir <extracted-dir> [--json | --markdown]
 freebuff-bridge appimage diff <before> <after> [--json | --markdown] [--fail-on-change] [--fail-on-signal]
 ```
 
@@ -110,6 +110,44 @@ result: OK
 
 Use `--json` for machine-readable output. Exact hashes for 0.0.213 and the architecture behind these
 markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md).
+
+### Markdown summaries (`inspect --markdown`)
+
+`freebuff-bridge appimage inspect <path> --markdown` prints a GitHub-flavored Markdown report
+(mutually exclusive with `--json`; both together is a usage error, exit 2) reusing the same
+hardened escaping as `appimage diff --markdown`:
+
+- heading and one-line **Result** / **Kind** / **Warnings** / **Markers present** summary;
+- a `Field | Value` table with sanitized source, kind, result, identity, desktop entry, AppImage
+  info (when present), `app.asar`, `orchestrator.js`, build-info JSON and extracted path;
+- a **Markers** table with all 9 static marker checks (`yes`/`no`);
+- a **Resources** table (first 100 resources, with a remaining-count note if truncated);
+- a **Warnings** table when present, plus the static-inspection disclaimer.
+
+Every untrusted field, resource path, warning, buildInfo JSON and enum-like cell goes through the
+same sanitization, HTML-entity escaping, URL/`www.` neutralization (case-preserving),
+`@` → `&#64;<wbr>` mailto blocking, and newline collapsing described for diff Markdown output
+(string cells in tables use entity/visible encodings where applicable; buildInfo JSON keeps spaces
+collapsed). Example excerpt:
+
+```markdown
+## Freebuff AppImage inspection
+
+**Result:** OK · **Kind:** appimage · **Warnings:** 0 · **Markers:** 8/9 present
+
+| Field | Value |
+| --- | --- |
+| Identity | &#64;<wbr>codebuff/freebuff-desktop&#64;<wbr>0.0.213 (main: electron/main.cjs) |
+| Desktop | name: Freebuff · exec: AppRun --no-sandbox %U · version: 0.0.213 |
+| AppImage | 252278660 bytes · sha256 2cc970a4…5884 · ELF yes · magic yes · runtime Version: effcebc |
+| Build info | {"commitSha":"f44313e7…","builtAt":"2026-12-24T23:31:53.921Z","apiOrigin":"https&#58;//www&#46;codebuff.com"} |
+
+### Markers (9)
+
+| Marker | Present |
+| --- | --- |
+| healthzRoute | yes |
+```
 
 ## Comparing two artifacts (`appimage diff`)
 

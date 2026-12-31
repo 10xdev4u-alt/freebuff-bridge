@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 import { runAcpCommand } from './acp-server.js';
-import { diffAppImages, formatAppImageDiffMarkdown, formatAppImageDiffReport, formatAppImageReport, inspectAppImage } from './appimage.js';
+import {
+  diffAppImages,
+  formatAppImageDiffMarkdown,
+  formatAppImageDiffReport,
+  formatAppImageMarkdown,
+  formatAppImageReport,
+  inspectAppImage,
+} from './appimage.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { asBridgeError } from './errors.js';
 import { runMcpCommand } from './mcp-server.js';
@@ -25,6 +32,7 @@ Doctor options:
 
 AppImage inspect options:
   --json            Machine-readable JSON report
+  --markdown        GitHub-flavored Markdown summary report (mutually exclusive with --json)
   --keep-extracted  Keep the extracted squashfs-root and print its path (file input only)
   --app-dir <dir>   Accepted as \`appimage inspect --app-dir <dir>\` too; equivalent to passing <dir>
 
@@ -171,12 +179,14 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
       return 2;
     }
     let json = false;
+    let markdown = false;
     let keepExtracted = false;
     const positionals: string[] = [];
     const inspectArgs = rest.slice(1);
     for (let index = 0; index < inspectArgs.length; index += 1) {
       const arg = inspectArgs[index]!;
       if (arg === '--json') json = true;
+      else if (arg === '--markdown') markdown = true;
       else if (arg === '--keep-extracted') keepExtracted = true;
       else if (arg === '--help' || arg === '-h') {
         out(USAGE);
@@ -196,13 +206,17 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
         positionals.push(arg);
       }
     }
+    if (json && markdown) {
+      err('freebuff-bridge: --json and --markdown are mutually exclusive. Choose one output format.\n');
+      return 2;
+    }
     if (positionals.length !== 1) {
       err('freebuff-bridge: appimage inspect requires exactly one AppImage file or AppDir path. Run freebuff-bridge appimage --help.\n');
       return 2;
     }
     try {
       const report = await inspectAppImage(positionals[0]!, { keepExtracted });
-      out(json ? `${JSON.stringify(report, null, 2)}\n` : formatAppImageReport(report));
+      out(json ? `${JSON.stringify(report, null, 2)}\n` : markdown ? formatAppImageMarkdown(report) : formatAppImageReport(report));
       return report.ok ? 0 : 1;
     } catch (error) {
       const bridgeError = asBridgeError(error, 'appimage_failed');
