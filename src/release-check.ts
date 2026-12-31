@@ -317,6 +317,63 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
     missingLinks.length === 0 ? `${markdownFiles.length} markdown files checked` : `missing: ${missingLinks.slice(0, 8).join('; ')}${missingLinks.length > 8 ? ` (+${missingLinks.length - 8} more)` : ''}`,
   );
 
+  // Workflow hygiene: every external action `uses:` must be pinned to a full
+  // 40-hex commit SHA with a version comment, and pull_request_target is forbidden.
+  const workflowDir = path.join(root, '.github', 'workflows');
+  const workflowFiles = listFilesRecursive(workflowDir, (file) => /\.ya?ml$/.test(file), root).sort();
+  const pinIssues: string[] = [];
+  const triggerIssues: string[] = [];
+  let actionUses = 0;
+  for (const rel of workflowFiles) {
+    const text = readText(path.join(root, rel)) ?? '';
+    for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
+      const lineNo = index + 1;
+      const trimmed = rawLine.trim();
+      if (trimmed.startsWith('#')) continue;
+      if (/^pull_request_target\s*:/.test(trimmed)) triggerIssues.push(`${rel}:${lineNo}`);
+      const match = /^(?:-\s+)?uses:\s*(.+)$/.exec(trimmed);
+      if (!match) continue;
+      const rest = match[1]!.trim();
+      const hashIndex = rest.indexOf('#');
+      let value = (hashIndex >= 0 ? rest.slice(0, hashIndex) : rest).trim();
+      const comment = hashIndex >= 0 ? rest.slice(hashIndex + 1).trim() : '';
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+      if (value.startsWith('./')) continue;
+      if (value.startsWith('docker://')) {
+        pinIssues.push(`${rel}:${lineNo} docker action must be pinned by digest (${value})`);
+        continue;
+      }
+      actionUses += 1;
+      const at = value.lastIndexOf('@');
+      if (at <= 0 || at === value.length - 1) {
+        pinIssues.push(`${rel}:${lineNo} uses must be owner/repo[/path]@<40-hex-sha> (${value})`);
+        continue;
+      }
+      const action = value.slice(0, at);
+      const ref = value.slice(at + 1);
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_./-]+)?$/.test(action)) {
+        pinIssues.push(`${rel}:${lineNo} invalid action reference (${value})`);
+        continue;
+      }
+      if (!/^[0-9a-f]{40}$/.test(ref)) pinIssues.push(`${rel}:${lineNo} ${action} must be pinned to a 40-hex commit SHA (got ${ref})`);
+      if (!/#\s*v\d+(?:\.\d+)*/.test(`#${comment}`)) pinIssues.push(`${rel}:${lineNo} ${action} missing version comment (# vX.Y.Z)`);
+    }
+  }
+  add(
+    'ci.action_pins',
+    workflowFiles.length > 0 && actionUses > 0 && pinIssues.length === 0,
+    workflowFiles.length === 0
+      ? 'no workflow files found under .github/workflows'
+      : pinIssues.length > 0
+        ? pinIssues.slice(0, 6).join('; ')
+        : `${actionUses} action uses pinned to SHAs in ${workflowFiles.length} workflow(s)`,
+  );
+  add(
+    'ci.workflow_triggers',
+    workflowFiles.length > 0 && triggerIssues.length === 0,
+    workflowFiles.length === 0 ? 'no workflow files found' : triggerIssues.length > 0 ? `pull_request_target forbidden at ${triggerIssues.join(', ')}` : 'no pull_request_target triggers',
+  );
+
   return checks;
 }
 
