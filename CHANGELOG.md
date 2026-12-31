@@ -6,6 +6,17 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Fail-closed YAML construct checks in CI audits** (`#156`): the workflow audits
+  (`ci.action_pins`, `ci.workflow_triggers`, `ci.workflow_permissions`) and `ci.dependabot` now
+  explicitly reject YAML constructs the heuristic scanner does not model — document separators
+  (`---`/`...`), anchors (`&name`), aliases (`*name`) and merge keys (`<<:`) — while ignoring
+  comments, block-scalar bodies and quoted strings/globs. This closes the residual gap where
+  merge keys/anchors could hide `write-all` permissions or extra documents. Regression fixtures
+  cover workflow and Dependabot separators/anchors/aliases/merge keys plus quoted glob/comment/
+  block-scalar decoys. Static checks remain 22.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.9.0** (`#154`): a fresh Pi subagent on
