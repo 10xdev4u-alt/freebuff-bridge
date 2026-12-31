@@ -11,6 +11,7 @@ import {
   MAX_REPORT_BYTES,
   diffAppImageReports,
   diffAppImages,
+  formatAppImageDiffMarkdown,
   formatAppImageDiffReport,
   formatAppImageReport,
   inspectAppDir,
@@ -633,6 +634,31 @@ test('CLI appimage diff supports --json, text, changed/same, and strict usage/fa
   assert.match(textRun.stdout, /identity\.version: "9\.9\.9-test" -> "9\.9\.10-cli" \[expected\]/);
   assert.match(textRun.stdout, /result: CHANGED/);
 
+  const markdownRun = await runCli(['appimage', 'diff', dirA, dirB, '--markdown']);
+  assert.equal(markdownRun.code, 0, markdownRun.stderr);
+  assert.equal(markdownRun.stderr, '');
+  assert.match(markdownRun.stdout, /^## Freebuff AppImage diff/);
+  assert.match(markdownRun.stdout, /\*\*Result:\*\* CHANGED · \*\*Changes:\*\* \d+ total \(\d+ expected, \d+ unexpected signal\)/);
+  assert.match(markdownRun.stdout, /\| Field \| Before \| After \| Expected \|/);
+  assert.match(markdownRun.stdout, /\| identity\.version \| 9\.9\.9-test \| 9\.9\.10-cli \| yes \|/);
+  assert.match(markdownRun.stdout, /\| Side \| Source \| Kind \| Identity \| Result \|/);
+
+  const markdownSame = await runCli(['appimage', 'diff', dirA, dirA, '--markdown']);
+  assert.equal(markdownSame.code, 0, markdownSame.stderr);
+  assert.match(markdownSame.stdout, /\*\*Result:\*\* SAME/);
+  assert.match(markdownSame.stdout, /No changes: the inputs are equivalent/);
+  assert.doesNotMatch(markdownSame.stdout, /\| Field \|/);
+
+  const markdownPolicy = await runCli(['appimage', 'diff', dirA, dirB, '--markdown', '--fail-on-change']);
+  assert.equal(markdownPolicy.code, 3);
+  assert.match(markdownPolicy.stdout, /^## Freebuff AppImage diff/);
+  assert.match(markdownPolicy.stderr, /policy triggered \(--fail-on-change\)/);
+
+  const markdownJsonConflict = await runCli(['appimage', 'diff', dirA, dirB, '--markdown', '--json']);
+  assert.equal(markdownJsonConflict.code, 2);
+  assert.equal(markdownJsonConflict.stdout, '');
+  assert.match(markdownJsonConflict.stderr, /--json and --markdown are mutually exclusive/);
+
   const failedRun = await runCli(['appimage', 'diff', dirA, badDir, '--json']);
   assert.equal(failedRun.code, 1);
   const failedReport = JSON.parse(failedRun.stdout);
@@ -657,8 +683,61 @@ test('CLI appimage diff supports --json, text, changed/same, and strict usage/fa
   assert.equal(help.code, 0);
   assert.match(help.stdout, /appimage diff <before> <after>/);
   assert.match(help.stdout, /AppImage diff options:/);
+  assert.match(help.stdout, /--markdown/);
   assert.match(help.stdout, /--fail-on-change/);
   assert.match(help.stdout, /--fail-on-signal/);
+});
+
+test('formatAppImageDiffMarkdown emits valid GFM tables and escapes hostile values', async () => {
+  const dir = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-diff-md-')));
+  const base = await inspectAppDir(dir);
+  const before: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  after.kind = 'appimage';
+  after.appimage = { size: 123, sha256: 'a'.repeat(64), elf: true, appImageMagic: true, runtimeVersion: 'Version: \u001b[31m' };
+  after.identity.name = 'Evil <script>alert(1)</script> | `tick` *bold* _x_ [l](u) back\\slash\nline2\u202e foo@example.com';
+  after.desktop = { name: 'Bad\u001b[2JName', exec: 'Evil\u202eExec', appImageVersion: '1.0\u0007' };
+  after.resources = [...after.resources, { path: 'resources/evil|pipe\u001b[31m\u202e', kind: 'file', size: 5 }];
+
+  const diff = diffAppImageReports(before, after);
+  diff.notes.push('Note <img src=x> | `code`\nnext');
+  diff.warnings.push({ level: 'error', message: 'Warn <b>|</b> `x`\nsecond line' });
+  const md = formatAppImageDiffMarkdown(diff);
+
+  assert.match(md, /^## Freebuff AppImage diff\n/);
+  assert.match(md, /\*\*Result:\*\* CHANGED · \*\*Changes:\*\* \d+ total \(\d+ expected, \d+ unexpected signal\)/);
+  assert.match(md, /\| Side \| Source \| Kind \| Identity \| Result \|/);
+  assert.match(md, /\| Field \| Before \| After \| Expected \|/);
+  assert.match(md, /\| Level \| Message \|/);
+  assert.match(md, /### Warnings \(1\)/);
+  assert.match(md, /Static inspection only/);
+  assert.match(md, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(md, /&#96;tick&#96;/);
+  assert.match(md, /&#124;pipe/);
+  assert.match(md, /Note &lt;img src=x&gt; &#124; &#96;code&#96; next/);
+  assert.match(md, /Warn &lt;b&gt;&#124;&lt;\/b&gt; &#96;x&#96; second line/);
+  assert.doesNotMatch(md, /<script|<img|<b>/i);
+  assert.doesNotMatch(md, /foo@example\.com|ghp_abcdefghijklmnopqrstuvwxyz0123456789/);
+  // eslint-disable-next-line no-control-regex
+  const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/;
+  assert.equal(controls.test(md), false, 'markdown must not contain raw controls/bidi');
+  // Untrusted text uses entities, so every table row has exactly its header's column count.
+  let expectedPipes: number | undefined;
+  for (const line of md.split('\n')) {
+    if (line.startsWith('|')) {
+      const pipes = (line.match(/\|/g) ?? []).length;
+      if (expectedPipes === undefined) expectedPipes = pipes;
+      assert.equal(pipes, expectedPipes, `inconsistent table row: ${line}`);
+    } else {
+      expectedPipes = undefined;
+    }
+  }
+
+  const same = diffAppImageReports(before, before);
+  const sameMd = formatAppImageDiffMarkdown(same);
+  assert.match(sameMd, /\*\*Result:\*\* SAME · \*\*Changes:\*\* 0 total \(0 expected, 0 unexpected signal\)/);
+  assert.match(sameMd, /### Changes \(0\)\n\nNo changes:/);
+  assert.doesNotMatch(sameMd, /\| Field \|/);
 });
 
 test('CLI appimage diff policy flags exit 3 on changes or unexpected signals with failure/usage precedence', async () => {
@@ -975,6 +1054,12 @@ test('CLI appimage diff uses saved report JSON with policy flags and rejects mal
   assert.equal(changedGate.code, 3);
   assert.match(changedGate.stdout, /identity\.version: "1\.1\.1" -> "2\.2\.2" \[expected\]/);
   assert.match(changedGate.stderr, /policy triggered \(--fail-on-change\): 2 change\(s\) found\./);
+
+  const markdownSaved = await runCli(['appimage', 'diff', reportPath, dirB, '--markdown', '--fail-on-change']);
+  assert.equal(markdownSaved.code, 3);
+  assert.match(markdownSaved.stdout, /^## Freebuff AppImage diff/);
+  assert.match(markdownSaved.stdout, /\| identity\.version \| 1\.1\.1 \| 2\.2\.2 \| yes \|/);
+  assert.match(markdownSaved.stderr, /policy triggered \(--fail-on-change\): 2 change\(s\) found\./);
 
   const malformed = await runCli(['appimage', 'diff', malformedPath, dirA]);
   assert.equal(malformed.code, 1);

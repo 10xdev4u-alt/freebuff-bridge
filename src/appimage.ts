@@ -1255,6 +1255,87 @@ function formatDiffSideIdentity(identity: AppIdentity): string {
   return `${sanitizeField(identity.name ?? '(unnamed)', 120)}@${sanitizeField(identity.version ?? '(unknown)', 80)}${main}`;
 }
 
+const MARKDOWN_ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '|': '&#124;',
+  '`': '&#96;',
+  '\\': '&#92;',
+  '*': '&#42;',
+  '_': '&#95;',
+  '[': '&#91;',
+  ']': '&#93;',
+  '~': '&#126;',
+};
+
+/** Sanitize and HTML-entity-escape a value for one GFM table cell or inline span. */
+function escapeMarkdownCell(value: string, maxLength = 240): string {
+  return sanitizeField(value.replace(/[\r\n\t]+/g, ' '), maxLength)
+    .replace(/\s+/g, ' ')
+    .replace(/[&<>`\\*_\[\]~|]/g, (ch) => MARKDOWN_ENTITIES[ch]!);
+}
+
+function formatMarkdownDiffValue(value: AppImageDiffValue): string {
+  if (value === null) return '(absent)';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value === 'number') return String(value);
+  return value === '' ? '(empty string)' : escapeMarkdownCell(value, 180);
+}
+
+/**
+ * Render a GitHub-flavored Markdown summary for CI job summaries/release notes.
+ * Every untrusted value, path, note and warning is passed through the diff
+ * sanitizers and Markdown/HTML-entity escaping so table structure and inline
+ * formatting cannot be broken by artifact or saved-report content.
+ */
+export function formatAppImageDiffMarkdown(diff: AppImageDiffReport): string {
+  const expectedCount = diff.changes.filter((change) => change.expected).length;
+  const signalCount = diff.changes.length - expectedCount;
+  const result = diff.ok ? (diff.changed ? 'CHANGED' : 'SAME') : 'FAILED';
+  const lines: string[] = [
+    '## Freebuff AppImage diff',
+    '',
+    `**Result:** ${result} · **Changes:** ${diff.changes.length} total (${expectedCount} expected, ${signalCount} unexpected signal)`,
+    '',
+    '| Side | Source | Kind | Identity | Result |',
+    '| --- | --- | --- | --- | --- |',
+  ];
+  for (const [label, side] of [['Before', diff.before], ['After', diff.after]] as const) {
+    lines.push(
+      `| ${label} | ${escapeMarkdownCell(side.source, 240)} | ${side.kind} | ${escapeMarkdownCell(formatDiffSideIdentity(side.identity), 240)} | ${side.ok ? 'OK' : 'FAILED'} |`,
+    );
+  }
+  lines.push('');
+  if (diff.notes.length > 0) {
+    lines.push('**Notes:**', '');
+    for (const note of diff.notes) lines.push(`- ${escapeMarkdownCell(note, 400)}`);
+    lines.push('');
+  }
+  lines.push(`### Changes (${diff.changes.length})`, '');
+  if (diff.changes.length === 0) {
+    lines.push('No changes: the inputs are equivalent under the diff rules.', '');
+  } else {
+    lines.push('| Field | Before | After | Expected |', '| --- | --- | --- | --- |');
+    for (const change of diff.changes) {
+      lines.push(
+        `| ${escapeMarkdownCell(change.path, 260)} | ${formatMarkdownDiffValue(change.before)} | ${formatMarkdownDiffValue(change.after)} | ${change.expected ? 'yes' : 'no'} |`,
+      );
+    }
+    lines.push('');
+  }
+  if (diff.warnings.length > 0) {
+    lines.push(`### Warnings (${diff.warnings.length})`, '', '| Level | Message |', '| --- | --- |');
+    for (const warning of diff.warnings) lines.push(`| ${warning.level} | ${escapeMarkdownCell(warning.message, 320)} |`);
+    lines.push('');
+  }
+  lines.push(
+    '---',
+    'Static inspection only: markers are string presence checks, not proof of runtime behavior or security. `expected` marks fields that commonly change on every build (version, hashes, whole-file size).',
+  );
+  return `${lines.join('\n')}\n`;
+}
+
 export function formatAppImageDiffReport(diff: AppImageDiffReport): string {
   const safe = (value: string, max = 500): string => sanitizeField(value, max);
   const lines: string[] = ['Freebuff AppImage diff'];

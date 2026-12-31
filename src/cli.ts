@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { runAcpCommand } from './acp-server.js';
-import { diffAppImages, formatAppImageDiffReport, formatAppImageReport, inspectAppImage } from './appimage.js';
+import { diffAppImages, formatAppImageDiffMarkdown, formatAppImageDiffReport, formatAppImageReport, inspectAppImage } from './appimage.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { asBridgeError } from './errors.js';
 import { runMcpCommand } from './mcp-server.js';
@@ -30,6 +30,7 @@ AppImage inspect options:
 
 AppImage diff options:
   --json            Machine-readable JSON diff report
+  --markdown        GitHub-flavored Markdown summary report (mutually exclusive with --json)
   --fail-on-change  Exit 3 if both inspections are ok and any change is found
   --fail-on-signal  Exit 3 if both inspections are ok and any change has expected=false
                     (mutually exclusive with --fail-on-change)
@@ -113,12 +114,14 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
     }
     if (rest[0] === 'diff') {
       let json = false;
+      let markdown = false;
       let failOnChange = false;
       let failOnSignal = false;
       const positionals: string[] = [];
       const diffArgs = rest.slice(1);
       for (const arg of diffArgs) {
         if (arg === '--json') json = true;
+        else if (arg === '--markdown') markdown = true;
         else if (arg === '--fail-on-change') failOnChange = true;
         else if (arg === '--fail-on-signal') failOnSignal = true;
         else if (arg === '--help' || arg === '-h') {
@@ -135,13 +138,17 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
         err('freebuff-bridge: --fail-on-change and --fail-on-signal are mutually exclusive. Choose one policy.\n');
         return 2;
       }
+      if (json && markdown) {
+        err('freebuff-bridge: --json and --markdown are mutually exclusive. Choose one output format.\n');
+        return 2;
+      }
       if (positionals.length !== 2) {
         err('freebuff-bridge: appimage diff requires exactly two AppImage or AppDir paths. Run freebuff-bridge appimage --help.\n');
         return 2;
       }
       try {
         const report = await diffAppImages(positionals[0]!, positionals[1]!);
-        out(json ? `${JSON.stringify(report, null, 2)}\n` : formatAppImageDiffReport(report));
+        out(json ? `${JSON.stringify(report, null, 2)}\n` : markdown ? formatAppImageDiffMarkdown(report) : formatAppImageDiffReport(report));
         if (!report.ok) return 1;
         const signalChanges = report.changes.filter((change) => !change.expected).length;
         const policyTriggered = (failOnChange && report.changed) || (failOnSignal && signalChanges > 0);
