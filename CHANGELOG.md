@@ -60,7 +60,7 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   1 workflow edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build
   clean. `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static,
   3 commands, 4 pack, 4 AppImage); 38 markdown files link-checked; pack
-  `freebuff-bridge-0.6.0.tgz` 59 files (112,125 B packed, 482,967 B unpacked); real 0.0.213
+  `freebuff-bridge-0.6.0.tgz` 59 files (116,677 B packed, 508,186 B unpacked); real 0.0.213
   inspect/diff clean, SHA-256 unchanged, no temp leftovers; real baseline roundtrip
   report-vs-AppImage exit 0 `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109

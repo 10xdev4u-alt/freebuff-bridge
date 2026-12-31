@@ -128,7 +128,7 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build clean.
   `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` →
   exit 0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage), 38 markdown files
-  link-checked. Pack `freebuff-bridge-0.6.0.tgz`: **59 files**, 112,125 bytes packed (482,967 bytes
+  link-checked. Pack `freebuff-bridge-0.6.0.tgz`: **59 files**, 116,677 bytes packed (508,186 bytes
   unpacked), includes `dist/release-check.*`; no `src/`, `test/`, or `node_modules/`.
 - **Fuzz runtime (#104 budget `<300 ms`):** test bodies total **~0.09 s** locally (Node 26) and
   **~0.05 s** in hosted Node 24 logs, counting 140 mutated reports, 120 malformed strings and 24

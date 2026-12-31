@@ -262,7 +262,7 @@ blocked:
   `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **118/118** (release-check 6, fuzz 3,
   examples 3); fuzz test-body runtime **~0.09 s** locally (under #104's `<300 ms` budget; 140
   mutated reports, 120 malformed strings, 24 varied schema-valid report pairs); 38 markdown files
-  link-checked; pack `freebuff-bridge-0.6.0.tgz` 59 files (112,125 B packed, 482,967 B unpacked);
+  link-checked; pack `freebuff-bridge-0.6.0.tgz` 59 files (116,677 B packed, 508,186 B unpacked);
   real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers; baseline
   report-vs-AppImage roundtrip `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
