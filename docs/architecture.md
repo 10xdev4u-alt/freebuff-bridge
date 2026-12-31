@@ -226,6 +226,8 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - [v0.9.0 CI audit/Markdown fuzz verification](verification/v0.9.0-ci-audit-markdown-fuzz.md) —
   lead-run + Pi active review record for least-privilege workflow/Dependabot audits, deterministic
   Markdown fuzz tests, and the CodeQL `js/bad-tag-filter` fix.
+- [v0.10.0 YAML audit/fuzz verification](verification/v0.10.0-yaml-audit-fuzz.md) — lead + Pi
+  active review record for fail-closed YAML construct checks and deterministic audit fuzz tests.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
