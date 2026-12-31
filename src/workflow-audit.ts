@@ -36,6 +36,16 @@ interface BlockScalarState {
   contentIndent?: number;
 }
 
+/** A quote opens a YAML quoted scalar only at a token boundary, not inside a plain scalar (e.g. Don't). */
+function isYamlQuoteStart(text: string, index: number): boolean {
+  const quote = text[index];
+  if (quote !== '"' && quote !== "'") return false;
+  let prev = index - 1;
+  while (prev >= 0 && /[ \t\r\n]/.test(text[prev]!)) prev -= 1;
+  if (prev < 0) return true;
+  return '[,{:-?'.includes(text[prev]!);
+}
+
 function splitYamlComment(raw: string): { value: string; comment: string } {
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < raw.length; i += 1) {
@@ -52,7 +62,7 @@ function splitYamlComment(raw: string): { value: string; comment: string } {
       }
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && isYamlQuoteStart(raw, i)) {
       quote = ch;
     } else if (ch === '#' && (i === 0 || /\s/.test(raw[i - 1]!))) {
       return { value: raw.slice(0, i).trimEnd(), comment: raw.slice(i + 1).trim() };
@@ -76,7 +86,7 @@ function findMatchingDelimiter(text: string, openIndex: number, open: string, cl
   let depth = 0;
   for (let i = openIndex; i < text.length; i += 1) {
     const ch = text[i]!;
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && isYamlQuoteStart(text, i)) {
       const end = closingQuoteIndex(text, i);
       if (end < 0) return -1;
       i = end;
@@ -95,7 +105,7 @@ function findTopLevelColon(text: string, start = 0, end = text.length): number {
   let depth = 0;
   for (let i = start; i < end; i += 1) {
     const ch = text[i]!;
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && isYamlQuoteStart(text, i)) {
       const close = closingQuoteIndex(text, i);
       if (close < 0 || close >= end) return -1;
       i = close;
@@ -193,7 +203,7 @@ function flowCollectionDelta(text: string): number {
   let depth = 0;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && isYamlQuoteStart(text, i)) {
       const end = closingQuoteIndex(text, i);
       if (end < 0) break;
       i = end;
@@ -215,7 +225,7 @@ function splitTopLevel(text: string, delimiter: string): string[] {
   let depth = 0;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && isYamlQuoteStart(text, i)) {
       const end = closingQuoteIndex(text, i);
       if (end < 0) break;
       i = end;
@@ -287,13 +297,49 @@ function findForbiddenTriggers(lines: WorkflowScanLine[]): number[] {
           next += 1;
         }
         if (triggerValueHasForbidden(combined)) hits.push(line.lineNo);
+        if (next - 1 > index) index = next - 1;
       } else if (triggerValueHasForbidden(rest)) {
         hits.push(line.lineNo);
       }
       continue;
     }
+    const firstIndex = index + 1;
+    if (firstIndex >= lines.length) continue;
+    const first = lines[firstIndex]!;
+    if (first.indent === 0 && !first.text.startsWith('-')) continue; // empty on value
+    if (first.text.startsWith('-')) {
+      // Block sequence, including zero-indented items at the same indent as `on:`.
+      const childIndent = first.indent;
+      for (let next = firstIndex; next < lines.length; next += 1) {
+        const child = lines[next]!;
+        if (child.indent === 0 && childIndent !== 0) break;
+        if (child.indent < childIndent) break;
+        if (child.indent !== childIndent) continue;
+        if (!child.text.startsWith('-')) break;
+        const item = child.text.replace(/^-\s*/, '').trim();
+        if (item && triggerValueHasForbidden(item)) hits.push(child.lineNo);
+      }
+      continue;
+    }
+    if ((first.text.startsWith('[') || first.text.startsWith('{')) && first.indent > 0) {
+      // Flow sequence/mapping value starting on the line below `on:`.
+      let combined = first.text;
+      let next = firstIndex + 1;
+      while (flowCollectionDelta(combined) > 0 && next < lines.length) {
+        combined += `\n${lines[next]!.text}`;
+        next += 1;
+      }
+      if (triggerValueHasForbidden(combined)) hits.push(first.lineNo);
+      index = next - 1;
+      continue;
+    }
+    if (!first.text.includes(':') && first.indent > 0) {
+      // Plain/quoted scalar value starting on the line below `on:`.
+      if (triggerValueHasForbidden(first.text)) hits.push(first.lineNo);
+      continue;
+    }
     let childIndent: number | undefined;
-    for (let next = index + 1; next < lines.length; next += 1) {
+    for (let next = firstIndex; next < lines.length; next += 1) {
       const child = lines[next]!;
       if (childIndent === undefined) {
         if (child.indent === 0) {
@@ -383,7 +429,7 @@ function splitTopLevelRanges(text: string, start: number, end: number): FlowRang
   let depth = 0;
   for (let i = start; i < end; i += 1) {
     const ch = text[i]!;
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && isYamlQuoteStart(text, i)) {
       const close = closingQuoteIndex(text, i);
       if (close < 0 || close >= end) break;
       i = close;
@@ -609,7 +655,19 @@ function auditBlockWorkflow(lines: WorkflowScanLine[], rel: string, state: Workf
             index = buffer.lastIndex;
           }
         } else {
-          inJobs = true;
+          const nextLine = lines[index + 1];
+          if (nextLine && nextLine.indent > 0 && nextLine.text.startsWith('{')) {
+            const openIndex = nextLine.text.indexOf('{');
+            const buffer = collectFlowBuffer(lines, index + 1, nextLine.text.slice(openIndex));
+            if (buffer) {
+              auditFlowJobsNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, state);
+              index = buffer.lastIndex;
+            } else {
+              state.pinIssues.push(`${rel}:${nextLine.lineNo} unscanned flow collection after jobs:`);
+            }
+          } else {
+            inJobs = true;
+          }
         }
       }
       continue;
@@ -626,6 +684,18 @@ function auditBlockWorkflow(lines: WorkflowScanLine[], rel: string, state: Workf
           auditFlowJobNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, state);
           index = buffer.lastIndex;
         }
+      } else {
+        const nextLine = lines[index + 1];
+        if (kv && kv.value === '' && nextLine && nextLine.indent > line.indent && nextLine.text.startsWith('{')) {
+          const openIndex = nextLine.text.indexOf('{');
+          const buffer = collectFlowBuffer(lines, index + 1, nextLine.text.slice(openIndex));
+          if (buffer) {
+            auditFlowJobNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, state);
+            index = buffer.lastIndex;
+          } else {
+            state.pinIssues.push(`${rel}:${nextLine.lineNo} unscanned flow collection after job:`);
+          }
+        }
       }
       continue;
     }
@@ -640,6 +710,18 @@ function auditBlockWorkflow(lines: WorkflowScanLine[], rel: string, state: Workf
           auditFlowJobNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, state);
           index = buffer.lastIndex;
         }
+      } else {
+        const nextLine = lines[index + 1];
+        if (kv && kv.value === '' && nextLine && nextLine.indent > line.indent && nextLine.text.startsWith('{')) {
+          const openIndex = nextLine.text.indexOf('{');
+          const buffer = collectFlowBuffer(lines, index + 1, nextLine.text.slice(openIndex));
+          if (buffer) {
+            auditFlowJobNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, state);
+            index = buffer.lastIndex;
+          } else {
+            state.pinIssues.push(`${rel}:${nextLine.lineNo} unscanned flow collection after job:`);
+          }
+        }
       }
       continue;
     }
@@ -649,9 +731,12 @@ function auditBlockWorkflow(lines: WorkflowScanLine[], rel: string, state: Workf
       continue;
     }
 
-    if (stepsIndent !== undefined && line.indent <= stepsIndent) {
-      stepsIndent = undefined;
-      resetStep();
+    if (stepsIndent !== undefined) {
+      const sameIndentSequenceItem = line.indent === stepsIndent && (line.text === '-' || line.text.startsWith('- '));
+      if (line.indent < stepsIndent || (line.indent === stepsIndent && !sameIndentSequenceItem)) {
+        stepsIndent = undefined;
+        resetStep();
+      }
     }
 
     if (stepsIndent !== undefined) {
@@ -712,8 +797,22 @@ function auditBlockWorkflow(lines: WorkflowScanLine[], rel: string, state: Workf
             index = buffer.lastIndex;
           }
         } else {
-          stepsIndent = jobDirectIndent;
-          resetStep();
+          const nextLine = lines[index + 1];
+          if (kv.value === '' && nextLine && nextLine.indent > jobIndent && nextLine.text.startsWith('[')) {
+            const openIndex = nextLine.text.indexOf('[');
+            const buffer = collectFlowBuffer(lines, index + 1, nextLine.text.slice(openIndex));
+            if (buffer) {
+              auditFlowStepsNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, state);
+              index = buffer.lastIndex;
+            } else {
+              state.pinIssues.push(`${rel}:${nextLine.lineNo} unscanned flow collection after steps:`);
+            }
+          } else if (kv.value.startsWith('{')) {
+            state.pinIssues.push(`${rel}:${line.lineNo} unscanned flow collection for steps`);
+          } else {
+            stepsIndent = jobDirectIndent;
+            resetStep();
+          }
         }
       }
     }
