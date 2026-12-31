@@ -342,3 +342,9 @@ blocked:
 - **Capy/Pi/Codex unavailable:** Capy doctor OK but PR #132 delegation timed out (no verdict
   claimed); Pi auth 401 twice; Codex daily cap. Lead verification record:
   [verification/v0.8.0-markdown-inspect.md](verification/v0.8.0-markdown-inspect.md).
+- **Post-release Pi verification:** after Pi's Nous Portal provider was fixed (refreshed model
+  `magpie/freeai/cheaperinference/beam-contributor`), a fresh Pi subagent clean-room verified
+  v0.8.0 in a clean `/tmp` clone — **APPROVE**: tag/heads/release PASS, `npm ci`/typecheck,
+  **122/122 tests**, **20/20 static gate** (42 markdown links), AppImage 23/23, manual
+  `inspect --markdown`, `--json --markdown` exit 2, pack sizes match; cosmetic README dev-status
+  wording fixed in #138/PR #139. Tag/release artifacts unchanged.

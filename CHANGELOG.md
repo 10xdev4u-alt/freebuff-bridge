@@ -6,6 +6,17 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Changed
+
+- **Post-release Pi clean-room verification of v0.8.0** (`#138`): after the Pi provider was fixed
+  (refreshed model `magpie/freeai/cheaperinference/beam-contributor`), a fresh Pi subagent
+  independently verified released v0.8.0 in a clean `/tmp` clone: tag/heads/release PASS, `npm ci`,
+  typecheck, **122/122 tests**, **20/20 static gate** (42 markdown links), AppImage **23/23**, manual
+  `appimage inspect --markdown`, `--json --markdown` exit 2, pack sizes 130,384 B / 580,059 B match
+  — **APPROVE**. Fixed Pi's one cosmetic finding: README status now says "`dev` is synced with
+  `main` between release batches" (previously "integrates the next preview" while both pointed at
+  `bc5fdca`). Tag/release artifacts unchanged; verification record addendum added.
+
 ## [0.8.0] — 2026-12-31
 
 Eighth preview: adds safe GitHub-flavored Markdown output for `appimage inspect`

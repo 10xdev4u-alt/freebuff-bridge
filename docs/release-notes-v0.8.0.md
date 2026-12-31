@@ -71,6 +71,21 @@ node dist/cli.js doctor
   v0.8.0. v0.7.0 release PR #124 was CodeRabbit-APPROVED after three rounds of fixes.
   Verification record: [docs/verification/v0.8.0-markdown-inspect.md](../docs/verification/v0.8.0-markdown-inspect.md).
 
+## Post-release independent verification (2026-12-31)
+
+After the Pi provider was fixed and refreshed to `magpie/freeai/cheaperinference/beam-contributor`, a
+fresh Pi subagent independently verified the released v0.8.0 in a clean `/tmp` clone — **APPROVE**:
+
+- tag `v0.8.0^{}` → `bc5fdca…`, `main`/`dev` both `bc5fdca…`, GitHub Release exists;
+- `npm ci --ignore-scripts --no-audit --no-fund`, typecheck clean, **122/122 tests**, **20/20**
+  static `verify:release -- --skip-commands` (42 markdown links);
+- AppImage suite **23/23**, manual `appimage inspect <dir> --markdown` safe GFM, `--json --markdown`
+  exit 2 with empty stdout, pack 130,384 B packed / 580,059 B unpacked matching docs;
+- one cosmetic README wording discrepancy found ("dev integrates the next preview" while dev ==
+  main) and fixed on `dev` in #138/PR #139; tagged artifacts/release unchanged.
+
+Details: [docs/verification/v0.8.0-markdown-inspect.md](../docs/verification/v0.8.0-markdown-inspect.md).
+
 ## Known limits
 
 - No live signed-in Freebuff turn or Freebuff Desktop launch was run; no Windows/macOS run.
