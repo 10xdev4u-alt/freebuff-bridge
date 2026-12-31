@@ -665,6 +665,12 @@ test('CLI appimage diff supports --json, text, changed/same, and strict usage/fa
   assert.equal(failedReport.ok, false);
   assert.ok(failedReport.warnings.some((warning: { message: string }) => warning.message.startsWith('after: resources/app.asar')));
 
+  const markdownFailed = await runCli(['appimage', 'diff', dirA, badDir, '--markdown']);
+  assert.equal(markdownFailed.code, 1);
+  assert.match(markdownFailed.stdout, /\*\*Result:\*\* FAILED/);
+  assert.match(markdownFailed.stdout, /\| After \| .* \| FAILED \|/);
+  assert.match(markdownFailed.stdout, /### Warnings \(\d+\)/);
+
   const missingPath = await runCli(['appimage', 'diff', dirA, path.join(root, 'missing')]);
   assert.equal(missingPath.code, 1);
   assert.equal(missingPath.stdout, '');
