@@ -344,7 +344,7 @@ test('Markdown fuzz: hostile inspect/diff reports render deterministic safe GFM 
     ['pipes', /\|/],
     ['backticks', /`/],
     ['quotes', /['"]/],
-    ['@/prerelease email', /foo@example\.com|pkg@1\.2\.3-beta|@scope\/pkg@0\.9\.0-rc\.1/],
+    ['@/prerelease email', /foo@example\.com|pkg@1\.2\.3-beta|@scope\/pkg@0\.10\.0-rc\.1/],
     ['http(s) URLs', /https?:\/\//],
     ['www.', /www\./i],
     ['ampersand', /&/],
