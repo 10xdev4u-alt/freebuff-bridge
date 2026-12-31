@@ -6,6 +6,73 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-31
+
+Fifth preview: `appimage diff` can compare artifacts against saved inspection-report JSON baselines
+(no need to keep old ~250 MB AppImages), with a maintainer release runbook and report-parser
+hardening. Default artifact diff behavior/JSON schema and Freebuff guardrails are unchanged.
+
+### Added
+
+- **Saved-report baselines for `appimage diff`** (`#87`): a positional path ending in `.json` is
+  parsed as a saved `appimage inspect --json` report (max 1 MiB, strict schema/type validation,
+  all 9 markers, 64-hex hashes, integer sizes, resources ≤ 500, warnings ≤ 200, bounded/sanitized
+  `buildInfo`; unknown fields and `extractedDir` dropped; every string ANSI/control/bidi-stripped
+  and redacted). Report inputs are never executed; report/artifact and report/report comparisons
+  support `--json`, mixed-kind notes and `--fail-on-change`/`--fail-on-signal`; malformed/missing/
+  oversized reports exit 1 (`invalid_input`, no stdout report). 5 report-baseline test suites
+  (111 tests total).
+- **Release runbook + baseline docs** (`#88`): `docs/runbooks/release.md` documents the end-to-end
+  issue → PR → required checks → `verify:release` → release PR → tag/Release → `dev` sync →
+  Dependabot/CodeQL/CodeRabbit handling procedure; `docs/research/appimage-change-tracking.md` v4
+  documents `.json` report-baseline inputs, validation/trust and unchanged gating semantics
+  (lead-authored while Codex hit its provider daily cap).
+- **Verification record** (`#89`): `docs/verification/v0.5.0-baseline-diff.md` records the
+  lead-run verification, Pi/Capy/Codex availability, Capy's later active red-team run in
+  `/tmp/fb-capy-v050`, and the follow-up fixes.
+
+### Security
+
+- **Report-input hardening + parse-error fix** (`#92`, `#99`): strict bounded validation,
+  buildInfo keys sanitized before the prototype-name check (zero-width/obfuscated keys that collapse
+  to `__proto__`/`constructor`/`prototype` are skipped) with null-prototype maps, length caps and
+  `sanitizeField` redaction for all report strings; malformed JSON now returns fixed `Invalid
+  inspection report JSON` instead of `JSON.parse` input snippets that could echo bytes from
+  arbitrary files. Tests assert token-shaped secrets and private paths in malformed reports are
+  not echoed, and obfuscated buildInfo keys cannot collide with prototype names.
+- **Red-team + bot review fixes** (`#101`): saved-report `buildInfo` sensitive key names
+  (`password`, `secret`, `token`, `apiKey`, `authorization`, `cookie`, `fingerprint`, …) are masked
+  to `[redacted]` before recursing; objects/arrays at depth 3 become fixed `[depth-limit]` (no
+  untrusted traversal/stringify); collapsed duplicate keys keep the first value; raw report strings
+  >4096 chars and raw buildInfo keys >512 chars are rejected before redaction; report reads use a
+  bounded open/read loop (≤1 MiB) instead of stat→unbounded readFile; `desktop.exec` uses the
+  inspector's 300-char cap and buildInfo strings keep `…[truncated]`, so unchanged artifacts
+  round-trip SAME; `ok` is forced `false` when any warning is level `error`. Runbook fixes: fetch
+  latest `origin/dev` before the release-prep branch, sync `main` into `dev` before a recovery PR,
+  fail-fast tag creation + commit verification before push/release, explicit
+  `refs/heads/main:refs/heads/dev` sync refspec, pending post-merge wording in TEAM.
+
+### Verification
+
+- 111 automated tests at release (AppImage suite 20 tests including 5 report-baseline suites);
+  `npm run verify:release -- --appimage <0.0.213>` → exit 0, **29/29 checks** (18 static, 3
+  commands, 4 pack, 4 AppImage); pack `freebuff-bridge-0.5.0.tgz` 59 files (108,878 B packed,
+  471,012 B unpacked); real 0.0.213 inspect exit 0, diff-vs-self clean, SHA-256 unchanged, no temp
+  leftovers. Real baseline roundtrip after fixes: `inspect --json` → 2,525-byte report → `diff
+  report.json Freebuff-0.0.213.AppImage --json` → exit 0 in 4.42 s, `ok:true`, `changed:false`;
+  report-vs-itself SAME with no execution.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #91 (`828e3a7`), #93
+  (`0b7112c`), #94 (`cd60f2b`), #95 (`20cb720`), #100 (`d7fad6f`), #102, and `dev` pushes `519d669`
+  (CI `52840735794`, CodeQL `52840735817`), `6fcb4bc` (CI `52842695181`, CodeQL `52842695348`),
+  `01e4524` (CI `52844604710`), `734cfee` (CI `52845345317`, CodeQL `52845345329`), `33a1df9` (CI
+  `52846840460`, CodeQL `52846840424`), `999357d`; CodeQL analyses 0 results.
+- **Team availability (honest):** Pi failed twice with upstream auth 401 (`No access token found
+  for Nous Portal login`) and Codex hit its per-user daily cap (`$0.50`, resets UTC midnight), so
+  #88 docs are lead-authored. **Capy became active** via paired-device workspace
+  `/tmp/fb-capy-v050` and red-teamed v0.5.0 (#90): verdict "ship-ready with one Medium redaction
+  gap" plus three Low findings and docs notes — all fixed in #101/PR #102; Capy re-check requested.
+  No Pi verdict is claimed.
+
 ## [0.4.0] — 2026-12-31
 
 Fourth preview: CI-friendly gating for `appimage diff`, a read-only release verification script, and

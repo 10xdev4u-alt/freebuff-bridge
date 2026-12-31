@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.4.0` released (2026-12-31); `dev` integrates the next preview.** The upstream CLI
+> **Status: `v0.5.0` released (2026-12-31); `dev` integrates the next preview.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.4.0`.
+- **`main`** — production only: verified, tagged releases. Currently `v0.5.0`.
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -60,7 +60,7 @@ freebuff-bridge doctor [--json] [--probe]   # read-only environment checks
 freebuff-bridge mcp                         # MCP server over stdio
 freebuff-bridge acp                         # ACP v1 agent over stdio
 freebuff-bridge appimage inspect <path>     # offline static inspection of a Desktop AppImage/AppDir
-freebuff-bridge appimage diff <a> <b>        # offline change comparison of two AppImages/AppDirs
+freebuff-bridge appimage diff <a> <b>        # compare two AppImages/AppDirs, or saved inspect JSON reports
 ```
 
 ### Inspect or compare a Freebuff Desktop AppImage
@@ -68,6 +68,9 @@ freebuff-bridge appimage diff <a> <b>        # offline change comparison of two 
 ```sh
 freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json
 freebuff-bridge appimage diff ~/Downloads/Freebuff-0.0.212.AppImage ~/Downloads/Freebuff-0.0.213.AppImage --json
+# Or keep a lightweight baseline report instead of the old 250 MB AppImage:
+freebuff-bridge appimage inspect ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage --json > baseline.json
+freebuff-bridge appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppImage --fail-on-signal --json
 ```
 
 Offline static inspection of identity, hashes, bundled resources, build info, and guard/MCP/ACP
@@ -130,7 +133,9 @@ Copy an example and replace placeholder paths:
   `/api/*`. `appimage inspect` is offline and static only.
 - The AppImage inspector/diff are not a sandbox or signature verifier; file extraction runs the
   artifact's native runtime (use `--app-dir` for zero execution), `appimage diff` is a static
-  comparison of two inspection reports, and static markers are not proof of runtime behavior.
+  comparison of two inspection reports (artifact or saved `.json` baseline — saved reports are
+  bounded/sanitized untrusted data that can fake data but never execute code), and static markers
+  are not proof of runtime behavior.
 - Model/reasoning pickers are not automated; Freebuff uses the user's saved/default model.
 - ACP v1 only; no native `freebuff --acp` (not shipped upstream in `freebuff@0.2.39`).
 - No tool-call cards, host MCP server forwarding, images/audio/embedded context, slash-command
@@ -162,12 +167,16 @@ Copy an example and replace placeholder paths:
   independent verification of `appimage diff`.
 - [docs/verification/v0.4.0-release-tooling.md](docs/verification/v0.4.0-release-tooling.md) —
   verification record for diff policy flags, `verify:release`, and CodeQL.
+- [docs/verification/v0.5.0-baseline-diff.md](docs/verification/v0.5.0-baseline-diff.md) —
+  verification record for saved-report baseline inputs (lead-run; Pi/Capy unavailable).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
+- [docs/runbooks/release.md](docs/runbooks/release.md) — step-by-step release runbook.
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
-- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.4.0.md](docs/release-notes-v0.4.0.md) ·
+- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.5.0.md](docs/release-notes-v0.5.0.md) ·
+  [docs/release-notes-v0.4.0.md](docs/release-notes-v0.4.0.md) ·
   [docs/release-notes-v0.3.1.md](docs/release-notes-v0.3.1.md) ·
   [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md) ·
   [docs/release-notes-v0.2.1.md](docs/release-notes-v0.2.1.md) ·

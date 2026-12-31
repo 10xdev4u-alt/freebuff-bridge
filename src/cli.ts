@@ -15,7 +15,7 @@ Usage:
   freebuff-bridge appimage inspect <AppImage|AppDir> [options]
                                       Offline static inspection of a Freebuff Desktop AppImage
   freebuff-bridge appimage diff <before> <after> [options]
-                                      Compare two Desktop AppImages/AppDirs offline
+                                      Compare Desktop AppImages/AppDirs or saved inspect reports offline
   freebuff-bridge --help              Show this help
   freebuff-bridge --version           Print the version
 

@@ -213,5 +213,8 @@ No test reads the real config dir or needs a signed-in Freebuff account.
   clean-room report for `appimage diff`.
 - [v0.4.0 release tooling verification](verification/v0.4.0-release-tooling.md) — lead + Pi-comment
   record for diff policy flags, `verify:release`, and CodeQL.
+- [v0.5.0 baseline diff verification](verification/v0.5.0-baseline-diff.md) — lead record for
+  saved-report baselines and parse-error hardening (Pi/Capy unavailable).
+- [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
