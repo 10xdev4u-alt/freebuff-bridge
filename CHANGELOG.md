@@ -51,6 +51,15 @@ bridge/MCP/ACP behavior, defaults, JSON schema and guardrails are unchanged.
   made the raw HTML coverage pattern case-insensitive (`/i`) so it matches upper/lower-case tags;
   cleared the open high alert #3 reported on dev push `446d877`; dev push `46b71b5` CodeQL
   analysis `2523532607` reports 0 results.
+- **v0.9.0 release PR review hardening** (`#150`, PR #151): workflow permissions audit now inspects
+  only workflow/job declarations (ignores `permissions` keys in `env`/`with`/steps), traverses
+  flow-style job mappings (inline/next-line/`jobs: {...}`) and rejects `write-all` there, unquotes
+  scalar `read-all`/`write-all`, collects multiline flow mappings, and rejects flow entries missing
+  an access value; Dependabot audit accepts same-indent block sequences under `updates:` and
+  rejects nested mappings that are not the direct update sequence. Markdown fuzz collision test
+  no longer adds unique prefixes, skips duplicate raw inputs and adds `&`/`a&amp;`/`aamp;` collision
+  pairs. Docs corrected (unmodeled YAML may go undetected; scope names checked for spelling only)
+  and duplicate README/architecture v0.9.0 verification links removed.
 
 ### Verification
 
@@ -61,7 +70,7 @@ bridge/MCP/ACP behavior, defaults, JSON schema and guardrails are unchanged.
   `ci.action_pins` 5 uses / 2 workflows, `ci.workflow_triggers`, `ci.workflow_permissions`
   least-privilege in 2 workflows, `ci.dependabot` version 2 + npm/github-actions target dev;
   3 commands, 4 pack, 4 AppImage); 44 markdown files link-checked; pack
-  `freebuff-bridge-0.9.0.tgz` 62 files (~136 KB packed, ~605 KB unpacked);
+  `freebuff-bridge-0.9.0.tgz` 62 files (~138 KB packed, ~623 KB unpacked);
   real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #142 (`de5a2b3`, CI
   `53025162510`), dev push `0c9fca0` (CI `53025587718`, CodeQL `53025587846`, analysis

@@ -426,6 +426,11 @@ test('workflow permissions audit enforces least privilege and ignores decoys', (
     ['quoted keys', '"permissions":\n  "contents": "read"'],
     ['comments', 'permissions: # least privilege\n  contents: read # only read'],
     ['flow read mapping', 'permissions: { contents: read, issues: none }'],
+    ['quoted read-all', 'permissions: "read-all"'],
+    ['single-quoted read-all', "permissions: 'read-all'"],
+    ['multiline flow read mapping', 'permissions: {\n  contents: read,\n  issues: none\n}'],
+    ['next-line flow mapping', 'permissions:\n  { contents: read }'],
+    ['top-level env permissions ignored', 'permissions: {}\nenv:\n  permissions: arbitrary-value'],
   ] as const) {
     const result = audit(top);
     assert.equal(result.ok, true, `${label}: ${result.detail}`);
@@ -445,6 +450,55 @@ test('workflow permissions audit enforces least privilege and ignores decoys', (
   const mixedResult = check(runStaticReleaseChecks(mixedJobs), 'ci.workflow_permissions');
   assert.equal(mixedResult.ok, true, mixedResult.detail);
   assert.equal(mixedResult.detail, 'least-privilege permissions in 2 workflow(s)');
+
+  // permissions keys inside env/with mappings are data, not declarations.
+  const jobEnvPermissions = audit('permissions: read-all', '    env:\n      permissions: write-all\n');
+  assert.equal(jobEnvPermissions.ok, true, jobEnvPermissions.detail);
+  const withRoot = makeFixture();
+  writeFile(
+    withRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n        with:\n          permissions: arbitrary-value`,
+  );
+  const withResult = check(runStaticReleaseChecks(withRoot), 'ci.workflow_permissions');
+  assert.equal(withResult.ok, true, withResult.detail);
+
+  // Flow-style job mappings are traversed for job-level permissions.
+  const flowJob = (jobBody: string, top = 'permissions:\n  contents: read'): ReleaseCheck => {
+    const root = makeFixture();
+    writeFile(root, '.github/workflows/ci.yml', `name: CI\non: [push]\n${top}\njobs:\n  test: ${jobBody}`);
+    return check(runStaticReleaseChecks(root), 'ci.workflow_permissions');
+  };
+  const flowJobWrite = flowJob('{runs-on: ubuntu-latest, permissions: write-all, steps: [{run: echo ok}]}');
+  assert.equal(flowJobWrite.ok, false);
+  assert.match(flowJobWrite.detail, /write-all is forbidden/);
+  const flowJobNarrow = flowJob(
+    '{runs-on: ubuntu-latest, permissions: {contents: read, security-events: write}, steps: [{run: echo ok}]}',
+  );
+  assert.equal(flowJobNarrow.ok, true, flowJobNarrow.detail);
+  const flowJobEnv = flowJob(
+    '{runs-on: ubuntu-latest, env: {permissions: arbitrary-value}, permissions: read-all, steps: [{run: echo ok}]}',
+    'permissions: {}',
+  );
+  assert.equal(flowJobEnv.ok, true, flowJobEnv.detail);
+  const flowJobsMap = makeFixture();
+  writeFile(
+    flowJobsMap,
+    '.github/workflows/ci.yml',
+    'name: CI\non: [push]\npermissions: {}\njobs: { test: { runs-on: ubuntu-latest, permissions: write-all, steps: [{ run: echo ok }] } }',
+  );
+  const flowJobsResult = check(runStaticReleaseChecks(flowJobsMap), 'ci.workflow_permissions');
+  assert.equal(flowJobsResult.ok, false);
+  assert.match(flowJobsResult.detail, /write-all is forbidden/);
+  const nextLineFlowJob = makeFixture();
+  writeFile(
+    nextLineFlowJob,
+    '.github/workflows/ci.yml',
+    'name: CI\non: [push]\npermissions: {}\njobs:\n  test:\n    {runs-on: ubuntu-latest, permissions: write-all, steps: [{run: echo ok}]}',
+  );
+  const nextLineFlowResult = check(runStaticReleaseChecks(nextLineFlowJob), 'ci.workflow_permissions');
+  assert.equal(nextLineFlowResult.ok, false);
+  assert.match(nextLineFlowResult.detail, /write-all is forbidden/);
 
   // Comments and block scalar script bodies cannot smuggle forbidden permissions.
   const scriptRoot = makeFixture();
@@ -470,6 +524,11 @@ test('workflow permissions audit enforces least privilege and ignores decoys', (
     ['invalid scalar', 'permissions: read', '', /permissions must be a mapping/],
     ['malformed block entry', 'permissions:\n  contents:', '', /malformed permission entry/],
     ['job-level invalid access', 'permissions:\n  contents: read', '    permissions:\n      actions: admin\n', /invalid scope or access/],
+    ['quoted write-all', 'permissions: "write-all"', '', /write-all is forbidden/],
+    ['multiline flow write scope', 'permissions: {\n  contents: write\n}', '', /top-level permission contents must be read or none/],
+    ['missing flow access', 'permissions: { contents: read, missing-colon }', '', /invalid scope or access/],
+    ['unclosed multiline flow mapping', 'permissions: {\n  contents: read', '', /malformed permissions flow mapping/],
+    ['job-level quoted write-all', 'permissions:\n  contents: read', '    permissions: "write-all"\n', /write-all is forbidden/],
   ] as const) {
     const result = audit(top, extra);
     assert.equal(result.ok, false, `${label} must fail`);
@@ -543,6 +602,17 @@ updates:
   assert.equal(yamlExt.ok, true, yamlExt.detail);
   assert.match(yamlExt.detail, /\.github\/dependabot\.yaml: version 2/);
 
+  const sameIndent = audit(`version: 2
+updates:
+- package-ecosystem: npm
+  directory: /
+  target-branch: dev
+- package-ecosystem: github-actions
+  directory: /
+  target-branch: dev
+`);
+  assert.equal(sameIndent.ok, true, sameIndent.detail);
+
   const missing = audit();
   assert.equal(missing.ok, false);
   assert.match(missing.detail, /missing \.github\/dependabot\.yml/);
@@ -567,6 +637,7 @@ updates:
     ['missing target branch', 'version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n  - package-ecosystem: npm\n    directory: /\n', /updates entry github-actions missing target-branch: dev/],
     ['wrong target branch', valid.replaceAll('target-branch: dev', 'target-branch: main'), /target-branch must be dev \(got main\)/],
     ['unexpected updates content', 'version: 2\nupdates:\n  package-ecosystem: npm\n  target-branch: dev\n', /updates must be a sequence of mappings/],
+    ['nested updates mapping', 'version: 2\nupdates:\n  nested:\n    - package-ecosystem: npm\n      target-branch: dev\n    - package-ecosystem: github-actions\n      target-branch: dev\n', /updates must be a sequence of mappings/],
   ] as const) {
     const result = audit(text);
     assert.equal(result.ok, false, `${label} must fail`);

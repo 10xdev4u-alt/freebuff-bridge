@@ -445,6 +445,11 @@ test('Markdown fuzz: diff cells keep scalar types, spaces, markers and backslash
     '1',
     'true',
     '',
+    '&',
+    'a&amp;',
+    'aamp;',
+    'a&b',
+    'ab',
     'plain',
     'a b',
     'a  b',
@@ -472,6 +477,11 @@ test('Markdown fuzz: diff cells keep scalar types, spaces, markers and backslash
   assert.equal(rendered.get('"(absent)"'), '(absent)');
   assert.equal(rendered.get('"yes"'), 'yes');
   assert.equal(rendered.get('""'), '');
+  assert.equal(rendered.get('"&amp;"'), '&');
+  assert.equal(rendered.get('"a&amp;amp;"'), 'a&amp;');
+  assert.equal(rendered.get('"aamp;"'), 'aamp;');
+  assert.equal(rendered.get('"a&amp;b"'), 'a&b');
+  assert.equal(rendered.get('"ab"'), 'ab');
   assert.equal(rendered.get('"a&#9251;b"'), 'a b');
   assert.equal(rendered.get('"a&#9251;&#9251;b"'), 'a  b');
   assert.equal(rendered.get('"a&#92;␣b"'), 'a\u2423b');
@@ -479,16 +489,23 @@ test('Markdown fuzz: diff cells keep scalar types, spaces, markers and backslash
   assert.equal(rendered.get('"a&#92;&#92;&#92;&#92;b"'), 'a\\\\b');
 
   // Randomized distinct strings over the tricky alphabet stay distinct after escaping.
+  // No unique prefix is added: sanitization/escaping must preserve the actual content, so
+  // distinct raw strings (without leading/trailing whitespace) must yield distinct cells.
   const rand = mulberry32(0x5eedf00d);
-  const alphabet = ['a', 'b', ' ', '  ', '\u2423', '\\', '|', '`', '@', '<', '>', ':', '/', '&', 'www.', 'http://'];
-  const seen = new Set<string>();
-  for (let i = 0; i < 60; i += 1) {
-    let value = `v${i}:`;
+  const alphabet = ['a', 'b', ' ', '  ', '\u2423', '\\', '|', '`', '@', '<', '>', ':', '/', '&', 'amp;', ';', 'www.', 'http://'];
+  const rawSeen = new Set<string>();
+  const cellSeen = new Set<string>();
+  let attempts = 0;
+  while (rawSeen.size < 60 && attempts < 2000) {
+    attempts += 1;
+    let value = '';
     const parts = 1 + Math.floor(rand() * 6);
     for (let j = 0; j < parts; j += 1) value += pick(rand, alphabet);
+    if (value !== value.trim() || rawSeen.has(value)) continue;
+    rawSeen.add(value);
     const cell = beforeCell(value);
-    assert.equal(seen.has(cell), false, `randomized collision for ${JSON.stringify(value)} -> ${cell}`);
-    seen.add(cell);
+    assert.equal(cellSeen.has(cell), false, `randomized collision for ${JSON.stringify(value)} -> ${cell}`);
+    cellSeen.add(cell);
     assert.equal(CONTROL_OR_BIDI.test(cell), false, `raw control/bidi in cell for ${JSON.stringify(value)}`);
     assert.equal(cell.includes('@'), false, `raw @ in cell for ${JSON.stringify(value)}`);
     assert.doesNotMatch(cell, /https?:\/\//i, `raw http(s) URL in cell for ${JSON.stringify(value)}`);
@@ -496,4 +513,5 @@ test('Markdown fuzz: diff cells keep scalar types, spaces, markers and backslash
     const withoutStaticWbr = cell.replaceAll('&#64;<wbr>', '');
     assert.equal(/[<>]/.test(withoutStaticWbr), false, `raw angle bracket in cell for ${JSON.stringify(value)}`);
   }
+  assert.equal(rawSeen.size, 60, 'expected 60 distinct randomized fuzz strings');
 });
