@@ -49,10 +49,11 @@ changes; defaults, diff JSON schema and Freebuff guardrails are unchanged.
 - Readiness: `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs green locally
   (pre-existing Node 24 flake addressed by #118; no production code changed).
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
-  (`3d1a575`), #123 (`ae7d744`) and #126; `dev` pushes `56f5d65` (CI `52921378892`, CodeQL
-  `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`), `dec837e` (CI `52927055414`,
-  CodeQL `52927055433`) and the PR #126 merge are green. Release PR #124 final head checks and
-  `main` push CI + CodeQL are recorded on the release PR before tagging; CodeQL analyses 0 results.
+  (`3d1a575`), #123 (`ae7d744`) and #126 (`5c1af53`, CI `52934667880`); `dev` pushes `56f5d65`
+  (CI `52921378892`, CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`) and
+  `dec837e` (CI `52927055414`, CodeQL `52927055433`) green. PR #126 merge-commit checks and release
+  PR #124 final head/main push CI + CodeQL are recorded on PR #124 before tagging; CodeQL analyses
+  0 results.
 - **Capy availability:** paired-device doctor OK (API/device/linked `/tmp`), but review delegations
   for PR #117 (round 3), #120, #121 and #126 timed out — no Capy verdict is claimed for v0.7.0 PRs.
 - **Pi / Codex availability:** Pi provider auth failed twice (401) and Codex hit its per-user daily

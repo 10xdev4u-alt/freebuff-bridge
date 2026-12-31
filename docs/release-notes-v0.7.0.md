@@ -132,7 +132,7 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   suite 22, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
   `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` →
   exit 0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage); 40 markdown files
-  link-checked. Pack `freebuff-bridge-0.7.0.tgz`: **62 files**, 127,066 bytes packed (564,569 bytes unpacked); no `src/`,
+  link-checked. Pack `freebuff-bridge-0.7.0.tgz`: **62 files**, 127,093 bytes packed (564,590 bytes unpacked); no `src/`,
   `test/`, or `node_modules/`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers; real `appimage diff <same> --markdown` prints
@@ -141,10 +141,10 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
 - **Cancellation readiness:** `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs
   green locally; grace-expiry fallback covered deterministically.
 - **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
-  (`3d1a575`), #123 (`ae7d744`) and #126; `dev` pushes `56f5d65` (CI `52921378892`, CodeQL
-  `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`), `dec837e` (CI `52927055414`,
-  CodeQL `52927055433`) and the PR #126 merge are green. Release PR #124 final head checks and
-  `main` push CI + CodeQL run IDs are recorded on the release PR before tagging; CodeQL analyses 0
+  (`3d1a575`), #123 (`ae7d744`) and #126 (`5c1af53`, CI `52934667880`); `dev` pushes `56f5d65` (CI
+  `52921378892`, CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`) and
+  `dec837e` (CI `52927055414`, CodeQL `52927055433`) green. PR #126 merge-commit checks and release
+  PR #124 final head/main push run IDs are recorded on PR #124 before tagging; CodeQL analyses 0
   results.
 - **Review follow-up (PR #124):** CodeRabbit (3 minor: string/primitive collision, 180-char
   truncation of differing values, bare URL autolinks) and reviewer comments (escape `side.kind` and
