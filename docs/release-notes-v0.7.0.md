@@ -39,9 +39,10 @@ Safety and behavior:
 - **String values are quoted:** `true` prints `yes` while string `"yes"` prints `"yes"`; `null`
   prints `(absent)` while string `"(absent)"` prints `"(absent)"`; empty string prints `""`;
   numbers vs numeric strings stay distinct.
-- **Whitespace is visible in strings:** every space in a change string renders as an open-box marker
-  (`␣`, `&#9251;`), so `"a  b"` vs `"a b"` remains visibly different instead of collapsing in
-  Markdown/HTML.
+- **Whitespace/escapes are visible and injective in strings:** space renders as open-box `␣`
+  (`&#9251;`), a literal `␣` as `\␣`, and a literal backslash as `\\`, so `"a  b"` vs `"a b"`,
+  `"a b"` vs literal `"a␣b"`, and `x\y` vs `x\\y` remain distinguishable through Markdown/HTML
+  rendering.
 - **Long differences preserved:** change values keep the sanitized diff-value limits (up to 600
   characters) instead of an earlier 180-character Markdown cutoff, so differences near the end of
   valid values remain visible; side sources use the 500-character sanitized limit and identity
@@ -88,13 +89,15 @@ Tests (AppImage suite 20 → 22; total 121): GFM table validation, hostile value
 `<img>`, pipes, backticks, emphasis/brackets, backslash/newline, bidi/ANSI, email, bare URLs/www,
 prerelease identity `0.7.0-beta`), table column parity including injected `kind`/warning levels, no
 raw controls/HTML/links/`@` leakage, boolean/null/number/string collisions, visible whitespace
-runs (`a␣␣b` vs `a␣b`), case-only `WWW.`/`www.` changes, email-like value neutralization, long
-differing suffix preservation, no-change/SAME, failed inspection exit 1 with FAILED Markdown,
-saved-report baseline with policy exit 3, and `--json --markdown` usage error. GitHub GFM render
-check: **0 anchors, 0 raw `<script>`**, literal URLs/quotes/emails/prerelease versions, visible
-whitespace difference, 12 rows across 4 tables. Release-PR #124 review findings (two rounds:
-CodeRabbit + reviewer comments on enum escaping, type collisions, truncation, bare URLs, visible
-whitespace, `WWW.` case, `@` mailto autolinks) were all fixed in #125/PR #126 and #127/PR #128.
+runs (`a␣␣b` vs `a␣b`), spaces vs literal `␣` (`a␣b` vs `a\␣b`), single vs double backslash,
+case-only `WWW.`/`www.` changes, email-like value neutralization, long differing suffix
+preservation, no-change/SAME, failed inspection exit 1 with FAILED Markdown, saved-report baseline
+with policy exit 3, and `--json --markdown` usage error. GitHub GFM render check: **0 anchors, 0 raw
+`<script>`**, literal URLs/quotes/emails/prerelease versions, distinct whitespace/marker/backslash
+cells, 14 rows across 4 tables. Release-PR #124 review findings (three rounds: CodeRabbit +
+reviewer comments on enum escaping, type collisions, truncation, bare URLs, visible whitespace,
+`WWW.` case, `@` mailto autolinks, literal `␣` collision) were all fixed in #125/PR #126,
+#127/PR #128 and #129/PR #130.
 
 ### 2. Cancellation test stabilization and grace-expiry coverage (#118)
 
@@ -140,7 +143,7 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
   suite 22, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
   `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` →
   exit 0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage); 40 markdown files
-  link-checked. Pack `freebuff-bridge-0.7.0.tgz`: **62 files**, 127,801 bytes packed (566,311 bytes unpacked); no `src/`,
+  link-checked. Pack `freebuff-bridge-0.7.0.tgz`: **62 files**, 128,116 bytes packed (567,073 bytes unpacked); no `src/`,
   `test/`, or `node_modules/`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers; real `appimage diff <same> --markdown` prints
@@ -149,22 +152,25 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
 - **Cancellation readiness:** `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs
   green locally; grace-expiry fallback covered deterministically.
 - **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
-  (`3d1a575`), #123 (`ae7d744`), #126 (`5c1af53`, CI `52934667880`) and #128 (`31ec3c3`, CI
-  `52943844728`); `dev` pushes `56f5d65` (CI `52921378892`, CodeQL `52921378880`), `45786ce` (CI
-  `52924851404`, CodeQL `52924851433`), `dec837e` (CI `52927055414`, CodeQL `52927055433`) and
-  `f5fa722` (CI `52936116031`, CodeQL `52936116027`) green. PR #128 merge-commit checks and release
-  PR #124 final head/main push run IDs are recorded on PR #124 before tagging; CodeQL analyses 0
-  results.
+  (`3d1a575`), #123 (`ae7d744`), #126 (`5c1af53`, CI `52934667880`), #128 (`31ec3c3`, CI
+  `52943844728`) and #130 (`dac131a`, CI `52990183872`); `dev` pushes `56f5d65` (CI
+  `52921378892`, CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`),
+  `dec837e` (CI `52927055414`, CodeQL `52927055433`), `f5fa722` (CI `52936116031`, CodeQL
+  `52936116027`) and `eb573f7` (CI `52948999537`, CodeQL `52948999530`) green. PR #130
+  merge-commit checks and release PR #124 final head/main push run IDs are recorded on PR #124
+  before tagging; CodeQL analyses 0 results.
 - **Review follow-up (PR #124):** round 1 — CodeRabbit (3 minor: string/primitive collision,
   180-char truncation of differing values, bare URL autolinks) and reviewer comments (escape
   `side.kind` and `warning.level`) fixed in #125/PR #126; round 2 — CodeRabbit (3 minor: visible
   whitespace differences, preserve `www.` case, identity `@` mailto autolinks with prerelease
-  versions) fixed in #127/PR #128. Tests/AppImage suite expanded to 22; GitHub GFM renderer check
-  produced 0 anchors / 0 raw `<script>` with literal URLs/quotes/emails and visible `␣` spaces. No
-  Capy verdict for follow-ups (delegations timed out).
+  versions) fixed in #127/PR #128; round 3 — CodeRabbit (1 minor: literal `␣` vs space collision)
+  fixed in #129/PR #130 with injective encoding (space→`␣`, literal `␣`→`\␣`, backslash→`\\`).
+  Tests/AppImage suite remain 22; GitHub GFM renderer check produced 0 anchors / 0 raw `<script>`
+  with literal URLs/quotes/emails and distinct whitespace/marker/backslash cells. No Capy verdict
+  for follow-ups (delegations timed out).
 - **Capy availability (honest):** paired-device doctor reported API/device/linked folders OK, but
-  Capy review delegations for PR #117 (round 3), #120, #121, #126 and #128 timed out — **no Capy
-  verdict is claimed for v0.7.0 PRs**.
+  Capy review delegations for PR #117 (round 3), #120, #121, #126, #128 and #130 timed out — **no
+  Capy verdict is claimed for v0.7.0 PRs**.
 - **Pi / Codex availability (honest):** Pi provider auth failed twice (`401`, no Nous Portal
   access token); Codex hit its per-user daily cap (`$0.50`). No Pi/Codex verdict is claimed;
   verification is lead-run with hosted CI:

@@ -239,16 +239,19 @@ rendered text stays literal:
   so GFM's email autolink rule cannot turn identity cells such as
   `@codebuff/freebuff-desktop@0.7.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
   rendered text still shows `@`.
-- **Whitespace in change values:** strings are double-quoted and every space is shown as a visible
-  open-box marker (`␣`, emitted as `&#9251;`), so `"a  b"` and `"a b"` render as `"a␣␣b"` vs
-  `"a␣b"` and cannot collapse to the same text in Markdown or HTML.
+- **Whitespace/escapes in change values:** strings are double-quoted and encoded injectively:
+  space → visible open-box `␣` (`&#9251;`), a literal U+2423 `␣` → `\␣`, and a literal backslash
+  `\` → `\\`. Thus `"a b"` renders `"a␣b"`, literal `"a␣b"` renders `"a\␣b"`, `x\y` renders
+  `"x\\y"`, and `"a  b"` renders `"a␣␣b"` — whitespace runs, markers, and escape characters stay
+  unambiguous in Markdown and HTML.
 
 This was checked against GitHub's GFM renderer with a hostile sample (prerelease identity,
-URLs/`www.`, spaces, email-like values, `<script>`, pipes/backticks): **0 anchors, 0 raw
-`<script>`**, literal URLs/quotes/emails in cells, visible `␣` whitespace difference, and 12 table
-rows across 4 tables. The raw Markdown source therefore looks entity/tag-encoded (file names with
-`_`, `|`, URLs, `@` show `&#…;`/`<wbr>`), while rendered Markdown shows the literal characters and
-table/HTML/link injection is prevented.
+URLs/`www.`, spaces, space-vs-literal-`␣`, single/double backslash, email-like values,
+`<script>`, pipes/backticks): **0 anchors, 0 raw `<script>`**, literal URLs/quotes/emails in
+cells, distinct `"a␣b"` vs `"a\␣b"` / `"x\\y"` vs `"x\\\\y"`, and 14 table rows across 4 tables.
+The raw Markdown source therefore looks entity/tag-encoded (file names with `_`, `|`, URLs, `@`
+show `&#…;`/`<wbr>`), while rendered Markdown shows the literal characters and table/HTML/link
+injection is prevented.
 
 ### Policy flags (`--fail-on-change`, `--fail-on-signal`)
 
