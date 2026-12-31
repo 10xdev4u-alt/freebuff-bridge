@@ -292,3 +292,24 @@ blocked:
 - **Pi / Codex unavailable:** Pi auth failed twice (401), Codex daily cap; no Pi verdict claimed.
   Lead verification record:
   [verification/v0.6.0-ci-fuzz-threat-model.md](verification/v0.6.0-ci-fuzz-threat-model.md).
+
+### v0.7.0 release gate (2026-12-31, Markdown diff summaries + cancel reliability)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **31 pass / 0 fail** (20 static incl. `ci.action_pins` 5 uses / 2 workflows +
+  `ci.workflow_triggers`, 3 commands, 4 pack, 4 AppImage); tests **120/120** (AppImage 21, bridge 12,
+  release-check 6, fuzz 3, examples 3); 40 markdown files link-checked; pack
+  `freebuff-bridge-0.7.0.tgz` 62 files (126,280 B packed, 562,253 B unpacked); real 0.0.213 inspect/diff-vs-self
+  clean, SHA-256 unchanged, no temp leftovers; real `appimage diff <same> --markdown` prints SAME
+  summary and `--json --markdown` exits 2.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #120 (`47d53d4`), PR #121
+  (`3d1a575`), release-prep PR #123 and release PR `dev → main`; `dev` pushes `56f5d65` (CI
+  `52921378892`, CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`) and the
+  release-prep merge are green; `main` push CI + CodeQL evidence is recorded on the release PR
+  before tagging; CodeQL analyses 0 results.
+- **Cancellation flake:** pre-existing Node 24 race on PR #117 (`'exited' !== 'ready'`) fixed in
+  #118/PR #120 by raising ready-path test grace to 1 s and adding deterministic grace-expiry test;
+  bridge suite 12/12, 10/10 local stress runs.
+- **Capy/Pi/Codex unavailable:** Capy doctor OK but review delegations for #117/#120/#121 timed out
+  (no verdict claimed); Pi auth 401 twice; Codex daily cap. Lead verification record:
+  [verification/v0.7.0-markdown-diff-cancel.md](verification/v0.7.0-markdown-diff-cancel.md).
