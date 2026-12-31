@@ -386,6 +386,13 @@ blocked:
   `53042556058` + CodeQL `53042556040`, analysis `2523922208` 0 results; Pi APPROVE). Automatic
   re-review was rate-limited (Run ID `fe825014-eb81-445e-bb31-09a204ab7284`); stale review dismissed
   with recorded justification after fixes were verified.
+- **Release record:** annotated tag `v0.9.0` (`d96e049…`) → `8ce5222`; GitHub Release latest
+  published 2026-12-31T21:54:17Z; `main` push CI `53044058948` + CodeQL `53044059037` green,
+  analysis `2523966440` 0 results, 0 open alerts; `dev` synced to `main` (`8ce5222`); milestone #11
+  closed; 0 open issues/PRs. Post-release Pi clean-room verification in a fresh `/tmp` clone —
+  **APPROVE**: tag/heads/release PASS, `npm ci`/typecheck, 126/126 tests, 22/22 static (44
+  markdown links), release-check+markdown-fuzz 10/10, pack 62 files 137,771 B / 622,927 B match,
+  full `--appimage` 33/33, review fixes verified; tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #142 (APPROVE:
   124/124 tests, 22/22 static, adversarial probes found no fail-open bypass), PR #143 (APPROVE:
