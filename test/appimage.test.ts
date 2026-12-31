@@ -817,7 +817,7 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
   before.identity.main = `${'a'.repeat(180)}X https://evil.test/x www.evil.test`;
   after.identity.main = `${'a'.repeat(180)}Y https://good.test/y`;
-  after.identity.version = '0.7.0-beta';
+  after.identity.version = '0.8.0-beta';
   before.buildInfo = {
     flag: true,
     absent: null,
@@ -843,7 +843,7 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const diff = diffAppImageReports(before, after);
   const md = formatAppImageDiffMarkdown(diff);
 
-  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.7\.0-beta/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.8\.0-beta/);
   assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>9\.9\.9-test/);
   assert.match(md, /\| buildInfo\.contact \| "foo&#64;<wbr>1\.2\.3-beta" \| "bar&#64;<wbr>2\.3\.4-rc" \| no \|/);
   assert.doesNotMatch(md, /@/, 'all @ characters are entity-encoded with a word-break separator to prevent mailto autolinks');
