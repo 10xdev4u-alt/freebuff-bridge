@@ -223,6 +223,12 @@ No test reads the real config dir or needs a signed-in Freebuff account.
   unavailable; CodeRabbit approved after three rounds).
 - [v0.8.0 Markdown inspect verification](verification/v0.8.0-markdown-inspect.md) — lead-run record
   for `appimage inspect --markdown` (Capy/Pi/Codex unavailable).
+- [v0.9.0 CI audit/Markdown fuzz verification](verification/v0.9.0-ci-audit-markdown-fuzz.md) —
+  lead-run + Pi active review record for least-privilege workflow/Dependabot audits, deterministic
+  Markdown fuzz tests, and the CodeQL `js/bad-tag-filter` fix.
+- [v0.9.0 CI audit/Markdown fuzz verification](verification/v0.9.0-ci-audit-markdown-fuzz.md) —
+  lead + Pi active review record for workflow permission/Dependabot audits, Markdown fuzz tests
+  and CodeQL alert fix.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).

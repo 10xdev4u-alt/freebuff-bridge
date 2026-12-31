@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.9.0] — 2027-01-01
+
+Ninth preview: hardens CI supply-chain checks and Markdown report validation with no CLI/runtime
+behavior changes. `verify:release` now audits workflow least-privilege permissions and Dependabot
+config (static checks 20 → 22, full gate 31 → 33), and deterministic fuzz tests lock in the safe
+GitHub-flavored Markdown escaping invariants for `appimage inspect/diff --markdown`. Core
+bridge/MCP/ACP behavior, defaults, JSON schema and guardrails are unchanged.
+
 ### Added
 
 - **CI least-privilege + Dependabot audits in `verify:release`** (`#140`): two new static checks.
@@ -39,9 +47,38 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Fixed
 
-- **CodeQL `js/bad-tag-filter` in Markdown fuzz coverage regex** (`#145`): made the raw HTML
-  coverage pattern case-insensitive (`/i`) so it matches upper/lower-case tags; clears the open
-  high alert reported on dev push `446d877` so CodeQL returns 0 results.
+- **CodeQL `js/bad-tag-filter` in Markdown fuzz coverage regex** (`#145`, canonical #146, PR #147):
+  made the raw HTML coverage pattern case-insensitive (`/i`) so it matches upper/lower-case tags;
+  cleared the open high alert #3 reported on dev push `446d877`; dev push `46b71b5` CodeQL
+  analysis `2523532607` reports 0 results.
+
+### Verification
+
+- **126 automated tests** at release (AppImage 23, markdown-fuzz 2, release-check 8, bridge 12,
+  report-fuzz 3, examples 3, plus the remaining suites); typecheck/build clean. Markdown fuzz loop
+  asserted <300 ms; 32 seeded hostile report pairs plus all-fragment/enum-cast/>100-resource cases.
+- `npm run verify:release -- --appimage <0.0.213>` → exit 0, **33/33 checks** (22 static incl.
+  `ci.action_pins` 5 uses / 2 workflows, `ci.workflow_triggers`, `ci.workflow_permissions`
+  least-privilege in 2 workflows, `ci.dependabot` version 2 + npm/github-actions target dev;
+  3 commands, 4 pack, 4 AppImage); 44 markdown files link-checked; pack
+  `freebuff-bridge-0.9.0.tgz` 62 files (~136 KB packed, ~605 KB unpacked);
+  real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #142 (`de5a2b3`, CI
+  `53025162510`), dev push `0c9fca0` (CI `53025587718`, CodeQL `53025587846`, analysis
+  `2523405551` 0 results), PR #143 (`49517bd`, CI `53028022832`), dev push `446d877` (CI
+  `53028654621`, CodeQL `53028654555`; analysis `2523497073` had 1 result = high `js/bad-tag-filter`
+  alert #3), PR #147 (`d5e1e88`, CI `53029608180`) and dev push `46b71b5` (CI `53029873246`,
+  CodeQL `53029873407`, analysis `2523532607` **0 results**, alert #3 fixed). Release-prep PR and
+  release PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs (0 results) are
+  recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #142 (APPROVE:
+  typecheck, 124/124 tests, 22/22 static; adversarial probes found no fail-open bypass), PR #143
+  (APPROVE: clone at `49517bd`, npm ci 25 packages, 126/126 tests, 22/22 static, 3 deterministic
+  fuzz runs, docs accurate) and PR #147 (APPROVE: diff scope, npm ci, typecheck, markdown-fuzz
+  2/2, 22/22 static, 126/126 tests, minimal `/i` fix). Capy delegation still timed out and Codex
+  hit its daily cap — no verdict claimed from them. Post-release v0.8.0 Pi verification and README
+  wording fix remain recorded via #138/PR #139.
 
 ## [0.8.0] — 2026-12-31
 
