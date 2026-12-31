@@ -325,3 +325,20 @@ blocked:
   #117/#120/#121/#126/#128/#130 timed out (no verdict claimed); Pi auth 401 twice; Codex daily cap.
   Lead verification record:
   [verification/v0.7.0-markdown-diff-cancel.md](verification/v0.7.0-markdown-diff-cancel.md).
+
+### v0.8.0 release gate (2026-12-31, Markdown inspect summaries)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage); tests **122/122** (AppImage 23,
+  bridge 12, release-check 6, fuzz 3, examples 3); 40 markdown files link-checked; pack
+  `freebuff-bridge-0.8.0.tgz` 62 files (130,384 B packed, 580,059 B unpacked); real 0.0.213 inspect/diff-vs-self
+  clean, SHA-256 unchanged, no temp leftovers; real `appimage inspect <0.0.213> --markdown` prints
+  safe Field/Markers/Resources tables with `&#64;<wbr>` identity/URL entities and `--json --markdown`
+  exits 2.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #132 (`666439e`, CI
+  `52998181554`); `dev` push `f61c0f4` (CI `52998552459`, CodeQL `52998552492`) green; release-prep
+  PR #134 and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence recorded on
+  the release PR before tagging; CodeQL analyses 0 results.
+- **Capy/Pi/Codex unavailable:** Capy doctor OK but PR #132 delegation timed out (no verdict
+  claimed); Pi auth 401 twice; Codex daily cap. Lead verification record:
+  [verification/v0.8.0-markdown-inspect.md](verification/v0.8.0-markdown-inspect.md).

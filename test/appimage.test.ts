@@ -13,6 +13,7 @@ import {
   diffAppImages,
   formatAppImageDiffMarkdown,
   formatAppImageDiffReport,
+  formatAppImageMarkdown,
   formatAppImageReport,
   inspectAppDir,
   inspectAppImage,
@@ -395,6 +396,53 @@ async function runCli(args: string[]): Promise<{ code: number; stdout: string; s
   }
 }
 
+test('formatAppImageMarkdown emits safe GFM tables for hostile reports', async () => {
+  const dir = makeExtractedDir(fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-inspect-md-')));
+  const base = await inspectAppDir(dir);
+  const report: AppImageInspectReport = JSON.parse(JSON.stringify(base));
+  report.source = `${dir} https://evil.test/a www.evil.test <script>x</script> | \`tick\``;
+  report.identity.name = '@codebuff/freebuff-desktop';
+  report.identity.version = '0.8.0-beta';
+  report.identity.main = 'https://evil.test/main';
+  report.desktop = { name: 'Freebuff <b>|</b>', exec: 'AppRun --no-sandbox %U', appImageVersion: '0.8.0-beta' };
+  const beforeWarnings = [...report.warnings];
+  report.warnings = [...beforeWarnings, { level: 'warn', message: 'See https://evil.test/warn www.evil.test\nnext\u202e `x`' }];
+  report.buildInfo = { ...(report.buildInfo ?? {}), nested: { note: 'password=hunter2' } };
+  report.resources = [...report.resources, { path: 'resources/evil|pipe\u001b[31m', kind: 'file', size: 5 }];
+
+  const md = formatAppImageMarkdown(report);
+  assert.match(md, /^## Freebuff AppImage inspection/);
+  assert.match(md, /\*\*Result:\*\* OK · \*\*Kind:\*\* appdir · \*\*Warnings:\*\* \d+ · \*\*Markers:\*\* \d+\/9 present/);
+  assert.match(md, /\| Field \| Value \|/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.8\.0-beta/);
+  assert.match(md, /&lt;script&gt;x&lt;\/script&gt;/);
+  assert.match(md, /https&#58;\/\/evil\.test\/a www&#46;evil\.test/);
+  assert.match(md, /### Markers \(9\)/);
+  assert.match(md, /\| nativeAcpMarkers \| no \|/);
+  assert.match(md, /### Resources \(\d+\)/);
+  assert.match(md, /evil&#124;pipe/);
+  assert.match(md, /### Warnings \(\d+\)/);
+  assert.match(md, /https&#58;\/\/evil\.test\/warn www&#46;evil\.test next/);
+  assert.doesNotMatch(md, /<script|<b>/i);
+  assert.doesNotMatch(md, /https?:\/\//i);
+  assert.doesNotMatch(md, /\bwww\./i);
+  assert.doesNotMatch(md, /@/);
+  assert.doesNotMatch(md, /hunter2|\u202e|\u001b/);
+  // eslint-disable-next-line no-control-regex
+  const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/;
+  assert.equal(controls.test(md), false);
+  let expectedPipes: number | undefined;
+  for (const line of md.split('\n')) {
+    if (line.startsWith('|')) {
+      const pipes = (line.match(/\|/g) ?? []).length;
+      if (expectedPipes === undefined) expectedPipes = pipes;
+      assert.equal(pipes, expectedPipes, `inconsistent table row: ${line}`);
+    } else {
+      expectedPipes = undefined;
+    }
+  }
+});
+
 test('CLI appimage inspect supports --json, text, --app-dir, and strict usage errors', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-appimage-cli-'));
   const dir = makeExtractedDir(root);
@@ -411,6 +459,21 @@ test('CLI appimage inspect supports --json, text, --app-dir, and strict usage er
   assert.match(textRun.stdout, /Freebuff AppImage inspection/);
   assert.match(textRun.stdout, /nativeAcpMarkers=no/);
   assert.match(textRun.stdout, /result: OK/);
+
+  const markdownRun = await runCli(['appimage', 'inspect', dir, '--markdown']);
+  assert.equal(markdownRun.code, 0, markdownRun.stderr);
+  assert.equal(markdownRun.stderr, '');
+  assert.match(markdownRun.stdout, /^## Freebuff AppImage inspection/);
+  assert.match(markdownRun.stdout, /\*\*Result:\*\* OK · \*\*Kind:\*\* appdir · \*\*Warnings:\*\* 0 · \*\*Markers:\*\* \d+\/9 present/);
+  assert.match(markdownRun.stdout, /\| Field \| Value \|/);
+  assert.match(markdownRun.stdout, /\| Identity \| &#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>9\.9\.9-test/);
+  assert.match(markdownRun.stdout, /\| nativeAcpMarkers \| no \|/);
+  assert.match(markdownRun.stdout, /### Resources \(\d+\)/);
+
+  const markdownJsonConflict = await runCli(['appimage', 'inspect', dir, '--markdown', '--json']);
+  assert.equal(markdownJsonConflict.code, 2);
+  assert.equal(markdownJsonConflict.stdout, '');
+  assert.match(markdownJsonConflict.stderr, /--json and --markdown are mutually exclusive/);
 
   const missing = await runCli(['appimage', 'inspect', '--json']);
   assert.equal(missing.code, 2);
@@ -754,7 +817,7 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
   before.identity.main = `${'a'.repeat(180)}X https://evil.test/x www.evil.test`;
   after.identity.main = `${'a'.repeat(180)}Y https://good.test/y`;
-  after.identity.version = '0.7.0-beta';
+  after.identity.version = '0.8.0-beta';
   before.buildInfo = {
     flag: true,
     absent: null,
@@ -780,7 +843,7 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const diff = diffAppImageReports(before, after);
   const md = formatAppImageDiffMarkdown(diff);
 
-  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.7\.0-beta/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.8\.0-beta/);
   assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>9\.9\.9-test/);
   assert.match(md, /\| buildInfo\.contact \| "foo&#64;<wbr>1\.2\.3-beta" \| "bar&#64;<wbr>2\.3\.4-rc" \| no \|/);
   assert.doesNotMatch(md, /@/, 'all @ characters are entity-encoded with a word-break separator to prevent mailto autolinks');

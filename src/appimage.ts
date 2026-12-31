@@ -1268,7 +1268,7 @@ const MARKDOWN_ENTITIES: Record<string, string> = {
   ']': '&#93;',
   '~': '&#126;',
   // Entity `@` plus a static word-break element breaks GFM email autolinks (incl. prerelease
-  // versions like `0.7.0-beta` or arbitrary `foo@1.2.3-beta` values) while rendering `@` normally.
+  // versions like `0.8.0-beta` or arbitrary `foo@1.2.3-beta` values) while rendering `@` normally.
   '@': '&#64;<wbr>',
 };
 
@@ -1310,6 +1310,83 @@ function formatMarkdownIdentity(identity: AppIdentity): string {
   // `@` (including this separator) becomes `&#64;<wbr>`, so GFM's email autolink rule cannot
   // treat `name@version` as a mailto link while the rendered identity still shows `@`.
   return `${escapeMarkdownCell(identity.name ?? '(unnamed)', 200)}&#64;<wbr>${escapeMarkdownCell(identity.version ?? '(unknown)', 80)}${main}`;
+}
+
+/**
+ * Render a GitHub-flavored Markdown inspection summary for CI job summaries/release notes.
+ * Uses the same hardened Markdown escaping/neutralization as the diff summary for every
+ * untrusted field, resource, warning, buildInfo JSON and enum-like cell.
+ */
+export function formatAppImageMarkdown(report: AppImageInspectReport): string {
+  const result = report.ok ? 'OK' : 'FAILED';
+  const presentMarkers = MARKER_ORDER.filter((key) => report.markers[key]).length;
+  const lines: string[] = [
+    '## Freebuff AppImage inspection',
+    '',
+    `**Result:** ${result} · **Kind:** ${escapeMarkdownCell(report.kind, 20)} · **Warnings:** ${report.warnings.length} · **Markers:** ${presentMarkers}/${MARKER_ORDER.length} present`,
+    '',
+    '| Field | Value |',
+    '| --- | --- |',
+    `| Source | ${escapeMarkdownCell(report.source, 500)} |`,
+    `| Kind | ${escapeMarkdownCell(report.kind, 20)} |`,
+    `| Result | ${result} |`,
+    `| Identity | ${formatMarkdownIdentity(report.identity)} |`,
+  ];
+  const desktopParts: string[] = [];
+  if (report.desktop?.name) desktopParts.push(`name: ${escapeMarkdownCell(report.desktop.name, 200)}`);
+  if (report.desktop?.exec) desktopParts.push(`exec: ${escapeMarkdownCell(report.desktop.exec, 300)}`);
+  if (report.desktop?.appImageVersion) desktopParts.push(`version: ${escapeMarkdownCell(report.desktop.appImageVersion, 80)}`);
+  if (desktopParts.length > 0) lines.push(`| Desktop | ${desktopParts.join(' · ')} |`);
+  if (report.appimage) {
+    const info = report.appimage;
+    const runtime = info.runtimeVersion ? ` · runtime ${escapeMarkdownCell(info.runtimeVersion, 120)}` : '';
+    lines.push(
+      `| AppImage | ${info.size} bytes · sha256 ${escapeMarkdownCell(info.sha256, 64)} · ELF ${info.elf ? 'yes' : 'no'} · magic ${info.appImageMagic ? 'yes' : 'no'}${runtime} |`,
+    );
+  }
+  if (report.sizes.appAsar !== undefined || report.hashes.appAsar !== undefined) {
+    const size = report.sizes.appAsar !== undefined ? `${report.sizes.appAsar} bytes` : 'size unknown';
+    const hash = report.hashes.appAsar ? ` · sha256 ${escapeMarkdownCell(report.hashes.appAsar, 64)}` : '';
+    lines.push(`| app.asar | ${size}${hash} |`);
+  }
+  if (report.sizes.orchestrator !== undefined || report.hashes.orchestrator !== undefined) {
+    const size = report.sizes.orchestrator !== undefined ? `${report.sizes.orchestrator} bytes` : 'size unknown';
+    const hash = report.hashes.orchestrator ? ` · sha256 ${escapeMarkdownCell(report.hashes.orchestrator, 64)}` : '';
+    lines.push(`| orchestrator.js | ${size}${hash} |`);
+  }
+  if (report.buildInfo) lines.push(`| Build info | ${escapeMarkdownCell(JSON.stringify(report.buildInfo), 600)} |`);
+  if (report.extractedDir) lines.push(`| Extracted | ${escapeMarkdownCell(report.extractedDir, 500)} (kept) |`);
+
+  lines.push('', `### Markers (${MARKER_ORDER.length})`, '', '| Marker | Present |', '| --- | --- |');
+  for (const key of MARKER_ORDER) lines.push(`| ${key} | ${report.markers[key] ? 'yes' : 'no'} |`);
+
+  lines.push('', `### Resources (${report.resources.length})`, '');
+  if (report.resources.length === 0) {
+    lines.push('No known resources found.', '');
+  } else {
+    lines.push('| Path | Kind | Size / Entries |', '| --- | --- | --- |');
+    for (const resource of report.resources.slice(0, 100)) {
+      const detail = resource.kind === 'dir' ? `${resource.entries ?? 'unknown'} entries` : resource.size !== undefined ? `${resource.size} bytes` : 'unknown';
+      lines.push(
+        `| ${escapeMarkdownCell(resource.path, 240)} | ${escapeMarkdownCell(resource.kind, 10)} | ${escapeMarkdownCell(detail, 40)} |`,
+      );
+    }
+    if (report.resources.length > 100) lines.push('', `… and ${report.resources.length - 100} more resources (see --json).`);
+    lines.push('');
+  }
+
+  if (report.warnings.length > 0) {
+    lines.push(`### Warnings (${report.warnings.length})`, '', '| Level | Message |', '| --- | --- |');
+    for (const warning of report.warnings) {
+      lines.push(`| ${escapeMarkdownCell(warning.level, 20)} | ${escapeMarkdownCell(warning.message, 650)} |`);
+    }
+    lines.push('');
+  }
+  lines.push(
+    '---',
+    'Static inspection only: markers are string presence checks, not proof of runtime behavior or security. This report does not start Electron/orchestrator or call Freebuff services.',
+  );
+  return `${lines.join('\n')}\n`;
 }
 
 /**
