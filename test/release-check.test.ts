@@ -673,11 +673,22 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
   assert.equal(check(anchorChecks, 'ci.action_pins').ok, false);
   assert.equal(check(anchorChecks, 'ci.workflow_triggers').ok, false);
 
+  const flowAnchorRoot = makeFixture();
+  writeFile(
+    flowAnchorRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: { <<: *perms, base: &perms { permissions: write-all } }\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const flowAnchor = check(runStaticReleaseChecks(flowAnchorRoot), 'ci.workflow_permissions');
+  assert.equal(flowAnchor.ok, false);
+  assert.match(flowAnchor.detail, /unsupported YAML merge key/);
+  assert.match(flowAnchor.detail, /unsupported YAML anchor\/alias token/);
+
   const decoyRoot = makeFixture();
   writeFile(
     decoyRoot,
     '.github/workflows/ci.yml',
-    `name: CI\non: [push]\npermissions: read-all\n# <<: *comment\nenv:\n  GLOB: "*"\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n        env:\n          PATTERN: "release/*"\n      - name: Script\n        run: |\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all`,
+    `name: CI\non: [push]\npermissions: read-all\n# <<: *comment\nenv:\n  GLOB: "*"\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n        env:\n          PATTERN: "release/*"\n      - name: Script\n        run: |\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all\n      - name: Quoted script\n        run: echo '<<: *decoy' && echo "<<: *decoy" && echo Don't &anchor`,
   );
   const decoyChecks = runStaticReleaseChecks(decoyRoot);
   for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {

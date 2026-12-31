@@ -255,12 +255,18 @@ function splitFlowMappingEntries(inner: string): Array<[string, string]> {
   return entries;
 }
 
-/** Mask quoted scalar contents so YAML syntax indicators inside strings do not match. */
+/**
+ * Mask quoted scalar contents so YAML syntax indicators inside strings do not match.
+ * Quotes at YAML boundaries (after `:`, `-`, `,`, `[`, `{`, ...) and space-preceded quotes
+ * inside plain scalars (e.g. shell commands like `run: echo '<<: *decoy'`) are masked;
+ * apostrophes inside words (`Don't`) are left alone so they cannot hide later syntax.
+ */
 function stripQuotedSpans(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
-    if ((ch === '"' || ch === "'") && isYamlQuoteStart(text, i)) {
+    const spacePrecededQuote = i > 0 && (text[i - 1] === ' ' || text[i - 1] === '\t');
+    if ((ch === '"' || ch === "'") && (isYamlQuoteStart(text, i) || spacePrecededQuote)) {
       const close = closingQuoteIndex(text, i);
       if (close < 0) {
         out += ' '.repeat(text.length - i);
@@ -288,11 +294,11 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
       issues.push(`${rel}:${line.lineNo} unsupported YAML document separator`);
     }
     const syntax = stripQuotedSpans(line.text);
-    if (/(^|[\s\[{,:])<<\s*:/.test(syntax)) {
+    if (/^(?:-\s+)?<<\s*:/.test(syntax) || /(?:[{,]|\[)\s*<<\s*:/.test(syntax)) {
       issues.push(`${rel}:${line.lineNo} unsupported YAML merge key (<<:)`);
     }
     const tokens = new Set<string>();
-    for (const match of syntax.matchAll(/(^|[\s\[{,:])([&*][A-Za-z0-9_-]+)/g)) {
+    for (const match of syntax.matchAll(/(^|[:,\[{\-])\s*([&*][A-Za-z0-9_-]+)/g)) {
       tokens.add(match[2]!);
     }
     if (tokens.size > 0) {
