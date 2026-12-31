@@ -21,6 +21,106 @@ function parseJsonc(text: string): unknown {
   return JSON.parse(withoutLineComments);
 }
 
+type TomlTables = Record<string, Record<string, unknown>>;
+
+function stripTomlComment(line: string): string {
+  let inString = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (inString) {
+      if (ch === '\\') i += 1;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === '#') {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+function splitTomlArrayItems(inner: string): string[] {
+  const items: string[] = [];
+  let start = 0;
+  let inString = false;
+  let depth = 0;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i]!;
+    if (inString) {
+      if (ch === '\\') i += 1;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '[') depth += 1;
+    else if (ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      items.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  items.push(inner.slice(start));
+  return items;
+}
+
+function parseTomlValue(raw: string, lineNo: number): unknown {
+  const value = raw.trim();
+  if (!value) throw new Error(`line ${lineNo}: missing value`);
+  if (value.startsWith('"')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      throw new Error(`line ${lineNo}: invalid string`);
+    }
+    if (typeof parsed !== 'string') throw new Error(`line ${lineNo}: invalid string`);
+    return parsed;
+  }
+  if (value.startsWith('[')) {
+    if (!value.endsWith(']')) throw new Error(`line ${lineNo}: unterminated array`);
+    const inner = value.slice(1, -1).trim();
+    if (!inner) return [];
+    const items = splitTomlArrayItems(inner).map((item) => item.trim());
+    if (items.some((item) => item.length === 0)) throw new Error(`line ${lineNo}: empty array item`);
+    return items.map((item) => parseTomlValue(item, lineNo));
+  }
+  if (value === 'true' || value === 'false') return value === 'true';
+  if (/^-?\d+$/.test(value)) return Number(value);
+  throw new Error(`line ${lineNo}: unsupported or invalid value ${JSON.stringify(value)}`);
+}
+
+/** Dependency-free parser for the TOML subset used by examples: tables, keys, strings, arrays, booleans, ints. */
+function parseTomlSubset(text: string): TomlTables {
+  const tables: TomlTables = {};
+  const declaredKeys = new Set<string>();
+  const declaredTables = new Set<string>();
+  let currentTable: string | undefined;
+  for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
+    const lineNo = index + 1;
+    const cleaned = stripTomlComment(rawLine).trim();
+    if (!cleaned) continue;
+    if (cleaned.startsWith('[')) {
+      const match = /^\[([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)\]$/.exec(cleaned);
+      if (!match) throw new Error(`line ${lineNo}: invalid table header`);
+      const table = match[1]!;
+      if (declaredTables.has(table)) throw new Error(`line ${lineNo}: duplicate table [${table}]`);
+      if (declaredKeys.has(table)) throw new Error(`line ${lineNo}: table [${table}] conflicts with a key`);
+      declaredTables.add(table);
+      tables[table] = {};
+      currentTable = table;
+      continue;
+    }
+    const assign = /^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(cleaned);
+    if (!assign) throw new Error(`line ${lineNo}: invalid assignment`);
+    if (!currentTable) throw new Error(`line ${lineNo}: assignment outside a table`);
+    const fullKey = `${currentTable}.${assign[1]!}`;
+    if (declaredKeys.has(fullKey) || declaredTables.has(fullKey)) throw new Error(`line ${lineNo}: duplicate key ${fullKey}`);
+    declaredKeys.add(fullKey);
+    tables[currentTable]![assign[1]!] = parseTomlValue(assign[2]!, lineNo);
+  }
+  return tables;
+}
+
 test('example MCP/ACP configs are valid and point at the expected bridge modes', () => {
   const claude = JSON.parse(readExample('claude-mcp.json')) as {
     mcpServers?: Record<string, { command?: string; args?: string[]; env?: Record<string, string> }>;
@@ -54,14 +154,38 @@ test('example MCP/ACP configs are valid and point at the expected bridge modes',
   assert.equal(opencodeEntry.environment?.FREEBUFF_BIN, '/absolute/path/to/freebuff');
   assert.equal(opencodeEntry.environment?.FREEBUFF_BRIDGE_WORKSPACE, '/absolute/path/to/workspace');
 
-  const codex = readExample('codex-config.toml');
-  assert.match(codex, /^\[mcp_servers\.freebuff-bridge\]$/m);
-  assert.match(codex, /^\[mcp_servers\.freebuff-bridge\.env\]$/m);
-  assert.match(codex, /^command = "\/absolute\/path\/to\/freebuff-bridge"$/m);
-  assert.match(codex, /^args = \["mcp"\]$/m);
-  assert.match(codex, /^FREEBUFF_BIN = "\/absolute\/path\/to\/freebuff"$/m);
-  assert.match(codex, /^FREEBUFF_BRIDGE_WORKSPACE = "\/absolute\/path\/to\/workspace"$/m);
-  assert.doesNotMatch(codex, /trust-agents/);
+  const codexText = readExample('codex-config.toml');
+  const codex = parseTomlSubset(codexText);
+  const codexServer = codex['mcp_servers.freebuff-bridge'];
+  assert.ok(codexServer, 'codex-config.toml has [mcp_servers.freebuff-bridge]');
+  assert.equal(codexServer.command, '/absolute/path/to/freebuff-bridge');
+  assert.deepEqual(codexServer.args, ['mcp']);
+  assert.equal(codexServer.cwd, '/absolute/path/to/workspace');
+  assert.equal(codexServer.startup_timeout_sec, 10);
+  assert.equal(codexServer.tool_timeout_sec, 60);
+  const codexEnv = codex['mcp_servers.freebuff-bridge.env'];
+  assert.ok(codexEnv, 'codex-config.toml has [mcp_servers.freebuff-bridge.env]');
+  assert.equal(codexEnv.FREEBUFF_BIN, '/absolute/path/to/freebuff');
+  assert.equal(codexEnv.FREEBUFF_BRIDGE_WORKSPACE, '/absolute/path/to/workspace');
+  assert.equal('args' in codexEnv, false, 'args stays under the server table, not .env');
+  assert.equal('command' in codexEnv, false, 'command stays under the server table, not .env');
+  assert.doesNotMatch(codexText, /trust-agents/);
+});
+
+test('TOML subset parser rejects invalid syntax, duplicate declarations and misplaced keys', () => {
+  assert.deepEqual(parseTomlSubset('# comment\n[a.b]\nargs = ["mcp", "x#y"] # trailing\ncommand = "a\\"b"\nflag = true\ncount = 3\n'), {
+    'a.b': { args: ['mcp', 'x#y'], command: 'a"b', flag: true, count: 3 },
+  });
+  assert.throws(() => parseTomlSubset('args = ["mcp"]'), /assignment outside a table/);
+  assert.throws(() => parseTomlSubset('[a]\nargs = "mcp"\nargs = ["x"]'), /duplicate key a\.args/);
+  assert.throws(() => parseTomlSubset('[a]\nargs = ["mcp"]\n[a]\ncommand = "x"'), /duplicate table \[a\]/);
+  assert.throws(() => parseTomlSubset('[a]\nargs = ["mcp"\n'), /unterminated array/);
+  assert.throws(() => parseTomlSubset('[a]\nargs = [mcp]\n'), /unsupported or invalid value/);
+  assert.throws(() => parseTomlSubset('[a]\nargs = ["mcp",]\n'), /empty array item/);
+  assert.throws(() => parseTomlSubset('[a]\ncommand = "unterminated\n'), /invalid string/);
+  assert.throws(() => parseTomlSubset('[a\ncommand = "x"\n'), /invalid table header/);
+  assert.throws(() => parseTomlSubset('[a]\njust words\n'), /invalid assignment/);
+  assert.throws(() => parseTomlSubset('[a]\nb = 1\n[a.b]\n'), /conflicts with a key/);
 });
 
 test('example files exist, use placeholder paths, and contain no secret-shaped values', () => {

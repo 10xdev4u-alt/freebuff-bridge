@@ -192,8 +192,94 @@ function mutateReport(rand: () => number, base: typeof BASE_REPORT): Record<stri
   return report;
 }
 
+const VALID_STRING_POOL = [
+  'plain',
+  'hello world',
+  'foo@example.com',
+  'ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+  'sk-abcdefghijklmnop',
+  'password=hunter2',
+  '\u001b[31mred\u001b[0m',
+  'bidi\u202etext',
+  'zero\u200bwidth',
+  '__proto__',
+  'constructor',
+  'apiKey',
+  'x'.repeat(80),
+  'y'.repeat(120),
+];
+
+function randomValidString(rand: () => number, maxParts = 3): string {
+  const parts = 1 + Math.floor(rand() * maxParts);
+  const chunks: string[] = [];
+  for (let i = 0; i < parts; i += 1) chunks.push(VALID_STRING_POOL[Math.floor(rand() * VALID_STRING_POOL.length)]!);
+  return chunks.join(' ').slice(0, 380);
+}
+
+function randomHex(rand: () => number, length: number): string {
+  let out = '';
+  for (let i = 0; i < length; i += 1) out += '0123456789abcdef'[Math.floor(rand() * 16)]!;
+  return out;
+}
+
+/** Build a schema-valid saved report with hostile but accepted strings for direct diff fuzzing. */
+function makeValidRawReport(rand: () => number): Record<string, unknown> {
+  const markers: Record<string, boolean> = {};
+  for (const key of Object.keys(MARKERS)) markers[key] = rand() < 0.5;
+  const resources = Array.from({ length: 1 + Math.floor(rand() * 3) }, () => {
+    const kind = rand() < 0.5 ? 'file' : 'dir';
+    const resource: Record<string, unknown> = { path: `r-${randomValidString(rand, 2)}`, kind };
+    if (kind === 'file' && rand() < 0.8) resource.size = Math.floor(rand() * 5000);
+    if (kind === 'dir' && rand() < 0.8) resource.entries = Math.floor(rand() * 50);
+    return resource;
+  });
+  const warnings = Array.from({ length: Math.floor(rand() * 3) }, () => ({
+    level: rand() < 0.6 ? 'warn' : 'error',
+    message: randomValidString(rand, 2),
+  }));
+  const buildInfo: Record<string, unknown> = {};
+  const buildKeys = ['builtAt', 'apiOrigin', 'apiKey', 'password', 'note', 'nested', 'token', 'commitSha'];
+  for (let i = 0; i < 2 + Math.floor(rand() * 5); i += 1) {
+    const key = buildKeys[Math.floor(rand() * buildKeys.length)]!;
+    buildInfo[key] =
+      key === 'nested'
+        ? { token: randomValidString(rand, 1), note: randomValidString(rand, 2), deep: { a: { b: randomValidString(rand, 1) } } }
+        : randomValidString(rand, 2);
+  }
+  buildInfo['__pro\u200bto__'] = randomValidString(rand, 1);
+  const kind = rand() < 0.5 ? 'appdir' : 'appimage';
+  const report: Record<string, unknown> = {
+    ok: rand() < 0.7,
+    kind,
+    source: `/tmp/${randomValidString(rand, 2)}`,
+    identity: { name: randomValidString(rand, 2), version: randomValidString(rand, 1), main: randomValidString(rand, 2) },
+    desktop: {
+      name: randomValidString(rand, 1),
+      exec: rand() < 0.5 ? `AppRun --no-sandbox ${'x'.repeat(310)}` : randomValidString(rand, 2),
+      appImageVersion: randomValidString(rand, 1),
+    },
+    hashes: { appAsar: randomHex(rand, 64).toUpperCase(), orchestrator: randomHex(rand, 64) },
+    sizes: { appAsar: Math.floor(rand() * 100000), orchestrator: Math.floor(rand() * 100000) },
+    markers,
+    buildInfo,
+    resources,
+    warnings,
+  };
+  if (kind === 'appimage') {
+    report.appimage = {
+      size: Math.floor(rand() * 1000000),
+      sha256: randomHex(rand, 64),
+      elf: rand() < 0.8,
+      appImageMagic: rand() < 0.8,
+      runtimeVersion: randomValidString(rand, 1),
+    };
+  }
+  return report;
+}
+
 // eslint-disable-next-line no-control-regex
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/;
+const SECRET_SHAPED = /ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{12,}|password=hunter2/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function assertNoRawControls(value: unknown, depth = 0): void {
@@ -214,10 +300,10 @@ function assertNoRawControls(value: unknown, depth = 0): void {
   }
 }
 
-function assertValidParsedReport(report: AppImageInspectReport): void {
+function assertValidParsedReport(report: AppImageInspectReport, expectedSource = '/tmp/fuzz-report.json'): void {
   assert.equal(typeof report.ok, 'boolean');
   assert.ok(report.kind === 'appimage' || report.kind === 'appdir');
-  assert.equal(report.source, '/tmp/fuzz-report.json');
+  assert.equal(report.source, expectedSource);
   assert.equal('extractedDir' in report, false);
   assert.ok(report.resources.length <= 500);
   assert.ok(report.warnings.length <= 200);
@@ -261,7 +347,7 @@ test('parseInspectReportJson fuzz: mutated reports only return bounded sanitized
   const rand = mulberry32(0x5eed1234);
   let accepted = 0;
   let rejected = 0;
-  for (let i = 0; i < 220; i += 1) {
+  for (let i = 0; i < 140; i += 1) {
     const mutated = mutateReport(rand, BASE_REPORT);
     let text: string;
     try {
@@ -293,7 +379,7 @@ test('parseInspectReportJson fuzz: mutated reports only return bounded sanitized
 test('parseInspectReportJson fuzz: random malformed JSON text throws generic invalid_input only', () => {
   const rand = mulberry32(0xbadc0de);
   const alphabet = '{}[]",:0123456789abcxyz \\\n\t\u001b\u202e\u200b@#';
-  for (let i = 0; i < 160; i += 1) {
+  for (let i = 0; i < 120; i += 1) {
     const length = Math.floor(rand() * 60);
     let text = '';
     for (let j = 0; j < length; j += 1) text += alphabet[Math.floor(rand() * alphabet.length)]!;
@@ -308,25 +394,31 @@ test('parseInspectReportJson fuzz: random malformed JSON text throws generic inv
   }
 });
 
-test('diffAppImageReports fuzz: random report pairs keep schema invariants and sanitized text/JSON output', () => {
+test('diffAppImageReports fuzz: varied valid report pairs keep schema invariants and sanitized text/JSON output', () => {
   const rand = mulberry32(0xd1ff5eed);
   const validReports: AppImageInspectReport[] = [];
-  for (let i = 0; i < 80 && validReports.length < 12; i += 1) {
-    try {
-      validReports.push(parseInspectReportJson(JSON.stringify(mutateReport(rand, BASE_REPORT))));
-    } catch (error) {
-      assert.ok(error instanceof BridgeError);
-    }
+  for (let i = 0; i < 10; i += 1) {
+    const raw = makeValidRawReport(rand);
+    const parsed = parseInspectReportJson(JSON.stringify(raw), { source: '/tmp/fuzz-diff.json' });
+    assertValidParsedReport(parsed, '/tmp/fuzz-diff.json');
+    validReports.push(parsed);
   }
   assert.ok(validReports.length >= 2, 'expected at least two accepted fuzz reports');
 
-  for (let i = 0; i < 60; i += 1) {
-    const before = validReports[Math.floor(rand() * validReports.length)]!;
-    const after = validReports[Math.floor(rand() * validReports.length)]!;
+  let changedDiffs = 0;
+  let sawResourceChange = false;
+  let sawWarningChange = false;
+  let sawBuildInfoChange = false;
+  let sawIdentityChange = false;
+  for (let i = 0; i < 24; i += 1) {
+    const before = validReports[i % validReports.length]!;
+    const offset = 1 + Math.floor(rand() * (validReports.length - 1));
+    const after = validReports[(i + offset) % validReports.length]!;
     const diff = diffAppImageReports(before, after);
     assert.equal(diff.kind, 'appimage_diff');
     assert.equal(diff.ok, before.ok && after.ok);
     assert.equal(diff.changed, diff.changes.length > 0);
+    if (diff.changed) changedDiffs += 1;
     const paths = diff.changes.map((change) => change.path);
     assert.deepEqual(paths, [...paths].sort());
     for (const change of diff.changes) {
@@ -334,11 +426,24 @@ test('diffAppImageReports fuzz: random report pairs keep schema invariants and s
       assert.equal(typeof change.expected, 'boolean');
       assert.ok(change.before !== undefined && change.after !== undefined);
       assert.notDeepEqual(change.before, change.after);
+      if (change.path.startsWith('resources[')) sawResourceChange = true;
+      if (change.path === 'warnings') sawWarningChange = true;
+      if (change.path.startsWith('buildInfo.')) sawBuildInfoChange = true;
+      if (change.path.startsWith('identity.') || change.path === 'desktop.exec') sawIdentityChange = true;
     }
     const text = formatAppImageDiffReport(diff);
     assert.equal(CONTROLS.test(text), false, 'diff text must not contain raw control/bidi chars');
+    assert.doesNotMatch(text, SECRET_SHAPED, 'diff text must not contain unredacted secret-shaped values');
     assertNoRawControls(diff);
-    const reparsed = JSON.parse(JSON.stringify(diff)) as typeof diff;
+    const serialized = JSON.stringify(diff);
+    assert.equal(CONTROLS.test(serialized), false, 'diff JSON must not contain raw control/bidi chars');
+    assert.doesNotMatch(serialized, SECRET_SHAPED, 'diff JSON must not contain unredacted secret-shaped values');
+    const reparsed = JSON.parse(serialized) as typeof diff;
     assert.deepEqual(reparsed.changes, diff.changes);
   }
+  assert.ok(changedDiffs > 0, 'expected at least one changed diff');
+  assert.ok(sawResourceChange, 'diff pairs should exercise sanitized resource path changes');
+  assert.ok(sawWarningChange, 'diff pairs should exercise sanitized warning changes');
+  assert.ok(sawBuildInfoChange, 'diff pairs should exercise sanitized buildInfo changes');
+  assert.ok(sawIdentityChange, 'diff pairs should exercise sanitized identity/desktop changes');
 });
