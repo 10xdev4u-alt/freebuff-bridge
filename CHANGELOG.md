@@ -17,6 +17,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   with `version: 2`, `npm` + `github-actions` update entries and `target-branch: dev` on every
   entry. Static checks 20 → 22; full gate 31 → 33; `test/release-check.test.ts` expanded with
   positive/negative fixtures (release-check suite 6 → 8; total 124 tests).
+- **Deterministic Markdown fuzz tests** (`#141`): new `test/markdown-fuzz.test.ts` uses a seeded
+  mulberry32 PRNG to generate 32 hostile report pairs plus coverage cases (every hostile fragment
+  class, hostile enum-like `kind`/`level` casts, >100 resources). Asserts inspect/diff Markdown
+  output is deterministic and safe: no raw control/bidi/zero-width chars, no raw `http(s)://`,
+  `www.` or `@`, no raw HTML/angle brackets except static `<wbr>` inside `&#64;<wbr>`, consistent
+  pipe counts per Markdown table group, and distinct rendering for booleans/null/numbers vs quoted
+  strings, space runs, literal `␣`, and single/double backslashes; fuzz loop stays under 300 ms.
+  Total tests 124 → 126 (new markdown-fuzz suite 2).
 
 ### Changed
 
