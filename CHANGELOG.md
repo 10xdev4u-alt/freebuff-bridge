@@ -6,6 +6,69 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-31
+
+Seventh preview: CI-friendly Markdown summaries for `appimage diff` plus cancellation-test
+reliability. Adds `--markdown` output with entity-escaped GFM tables, stabilizes the timing-sensitive
+cancel test and adds deterministic grace-expiry coverage. No core bridge/MCP/ACP runtime behavior
+changes; defaults, diff JSON schema and Freebuff guardrails are unchanged.
+
+### Added
+
+- **`appimage diff --markdown` CI summaries** (`#119`): new mutually-exclusive Markdown output mode
+  (`--json` + `--markdown` is a usage error, exit 2) printing a GFM report with result summary
+  (`CHANGED`/`SAME`/`FAILED`, total/expected/signal counts), before/after table, notes, sorted
+  changes table (or `No changes`), warnings table and disclaimer. Untrusted values, paths, notes,
+  warnings and enum-like cells (`kind`, `level`) pass through existing diff sanitizers plus
+  newline collapsing and HTML-entity escaping for Markdown/HTML metacharacters (`|`, backticks,
+  `<`, `>`, `&`, `_`, `*`, `[`, `]`, `~`, `\`), so table/HTML injection is prevented; bare
+  `scheme://`/`www.` autolinks are neutralized (`&#58;`/`&#46;` with original `www.` case
+  preserved), every `@` becomes `&#64;<wbr>` so identity cells (incl. prerelease `0.7.0-beta`) and
+  email-like values cannot become `mailto:` links, string values are double-quoted to stay
+  distinct from booleans/null/numbers/empty string (`true` → `yes` vs `"yes"`, `null` →
+  `(absent)` vs `"(absent)"`, empty string → `""`), strings encode spaces/markers/backslashes
+  injectively (space → visible `␣`, literal U+2423 `␣` → `\␣`, literal `\` → `\\`, spaces emitted
+  as `&#9251;`), and change values keep sanitized diff limits (up to 600 chars; source 500,
+  identity 200/80/200, warnings 650) so long differing values remain visible. Policy flags and exit
+  precedence are unchanged. Works with saved-report baselines, AppImages and AppDirs. Docs:
+  `docs/appimage.md`, `docs/cli.md`, README; threat model T15/T16 updated. Release-PR #124 review
+  findings (round 1: string/primitive collisions, 180-char cutoff, bare URL links, `kind`/`level`
+  escaping; round 2: visible whitespace, case-preserving `WWW.`, `@` mailto autolinks; round 3:
+  literal `␣` vs space collision) fixed in #125/PR #126, #127/PR #128 and #129/PR #130.
+- **Cancellation test stabilization** (`#118`): raised the ready-path test `cancelGraceMs` from
+  250 ms to 1 s to remove the hosted-CI timing race that flaked Node 24 on PR #117 (`'exited' !==
+  'ready'`), and added a deterministic `ignore-cancel` fake scenario + grace-expiry test asserting
+  cancelled result, terminated/exited session and clean `cancelSession` close. Bridge suite
+  11 → 12 tests; no production behavior change.
+
+### Verification
+
+- **121 automated tests** at release (118 + 1 grace-expiry bridge test + 2 Markdown formatter tests;
+  AppImage suite 22, bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
+  `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static, 3 commands,
+  4 pack, 4 AppImage); 40 markdown files link-checked; pack `freebuff-bridge-0.7.0.tgz` 62 files
+  (~128 KB packed, ~567 KB unpacked); real 0.0.213 inspect/diff clean, SHA-256 unchanged, no temp leftovers;
+  real `appimage diff <same> --markdown` prints SAME summary, `--json --markdown` exits 2; GitHub
+  GFM render check of hostile Markdown (prerelease identity, URLs/www, visible spaces, space vs
+  literal `␣`, single/double backslash, email-like values, `<script>`/pipes/backticks) produced 0
+  anchors / 0 raw `<script>` with literal URLs/quotes/emails and distinct `a␣b` vs `a\␣b`, `x\\y`
+  vs `x\\\\y` cells.
+- Readiness: `npx tsx --test test/bridge.test.ts` 12/12 and 10/10 repeated runs green locally
+  (pre-existing Node 24 flake addressed by #118; no production code changed).
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #120 (`47d53d4`), #121
+  (`3d1a575`), #123 (`ae7d744`), #126 (`5c1af53`, CI `52934667880`), #128 (`31ec3c3`, CI
+  `52943844728`) and #130 (`dac131a`, CI `52990183872`); `dev` pushes `56f5d65` (CI `52921378892`,
+  CodeQL `52921378880`), `45786ce` (CI `52924851404`, CodeQL `52924851433`), `dec837e` (CI
+  `52927055414`, CodeQL `52927055433`), `f5fa722` (CI `52936116031`, CodeQL `52936116027`) and
+  `eb573f7` (CI `52948999537`, CodeQL `52948999530`) green. PR #130 merge-commit checks and release
+  PR #124 final head/main push CI + CodeQL are recorded on PR #124 before tagging; CodeQL analyses
+  0 results.
+- **Capy availability:** paired-device doctor OK (API/device/linked `/tmp`), but review delegations
+  for PR #117 (round 3), #120, #121, #126, #128 and #130 timed out — no Capy verdict is claimed for
+  v0.7.0 PRs.
+- **Pi / Codex availability:** Pi provider auth failed twice (401) and Codex hit its per-user daily
+  cap (`$0.50`); no Pi/Codex verdict is claimed. v0.7.0 verification is lead-run with hosted CI.
+
 ## [0.6.0] — 2026-12-31
 
 Sixth preview: supply-chain and release-gate hardening. Adds a workflow action-pin/trigger audit to

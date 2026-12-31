@@ -1,14 +1,15 @@
 # CLI
 
 `freebuff-bridge` is one executable with four modes. `mcp` and `acp` speak JSON-RPC on stdio;
-`doctor`, `appimage inspect`, and `appimage diff` are read-only and print human or JSON reports.
+`doctor`, `appimage inspect`, and `appimage diff` are read-only and print human, Markdown, or JSON
+reports.
 
 ```sh
 freebuff-bridge --help
 freebuff-bridge --version
 freebuff-bridge doctor [--json] [--probe]
 freebuff-bridge appimage inspect <AppImage|AppDir> [--json] [--keep-extracted]
-freebuff-bridge appimage diff <before> <after> [--json]
+freebuff-bridge appimage diff <before> <after> [--json | --markdown]
 freebuff-bridge mcp
 freebuff-bridge acp
 ```
@@ -43,7 +44,7 @@ Flags reported (values are not printed except counts): `trustAgents`, `debug`, a
 ### Human output
 
 ```text
-freebuff-bridge 0.6.0 doctor
+freebuff-bridge 0.7.0 doctor
 platform: linux · node: v26.12.0
 workspace: /home/me/project
 
@@ -53,7 +54,7 @@ workspace: /home/me/project
 [SKIP] freebuff_version: not probed (pass --probe to run `freebuff --version`; the npm launcher may download a binary)
 [PASS] config_dir: /home/me/.config/manicode (exists; contents not inspected)
 [PASS] workspace: /home/me/project (existing directory, inside a git worktree)
-[PASS] bridge: freebuff-bridge 0.6.0
+[PASS] bridge: freebuff-bridge 0.7.0
 
 summary: 6 pass, 0 warn, 0 fail, 1 skip
 result: OK
@@ -66,7 +67,7 @@ result: OK
 ```json
 {
   "ok": true,
-  "bridge": { "name": "freebuff-bridge", "version": "0.6.0" },
+  "bridge": { "name": "freebuff-bridge", "version": "0.7.0" },
   "node": "v26.12.0",
   "platform": "linux",
   "workspace": "/home/me/project",
@@ -101,17 +102,19 @@ nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`
 Offline comparison of two Freebuff Desktop AppImages, extracted AppDirs, or saved inspection-report
 JSON files (a positional path ending in `.json` is parsed as a saved report; e.g.
 `appimage inspect … --json > baseline.json` then `appimage diff baseline.json new.AppImage`):
-`freebuff-bridge appimage diff <before> <after> [--json] [--fail-on-change] [--fail-on-signal]`.
+`freebuff-bridge appimage diff <before> <after> [--json | --markdown] [--fail-on-change] [--fail-on-signal]`.
 Reuses the `inspect` safety model, runs AppImage/AppDir inspections sequentially, never executes
 Electron/orchestrator, and reports sorted changes with `expected` tags for build-noise fields,
-mixed-kind notes, and side-prefixed errors. Report inputs are bounded (≤ 1 MiB), strictly validated,
-sanitized, never executed, and rejected with exit 1 (`invalid_input`) if malformed. Exit 0 = both inspections ok (with no policy flag, or
+mixed-kind notes, and side-prefixed errors. `--markdown` emits a GitHub-flavored Markdown summary
+(with HTML-entity escaping for untrusted values) and is mutually exclusive with `--json`. Report
+inputs are bounded (≤ 1 MiB), strictly validated, sanitized, never executed, and rejected with exit
+1 (`invalid_input`) if malformed. Exit 0 = both inspections ok (with no policy flag, or
 no policy-triggering change); 1 = thrown failure (missing/invalid input or extraction error: error on
 stderr, no stdout report) **or** a completed inspection with `ok: false` (report still printed with
-`result: FAILED`), taking precedence over exit 3; 2 = usage error (including both policy flags);
-3 = policy triggered (`--fail-on-change` for any change, `--fail-on-signal` for any
-`expected: false` change; report still printed, one-line diagnostic on stderr). Full details:
-[appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
+`result: FAILED`), taking precedence over exit 3; 2 = usage error (including both policy flags or
+both `--json` and `--markdown`); 3 = policy triggered (`--fail-on-change` for any change,
+`--fail-on-signal` for any `expected: false` change; report still printed, one-line diagnostic on
+stderr). Full details: [appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
 
 ## Protocol modes
 
@@ -137,4 +140,4 @@ redacted stderr lines.
 
 `package.json` exposes `bin.freebuff-bridge → dist/cli.js` and limits published files to `dist`,
 `README.md`, `LICENSE`, `CHANGELOG.md`, and `SECURITY.md` (plus `package.json`). `npm pack --dry-run`
-is the sanity check; v0.6.0 is not published to npm.
+is the sanity check; v0.7.0 is not published to npm.

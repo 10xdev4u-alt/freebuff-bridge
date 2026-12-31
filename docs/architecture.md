@@ -218,6 +218,9 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - [v0.6.0 CI/fuzz/threat-model verification](verification/v0.6.0-ci-fuzz-threat-model.md) — lead-run
   verification for action-pin audit, fuzz tests, examples validation and threat model; Capy active
   review covered the threat-model extension (PR #111) and release prep (PR #112), not #103–#105 code.
+- [v0.7.0 Markdown diff/cancel verification](verification/v0.7.0-markdown-diff-cancel.md) — lead-run
+  record for `appimage diff --markdown` and cancellation test stabilization (Capy/Pi/Codex
+  unavailable).
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
