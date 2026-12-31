@@ -121,6 +121,26 @@ node dist/cli.js doctor
   record:
   [docs/verification/v0.9.0-ci-audit-markdown-fuzz.md](../docs/verification/v0.9.0-ci-audit-markdown-fuzz.md).
 
+## Release record and post-release independent verification (2027-01-01)
+
+- **Tag/release:** annotated tag `v0.9.0` (`d96e049…`) peels to release commit
+  `8ce5222de5a03c2133e5d64f7899f2ca8883c114` (`Merge pull request #149 from 10xdev4u-alt/dev`);
+  GitHub Release **v0.9.0 — Least-privilege CI audit + Markdown fuzz** is latest, non-draft and
+  non-prerelease (published 2026-12-31T21:54:17Z).
+- **`main` push CI/CodeQL:** CI `53044058948` (Node 22/24/26) success; CodeQL `53044059037`
+  success, analysis `2523966440` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `8ce5222`; milestone #11 closed (7 closed,
+  0 open); 0 open issues/PRs; release comments posted on #144 and #149.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.9.0 in a clean `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS; `npm ci`, typecheck, **126/126 tests**, **22/22
+  static** (44 markdown files); release-check + markdown-fuzz **10/10**; pack 62 files 137,771 B
+  packed / 622,927 B unpacked match; full `verify:release -- --appimage` **33/33** (real 0.0.213
+  inspect/diff-vs-self clean, SHA-256 `2cc970a4…455884` unchanged, no temp leftovers);
+  release-PR review fixes verified present. Tagged release artifacts are unchanged by this
+  post-release record.
+- Details: [docs/verification/v0.9.0-ci-audit-markdown-fuzz.md](../docs/verification/v0.9.0-ci-audit-markdown-fuzz.md).
+
 ## Known limits
 
 - No live signed-in Freebuff turn or Freebuff Desktop launch was run; no Windows/macOS run.
