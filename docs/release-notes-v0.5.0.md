@@ -38,9 +38,10 @@ node dist/cli.js appimage diff baseline.json ~/Downloads/Freebuff-0.0.214.AppIma
     `appImageMagic` (optional `runtimeVersion`) when present;
   - `resources` ≤ 500 (`file`/`dir`, non-empty path, optional non-negative integer size/entries);
   - `warnings` ≤ 200 (`warn`/`error` with string message);
-  - optional `buildInfo` bounded to depth 3 / 30 keys / 30 items / 200-char strings; prototype keys
-    (`__proto__`, `constructor`, `prototype`) skipped and stable stringify uses null-prototype
-    objects.
+  - optional `buildInfo` bounded to depth 3 / 30 keys / 30 items / 200-char strings; keys are
+    sanitized before checking for prototype-sensitive names (so obfuscated `__pro\u200bto__` etc.
+    cannot collapse into `__proto__`/`constructor`/`prototype`) and buildInfo maps use null
+    prototypes; stable stringify uses sorted null-prototype objects (#99).
 - **Sanitization/trust:** every string passes `sanitizeField` (ANSI/control/bidi stripped, redaction,
   length caps); unknown fields and `extractedDir` are dropped; report `source` is replaced with the
   report path for display and never diffed. Saved reports are untrusted static data — a crafted
