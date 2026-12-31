@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Workflow pin audit in `verify:release`** (`#103`): new static checks `ci.action_pins` (every
+  external `uses:` in `.github/workflows/*.yml|*.yaml` must be pinned to a full 40-hex lowercase
+  commit SHA with a `# vX.Y.Z` version comment; local `./` actions allowed) and `ci.workflow_triggers`
+  (`pull_request_target` forbidden). Docs/ci updated; regression tests cover unpinned tags, short
+  SHAs, missing version comments, quoted pins, local actions and forbidden triggers.
+
 ## [0.5.0] — 2026-12-31
 
 Fifth preview: `appimage diff` can compare artifacts against saved inspection-report JSON baselines

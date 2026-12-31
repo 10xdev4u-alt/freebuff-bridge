@@ -120,6 +120,10 @@ version/doc drift and package problems before a release PR:
 4. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
    `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
+5. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`: every external `uses:` action
+   must be pinned to a full 40-hex lowercase commit SHA with a version comment (`# vX.Y.Z`; local
+   `./` actions allowed), and `pull_request_target` triggers are rejected. Current workflows have 5
+   pinned action uses across `ci.yml` and `codeql.yml`.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;

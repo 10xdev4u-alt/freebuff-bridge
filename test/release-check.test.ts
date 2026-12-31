@@ -47,6 +47,11 @@ function makeFixture(version = '1.2.3'): string {
   writeFile(root, 'test/cli.test.ts', `// bridge ${version}\nassert.equal(version.stdout, '${version}\\n');\nassert.equal(report.bridge.version, '${version}');`);
   writeFile(root, 'test/mcp-server.test.ts', `assert.match(textOf(result), /freebuff-bridge ${escapeRegex(version)}/);`);
   writeFile(root, 'AGENTS.md', '# Agents\n\nSee [README](README.md).');
+  writeFile(
+    root,
+    '.github/workflows/ci.yml',
+    'name: CI\non:\n  push:\n    branches: [main, dev]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v7.0.1\n      - uses: ./.github/actions/local-helper',
+  );
   return root;
 }
 
@@ -92,6 +97,8 @@ test('static release checks pass on a consistent fixture', () => {
   assert.equal(check(checks, 'tests.mcp_version').ok, true);
   assert.equal(check(checks, 'version.no_stale').ok, true);
   assert.match(check(checks, 'docs.links').detail, /markdown files checked/);
+  assert.match(check(checks, 'ci.action_pins').detail, /1 action uses pinned to SHAs in 1 workflow/);
+  assert.equal(check(checks, 'ci.workflow_triggers').ok, true);
 });
 
 test('static release checks catch version, changelog, release-note, stale and link drift', () => {
@@ -152,6 +159,37 @@ test('static release checks catch version, changelog, release-note, stale and li
   const staleResult = check(runStaticReleaseChecks(staleRoot), 'version.no_stale');
   assert.equal(staleResult.ok, false);
   assert.match(staleResult.detail, /src\/app\.ts contains prior version 1\.2\.2/);
+
+  // workflow action pins and triggers
+  const pinnedSha = '11d5960a326750d5838078e36cf38b85af677262';
+  const workflow = (usesLine: string, trigger = 'on: [push]'): string =>
+    `name: CI\n${trigger}\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - ${usesLine}`;
+
+  const tagRoot = makeFixture();
+  writeFile(tagRoot, '.github/workflows/ci.yml', workflow('uses: actions/checkout@v4 # v4.4.0'));
+  const tagResult = check(runStaticReleaseChecks(tagRoot), 'ci.action_pins');
+  assert.equal(tagResult.ok, false);
+  assert.match(tagResult.detail, /must be pinned to a 40-hex commit SHA/);
+
+  const shortRoot = makeFixture();
+  writeFile(shortRoot, '.github/workflows/ci.yml', workflow(`uses: actions/checkout@${pinnedSha.slice(0, 12)} # v7.0.1`));
+  assert.equal(check(runStaticReleaseChecks(shortRoot), 'ci.action_pins').ok, false);
+
+  const noCommentRoot = makeFixture();
+  writeFile(noCommentRoot, '.github/workflows/ci.yml', workflow(`uses: actions/checkout@${pinnedSha}`));
+  const noComment = check(runStaticReleaseChecks(noCommentRoot), 'ci.action_pins');
+  assert.equal(noComment.ok, false);
+  assert.match(noComment.detail, /missing version comment/);
+
+  const goodRoot = makeFixture();
+  writeFile(goodRoot, '.github/workflows/ci.yml', workflow(`uses: "actions/checkout@${pinnedSha}" # v7.0.1`));
+  assert.equal(check(runStaticReleaseChecks(goodRoot), 'ci.action_pins').ok, true);
+
+  const triggerRoot = makeFixture();
+  writeFile(triggerRoot, '.github/workflows/ci.yml', workflow(`uses: actions/checkout@${pinnedSha} # v7.0.1`, 'on:\n  pull_request_target:'));
+  const triggerResult = check(runStaticReleaseChecks(triggerRoot), 'ci.workflow_triggers');
+  assert.equal(triggerResult.ok, false);
+  assert.match(triggerResult.detail, /pull_request_target forbidden/);
 });
 
 test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {
