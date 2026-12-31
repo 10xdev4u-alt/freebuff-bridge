@@ -6,16 +6,40 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-31
+
+Eighth preview: adds safe GitHub-flavored Markdown output for `appimage inspect`
+(`--markdown`), companion to `appimage diff --markdown`, reusing the hardened escaping/URL/@/mailto
+helpers. No core bridge/MCP/ACP runtime behavior changes; defaults, JSON schema and guardrails are
+unchanged.
+
 ### Added
 
 - **`appimage inspect --markdown`** (`#131`): safe GFM inspection report (heading + Result/Kind/
-  Warnings/Markers summary; Field/Value table for source, kind, identity, desktop, AppImage,
+  Warnings/Markers summary; Field/Value table for source, kind, result, identity, desktop, AppImage,
   app.asar, orchestrator, buildInfo JSON, extracted path; 9-row Markers table; Resources table
   capped at 100 rows with remainder note; Warnings table; disclaimer). Reuses hardened Markdown
   escaping/URL/@/mailto/entity helpers; mutually exclusive with `--json` (usage exit 2); existing
   text/JSON/`--keep-extracted`/`--app-dir` behavior unchanged. Tests: hostile inspect report +
   CLI `--markdown`/conflict; AppImage suite 22 → 23 (total 122). Docs: `docs/appimage.md`,
   `docs/cli.md`, README; threat model T15/T16 updated.
+
+### Verification
+
+- **122 automated tests** at release (121 + 1 inspect Markdown formatter test; AppImage suite 23,
+  bridge 12, release-check 6, fuzz 3, examples 3); typecheck/build clean.
+  `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static, 3 commands,
+  4 pack, 4 AppImage); 40 markdown files link-checked; pack `freebuff-bridge-0.8.0.tgz` 62 files
+  (~130 KB packed, ~580 KB unpacked); real 0.0.213 inspect/diff clean, SHA-256 unchanged, no temp leftovers;
+  real `appimage inspect <0.0.213> --markdown` prints safe field/markers/resources tables with
+  `&#64;<wbr>` identity and URL entities; `--json --markdown` exits 2.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #132 (`666439e`, CI
+  `52998181554`); `dev` push `f61c0f4` (CI `52998552459`, CodeQL `52998552492`) green. Release prep
+  PR and release PR `dev → main` gate the final head; `main` push CI + CodeQL must be green before
+  tagging (recorded on release PR).
+- **Review/availability:** release PR #124 was CodeRabbit-APPROVED after three rounds for v0.7.0;
+  v0.8.0 PR #132 had lead review only (Capy delegation timed out; Pi auth 401; Codex daily cap).
+  No Capy/Pi/Codex verdict is claimed for v0.8.0; no live signed-in Freebuff/Desktop run.
 
 ## [0.7.0] — 2026-12-31
 
