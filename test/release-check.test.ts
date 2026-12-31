@@ -289,6 +289,59 @@ test('workflow policy audit covers version comments, block scalars, docker diges
   assert.equal(flowBothComments.pins.ok, true, flowBothComments.pins.detail);
   assert.match(flowBothComments.pins.detail, /2 action uses pinned to SHAs/);
 
+  // Apostrophes inside plain scalars do not open quoted strings and hide later flow fields.
+  const apostropheUnpinned = audit("      - { name: Don't, uses: actions/setup-node@v4 } # v4.0.0");
+  assert.equal(apostropheUnpinned.pins.ok, false, apostropheUnpinned.pins.detail);
+  assert.match(apostropheUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const apostrophePinned = audit(`      - { name: Don't, "uses": "actions/setup-node@${pinnedSha}" } # v7.2.0`);
+  assert.equal(apostrophePinned.pins.ok, true, apostrophePinned.pins.detail);
+
+  // Same-indent block sequences under `steps:` remain in the steps state.
+  const sameIndentPinned = auditWorkflow(
+    `name: CI\non: [push]\njobs:\n  test:\n    steps:\n    - uses: actions/checkout@${pinnedSha} # v7.0.1\n    - uses: actions/setup-node@${pinnedSha} # v7.2.0\n    runs-on: ubuntu-latest`,
+  );
+  assert.equal(sameIndentPinned.pins.ok, true, sameIndentPinned.pins.detail);
+  assert.match(sameIndentPinned.pins.detail, /2 action uses pinned to SHAs/);
+  const sameIndentUnpinned = auditWorkflow(
+    `name: CI\non: [push]\njobs:\n  test:\n    steps:\n    - uses: actions/checkout@${pinnedSha} # v7.0.1\n    - uses: actions/setup-node@v4 # v4.0.0\n    runs-on: ubuntu-latest`,
+  );
+  assert.equal(sameIndentUnpinned.pins.ok, false, sameIndentUnpinned.pins.detail);
+  assert.match(sameIndentUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const secondJobAfterSibling = auditWorkflow(
+    `name: CI\non: [push]\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@${pinnedSha} # v7.0.1\n    timeout-minutes: 5\n  second:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/setup-node@v4 # v4.0.0`,
+  );
+  assert.equal(secondJobAfterSibling.pins.ok, false, secondJobAfterSibling.pins.detail);
+  assert.match(secondJobAfterSibling.pins.detail, /must be pinned to a 40-hex commit SHA/);
+
+  // Flow collections starting on the line below `steps:`, `jobs:` or a job key are resolved.
+  const nextLineStepsUnpinned = auditWorkflow(
+    'name: CI\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      [{ uses: actions/setup-node@v4 }] # v4.0.0',
+  );
+  assert.equal(nextLineStepsUnpinned.pins.ok, false, nextLineStepsUnpinned.pins.detail);
+  assert.match(nextLineStepsUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const nextLineStepsPinned = auditWorkflow(
+    `name: CI\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      [{ uses: actions/setup-node@${pinnedSha} }] # v7.2.0`,
+  );
+  assert.equal(nextLineStepsPinned.pins.ok, true, nextLineStepsPinned.pins.detail);
+  const nextLineJobsUnpinned = auditWorkflow(
+    'name: CI\non: [push]\njobs:\n  { test: { steps: [{ uses: actions/setup-node@v4 }] } } # v4.0.0',
+  );
+  assert.equal(nextLineJobsUnpinned.pins.ok, false, nextLineJobsUnpinned.pins.detail);
+  assert.match(nextLineJobsUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const nextLineJobsPinned = auditWorkflow(
+    `name: CI\non: [push]\njobs:\n  { test: { steps: [{ uses: actions/setup-node@${pinnedSha} }] } } # v7.2.0`,
+  );
+  assert.equal(nextLineJobsPinned.pins.ok, true, nextLineJobsPinned.pins.detail);
+  const nextLineJobValueUnpinned = auditWorkflow(
+    'name: CI\non: [push]\njobs:\n  test:\n    { steps: [{ uses: actions/setup-node@v4 }] } # v4.0.0',
+  );
+  assert.equal(nextLineJobValueUnpinned.pins.ok, false, nextLineJobValueUnpinned.pins.detail);
+  assert.match(nextLineJobValueUnpinned.pins.detail, /must be pinned to a 40-hex commit SHA/);
+  const nextLineJobValuePinned = auditWorkflow(
+    `name: CI\non: [push]\njobs:\n  test:\n    { steps: [{ uses: actions/setup-node@${pinnedSha} }] } # v7.2.0`,
+  );
+  assert.equal(nextLineJobValuePinned.pins.ok, true, nextLineJobValuePinned.pins.detail);
+
   // Docker actions require a valid sha256 digest and count as pinned uses.
   const dockerOk = audit(`      - uses: docker://ghcr.io/example/tool:1.2.3@${digest}`);
   assert.equal(dockerOk.pins.ok, true, dockerOk.pins.detail);
@@ -312,6 +365,10 @@ test('workflow policy audit covers version comments, block scalars, docker diges
     'on: [push,\n  pull_request_target]',
     'on:\n  - push\n  - pull_request_target',
     'on:\n- push\n- pull_request_target',
+    'on:\n  pull_request_target',
+    'on:\n  "pull_request_target"',
+    'on:\n  [push, pull_request_target]',
+    'on:\n  [push,\n    pull_request_target]',
     'on:\n  pull_request_target:',
     'on:\n  "pull_request_target":\n    branches: [main]',
     'on: { push: {}, pull_request_target: {} }',
@@ -329,6 +386,9 @@ test('workflow policy audit covers version comments, block scalars, docker diges
     'on:\n  push:\n    branches: [main]\n  pull_request:',
     'on:\n  - push\n  - pull_request',
     'on:\n- push\n- pull_request',
+    'on:\n  push',
+    'on:\n  [push, pull_request]',
+    'on:\n  [push,\n    pull_request]',
     '"on": [push, workflow_dispatch]',
   ];
   for (const trigger of passingTriggers) {

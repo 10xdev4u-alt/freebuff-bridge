@@ -24,13 +24,18 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   The context-aware YAML subset scanner in `src/workflow-audit.ts` ignores comments and block-scalar
   script bodies using the scalar's actual content boundary, audits `uses` only in step and
   reusable-workflow job mappings (ignoring `env`/`with` data keys), resolves continued scalar
-  values, keeps version comments attached to their own action entry, and handles quoted keys plus
-  single/multi-line flow mappings. Real repo: 5 action uses pinned across `ci.yml` and `codeql.yml`;
-  regression tests cover unpinned tags, short SHAs, incomplete/extra version comments, quoted pins,
-  flow mappings, digest-pinned/malformed docker actions, local actions, block-scalar decoys/sibling
-  keys, brace-in-plain-scalar decoys, continued values, env/with false positives, per-action comment
-  attribution and all forbidden/allowed trigger forms (release-check suite 5 → 6). Static checks
-  18 → 20; full gate 29 → 31.
+  values, keeps version comments attached to their own action entry, handles quoted keys plus
+  single/multi-line flow mappings, resolves same-indent step sequences and next-line flow
+  collections for `jobs:`, job values and `steps:` (unscanned flow adds a pin issue), and uses YAML
+  scalar-boundary quote detection so apostrophes in plain scalars (Don't) do not hide fields.
+  `ci.workflow_triggers` also covers `on:` scalar/sequence values starting on the line below `on:`.
+  Real repo: 5 action uses pinned across `ci.yml` and `codeql.yml`; regression tests cover unpinned
+  tags, short SHAs, incomplete/extra version comments, quoted pins, flow mappings, digest-pinned/
+  malformed docker actions, local actions, block-scalar decoys/sibling keys, brace-in-plain-scalar
+  and apostrophe decoys, continued values, env/with false positives, per-action comment
+  attribution, same-indent steps, second-job continuation, next-line flow collections and all
+  forbidden/allowed trigger forms (release-check suite 5 → 6). Static checks 18 → 20; full gate
+  29 → 31.
 - **Deterministic report-fuzz tests** (`#104`): `test/report-fuzz.test.ts` uses seeded PRNGs and
   runs in ~0.09–0.15 s of test-body time depending on load (under the `<300 ms` budget): 140 mutated
   saved-report objects
@@ -53,13 +58,14 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   `appimage diff` policy gating, saved-report JSON baseline threats/controls (T10–T19: bounded
   read, prototype-key collisions, sensitive-key redaction, parse-error non-disclosure, report
   spoofing, control-character sanitization, CI supply chain/pinned actions/push-only CodeQL,
-  release-script misuse, parser exception/depth limits) and review register additions (R1–R11) with
+  release-script misuse, parser exception/depth limits) and review register additions (R1–R12) with
   honest residuals; references renumbered §8. Capy active review: **approve**, four doc nits applied.
   CodeRabbit reviews of release PR #113 (round 1: 10 minor + 1 nitpick + #104 runtime warning;
-  round 2: 7 minor + 1 doc minor) triaged and fixed in #114/PR #115 and PR #116: context-aware
-  workflow scanner, hardened TOML parser, varied diff fuzz inputs, T11/T12/T16/T17/T18/T19/scoping
-  and pending-checks doc corrections; OpenGrep `.exec` finding was a false positive (`RegExp.exec`,
-  not `child_process`).
+  round 2: 7 minor + 1 doc minor; round 3: 5 code + 2 doc minor) triaged and fixed in #114/PR #115,
+  PR #116 and PR #117: context-aware workflow scanner (YAML scalar-boundary quotes, next-line
+  triggers/flow collections, same-indent steps), hardened TOML parser, varied diff fuzz inputs,
+  T11/T12/T16/T17/T18/T19/scoping and recorded-run doc corrections; OpenGrep `.exec` finding was a
+  false positive (`RegExp.exec`, not `child_process`).
 
 ### Verification
 
@@ -67,23 +73,27 @@ CLI/runtime behavior changes; defaults, JSON schema, and Freebuff guardrails are
   1 workflow edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build
   clean. `npm run verify:release -- --appimage <0.0.213>` → exit 0, **31/31 checks** (20 static,
   3 commands, 4 pack, 4 AppImage); 38 markdown files link-checked; pack
-  `freebuff-bridge-0.6.0.tgz` 62 files (121,366 B packed, 537,837 B unpacked); real 0.0.213
+  `freebuff-bridge-0.6.0.tgz` 62 files (123,281 B packed, 550,679 B unpacked); real 0.0.213
   inspect/diff clean, SHA-256 unchanged, no temp leftovers; real baseline roundtrip
   report-vs-AppImage exit 0 `ok:true`/`changed:false`.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
-  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), follow-up
-  PR #115 (`083875d`) and round-2 PR #116; release PR #113's final head and post-merge `main` push
-  CI + CodeQL must be green before tagging (recorded on PR #113). `dev` pushes `55385ae` (CI
-  `52886427618`, CodeQL `52886427590`), `44488ae` (CI `52887133121`, CodeQL `52887133138`),
-  `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI `52888703569`, CodeQL
-  `52888703563`), `a3961ec` (CI `52891739384`, CodeQL `52891739360`), `02dc7e3` (CI `52900315315`,
-  CodeQL `52900315394`) and the PR #116 merge commit are green; CodeQL analyses 0 results.
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), PR #115
+  (`083875d`), PR #116 (`ff651c5`; final head `6c587af` CI `52910797128` green after a transient
+  Node 24 `bridge.test.ts:92` timing failure passed on rerun) and PR #117 (final head checks
+  recorded on PR #113); release PR #113's final head and post-merge `main` push CI + CodeQL must
+  be green before tagging (recorded on PR #113). `dev` pushes `55385ae` (CI `52886427618`, CodeQL
+  `52886427590`), `44488ae` (CI `52887133121`, CodeQL `52887133138`), `ee4719d` (CI `52887872784`,
+  CodeQL `52887872732`), `0bb6938` (CI `52888703569`, CodeQL `52888703563`), `a3961ec` (CI
+  `52891739384`, CodeQL `52891739360`), `02dc7e3` (CI `52900315315`, CodeQL `52900315394`), and
+  PR #116 merge commit `64c3eed` (CI `52910979625`, CodeQL `52910979699`) are green; CodeQL
+  analyses 0 results.
 - **Capy active reviews (workspace `/tmp/fb-capy-v050`):** v0.5.0 re-check at `8674564` — approve,
   no remaining findings; threat-model PR #111 (`9f2f351`) — **approve**, no overclaims/missing
   threats/wrong citations, four non-blocking nits applied; release-prep PR #112 (`85d71ee`) —
   **approve** after two doc nits applied; PR #115 (`083875d`) — **approve** after all round-1
-  CodeRabbit findings fixed; round-2 PR #116 — **approve**, no blocking findings. Capy did not independently review
-  #103–#105 code.
+  CodeRabbit findings fixed; round-2 PR #116 — **approve**, no blocking findings; round-3 PR #117
+  review timed out twice on the paired device, so no Capy verdict is claimed for round 3. Capy did
+  not independently review #103–#105 code.
 - **Pi / Codex availability:** Pi provider auth failed twice (401, no Nous Portal token); Codex hit
   its per-user daily cap (`$0.50`, resets UTC midnight). No Pi verdict is claimed; release
   verification record is lead-run with Capy active review notes.
