@@ -14,46 +14,59 @@ extended through v0.5.0. Defaults, JSON schema, and Freebuff guardrails are unch
 
 Two new static checks in `src/release-check.ts`:
 
-- **`ci.action_pins`** — scans `.github/workflows/*.yml|*.yaml` `uses:` lines. Every external action
-  must be pinned to a **full 40-hex lowercase commit SHA** with a version comment (`# vX.Y.Z`);
-  local `./` actions are allowed; `docker://` actions require digest pinning (none currently).
-  Flags unpinned tags/branches, short SHAs, missing version comments, malformed refs, and
-  missing workflow/uses entries.
-- **`ci.workflow_triggers`** — rejects `pull_request_target` triggers (dangerous with write tokens
-  or secrets).
+- **`ci.action_pins`** — audits `.github/workflows/*.yml|*.yaml` `uses:` entries using a
+  YAML-aware line scanner that ignores comments and block-scalar script bodies (`run: |`), and
+  inspects quoted keys and flow mappings (`- { uses: ... }`) as well as block mappings.
+  - External actions must be pinned to a **full 40-hex lowercase commit SHA** with a version
+    comment matching `# vX.Y.Z` (three numeric components + token boundary; `# v7` / `# v7.0` /
+    `# v7.0.1x` fail). Local `./` actions are allowed.
+  - `docker://` actions must be digest-pinned as `@sha256:<64 lowercase hex>`; valid digest pins
+    are accepted and counted, missing/invalid digests fail.
+  - Flags unpinned tags/branches, short SHAs, missing/incomplete version comments, malformed refs,
+    and missing workflow/uses entries.
+- **`ci.workflow_triggers`** — rejects `pull_request_target` in the parsed top-level `on` value
+  forms: scalar, quoted scalar, flow/block sequence, flow/block mapping, and quoted trigger keys.
 
 Current repo result: **5 action uses pinned to SHAs in 2 workflows** (`ci.yml`: checkout v7.0.1 +
 setup-node v7.2.0; `codeql.yml`: checkout v7.0.1 + codeql-action init/analyze v4.39.7), no
 `pull_request_target`. Static checks go from 18 to 20; the full `verify:release` gate goes from 29
-to **31 checks**. Regression tests cover pinned tags, short SHAs, missing comments, quoted pins,
-local actions, and forbidden triggers.
+to **31 checks**. Regression tests cover pinned tags, short SHAs, incomplete version comments,
+quoted pins, flow mappings, digest-pinned/malformed docker actions, block-scalar decoys, local
+actions, and forbidden/allowed trigger forms (release-check suite 5 → 6 tests).
 
 ### 2. Deterministic report-parser/diff fuzz tests
 
-`test/report-fuzz.test.ts` (seeded mulberry32 PRNG, no new dependencies, ~0.36 s):
+`test/report-fuzz.test.ts` (seeded mulberry32 PRNGs, no new dependencies, **~0.09 s** test-body
+runtime — under #104's `<300 ms` budget):
 
-- **220 mutated saved reports** (missing/wrong-typed fields, bad markers/hashes/sizes,
+- **140 mutated saved reports** (missing/wrong-typed fields, bad markers/hashes/sizes,
   resources/warnings near/over limits, buildInfo deep/arrays/sensitive/obfuscated prototype/raw
   strings, controls/bidi/unicode): `parseInspectReportJson` must either return a validated bounded
   sanitized report (`ok` boolean, `kind`, 9 boolean markers, arrays within limits, finite
   non-negative sizes, lowercase 64-hex hashes, null-proto buildInfo, no raw controls/prototype
   keys, `ok:true` never with error warnings) or throw `BridgeError('invalid_input')` — any raw
   TypeError/RangeError fails the test. Accepted reports self-diff to unchanged.
-- **160 random malformed JSON strings**: only `BridgeError('invalid_input')`; no raw control chars
+- **120 random malformed JSON strings**: only `BridgeError('invalid_input')`; no raw control chars
   echoed in the message (generic parse error).
-- **60 random report pairs**: `diffAppImageReports` keeps `kind: 'appimage_diff'`,
-  `ok = a.ok && b.ok`, `changed === changes.length > 0`, sorted paths, boolean `expected`,
-  `before !== after`, and no raw control/bidi chars in diff text/JSON.
+- **24 varied schema-valid report pairs** generated directly from 10 hostile reports (identity,
+  desktop, buildInfo, resource paths, warnings; controls/bidi/zero-width/sensitive/secret-shaped
+  values): `diffAppImageReports` keeps `kind: 'appimage_diff'`, `ok = a.ok && b.ok`,
+  `changed === changes.length > 0`, sorted paths, boolean `expected`, `before !== after`, and no
+  raw control/bidi or secret-shaped values in diff text/JSON. Coverage assertions require
+  resource, warning, buildInfo and identity/desktop changes to be exercised.
 
 ### 3. Example config validation tests
 
-`test/examples.test.ts` (2 tests, ~0.31 s, no new deps):
+`test/examples.test.ts` (3 tests, ~0.01 s test-body runtime, no new deps):
 
 - Parses `claude-mcp.json` and `zed-agent-servers.json` and checks `freebuff-bridge` entries
   (`mcp` / `acp` args, command/env placeholders); parses `opencode-mcp.jsonc` (full-line comments
-  + trailing commas handled) and checks the local mcp entry; structure-checks
-  `codex-config.toml` (`[mcp_servers.freebuff-bridge]` + `.env`, command/args/cwd/env, no
-  `trust-agents`).
+  + trailing commas handled) and checks the local mcp entry.
+- Parses `codex-config.toml` with a dependency-free TOML subset parser (tables, keys, strings,
+  arrays, booleans, ints; rejects invalid syntax, duplicate tables/keys and key/table conflicts),
+  then asserts `command`/`args`/timeouts stay under `[mcp_servers.freebuff-bridge]` and env values
+  under `[mcp_servers.freebuff-bridge.env]` (no `trust-agents`); parser negative cases are covered
+  by a dedicated test.
 - Ensures all example configs/docs exist, use `/absolute/path/to/` placeholders (no `/home/` or
   `/Users/`), contain no secret-shaped values (`ghp_`, `github_pat_`, `sk-`, Bearer, JWT-like),
   and `examples/README.md` references every config file.
@@ -67,15 +80,20 @@ adds **§7** (v0.3.0–v0.6.0; references renumbered §8):
   and maintainer checkout.
 - Threats **T10–T19** with controls/residuals: report-file DoS/TOCTOU (1 MiB bounded open/read, raw
   4096/512 limits, array/depth caps), prototype pollution/key collision (sanitize-first, zero-width
-  keys, duplicate first-wins, null-proto), sensitive buildInfo key `[redacted]` + parse-error
-  non-disclosure, report spoofing/overclaim, `.json` routing side effects, exit-code precedence
-  2→1→3→0, control/ANSI/bidi sanitization, CI supply chain (action pins/triggers, push-only CodeQL
-  v4.39.7, read-only perms, Dependabot dev), release-script limits, parser exception/depth limits +
-  deterministic fuzz evidence.
-- Review register **R1–R9** (lead #90/#92/#99, Capy active red-team in `/tmp/fb-capy-v050` #90,
-  CodeRabbit #80/#98) and review history/residuals/update trigger.
+  keys, distinct sanitized collisions first-wins, exact JSON duplicates last-wins per `JSON.parse`,
+  null-proto), sensitive buildInfo key `[redacted]` + parse-error non-disclosure, report
+  spoofing/overclaim, `.json` routing side effects, exit-code precedence 2→1→3→0,
+  control/ANSI/bidi sanitization, CI supply chain (action pins/triggers, push-only CodeQL v4.39.7,
+  read-only perms, Dependabot dev), release-script limits (script itself makes no direct network
+  or git calls; `--appimage` executes the unrestricted AppImage runtime), parser exception/depth
+  limits + deterministic fuzz evidence.
+- Review register **R1–R10** (lead #90/#92/#99, Capy active red-team in `/tmp/fb-capy-v050` #90,
+  CodeRabbit #80/#98/#113) and review history/residuals/update trigger. R10 records the #113
+  release-PR triage and fixes from #114/PR #115.
 - **Capy active review**: approve — accurate against code/docs, no overclaims/missing threats/wrong
-  citations; four non-blocking documentation nits applied.
+  citations; four non-blocking documentation nits applied on PR #111; release-prep PR #112 reviewed
+  with two doc nits applied and re-checked approve (Capy did not independently review #103–#105
+  code).
 
 ## Install (from source)
 
@@ -106,25 +124,35 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
 
 ## Verification at release
 
-- **116 automated tests** (111 + 3 fuzz + 2 examples; AppImage suite 20, release-check 5, fuzz 3,
-  examples 2); typecheck/build clean. `npm run verify:release -- --appimage
-  ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit 0, **31 pass / 0 fail** (20 static, 3
-  commands, 4 pack, 4 AppImage), 38 markdown files link-checked. Pack `freebuff-bridge-0.6.0.tgz`:
-  **59 files**, 112,125 bytes packed (482,967 bytes unpacked), includes `dist/release-check.*`; no
-  `src/`, `test/`, or `node_modules/`.
+- **118 automated tests** (111 + 3 fuzz + 2 original examples + 1 structured TOML test + 1 workflow
+  edge-case test; AppImage suite 20, release-check 6, fuzz 3, examples 3); typecheck/build clean.
+  `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` →
+  exit 0, **31 pass / 0 fail** (20 static, 3 commands, 4 pack, 4 AppImage), 38 markdown files
+  link-checked. Pack `freebuff-bridge-0.6.0.tgz`: **59 files**, 112,125 bytes packed (482,967 bytes
+  unpacked), includes `dist/release-check.*`; no `src/`, `test/`, or `node_modules/`.
+- **Fuzz runtime (#104 budget `<300 ms`):** test bodies total **~0.09 s** locally (Node 26) and
+  **~0.05 s** in hosted Node 24 logs, counting 140 mutated reports, 120 malformed strings and 24
+  varied report pairs; deterministic seeds unchanged.
 - **Workflow pin audit:** `ci.action_pins` — 5 action uses pinned to SHAs in 2 workflows;
   `ci.workflow_triggers` — no `pull_request_target`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self clean, SHA-256 `2cc970a4…455884` unchanged,
   no temp leftovers; baseline roundtrip report-vs-AppImage exit 0 (`ok:true`, `changed:false`,
   single extraction).
 - **Hosted CI:** required `Node 22`/`Node 24`/`Node 26` green on PRs #108 (`10f7341`), #109
-  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`) and release-prep PR #112 (`92de381`); the release
-  PR `dev → main` gates the final head; `dev`
-  pushes `55385ae`, `44488ae`, `ee4719d` (CI `52887872784`, CodeQL `52887872732`), `0bb6938` (CI
-  `52888703569`, CodeQL `52888703563`) and later runs green; CodeQL analyses 0 results.
+  (`f35016e`), #110 (`5e850b3`), #111 (`9f2f351`), release-prep PR #112 (`92de381`), follow-up PR
+  #115 and the final release PR `dev → main`; `dev` pushes `55385ae`, `44488ae`, `ee4719d` (CI
+  `52887872784`, CodeQL `52887872732`), `0bb6938` (CI `52888703569`, CodeQL `52888703563`),
+  `a3961ec` (CI `52891739384`, CodeQL `52891739360`) and later runs green; CodeQL analyses 0
+  results.
+- **CodeRabbit release-PR review (#113):** 10 minor inline findings + 1 nitpick + #104 runtime
+  warning — all valid findings fixed in #114/PR #115 (YAML-aware workflow scanner, structured TOML
+  parser, varied diff fuzz inputs, thinned Markdown/T11/T16/T18/T19/scoping docs); OpenGrep `.exec`
+  finding was a false positive (`RegExp.exec`, not `child_process`); re-requested review/approval
+  recorded on PR #113.
 - **Capy active reviews (workspace `/tmp/fb-capy-v050`):** v0.5.0 re-check `8674564` — approve, no
-  remaining findings; threat-model PR #111 `9f2f351` — **approve**, four doc nits applied; branch
-  tests 116/116.
+  remaining findings; threat-model PR #111 `9f2f351` — **approve**, four doc nits applied;
+  release-prep PR #112 `85d71ee` — **approve** after two doc nits applied (Capy did not
+  independently review #103–#105 code).
 - **Pi / Codex availability (honest):** Pi provider auth failed twice (`401`, no Nous Portal
   access token); Codex hit its per-user daily cap (`$0.50`, resets UTC midnight). No Pi verdict is
   claimed; lead-run verification record:
@@ -136,10 +164,11 @@ Maintainers: follow [docs/runbooks/release.md](../docs/runbooks/release.md) and 
 - **Static inspect/diff** remain not a sandbox or signature verifier; extraction executes the
   AppImage runtime (`--app-dir`/VM for hostile files); saved reports are untrusted static data that
   can fake values but never execute code; markers can be spoofed/renamed.
-- **Fuzz tests are bounded deterministic evidence**, not a proof; workflow pin audit is a static
-  check, not a complete CI security audit; CodeQL is push-only and not required on PRs.
+- **Fuzz tests are bounded deterministic evidence**, not a proof; workflow pin audit is a heuristic
+  static scanner (not a full YAML/CI security parser or complete CI security audit); CodeQL is
+  push-only and not required on PRs.
 - **Pi verdict unavailable** (auth 401 twice); Codex daily cap; Capy active reviews cover v0.5.0
-  fixes and the threat-model extension.
+  fixes, the threat-model extension and release-prep docs — not #103–#105 code.
 - Not published to npm; no Desktop backend, no launch-token extraction, no Desktop `/api/*` calls.
 - Model/reasoning selection, host MCP forwarding, images/audio, tool-call cards, and session history
   replay remain out of scope; ACP v1 only.
