@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { auditWorkflowText } from './workflow-audit.js';
+import { auditDependabotConfig, auditWorkflowPermissions, auditWorkflowText } from './workflow-audit.js';
 
 export interface ReleaseCheck {
   name: string;
@@ -325,12 +325,14 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
   const workflowFiles = listFilesRecursive(workflowDir, (file) => /\.ya?ml$/.test(file), root).sort();
   const pinIssues: string[] = [];
   const triggerIssues: string[] = [];
+  const permissionIssues: string[] = [];
   let actionUses = 0;
   for (const rel of workflowFiles) {
     const text = readText(path.join(root, rel)) ?? '';
     const audit = auditWorkflowText(rel, text);
     pinIssues.push(...audit.pinIssues);
     triggerIssues.push(...audit.triggerIssues);
+    permissionIssues.push(...auditWorkflowPermissions(rel, text));
     actionUses += audit.actionUses;
   }
   add(
@@ -346,6 +348,27 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
     'ci.workflow_triggers',
     workflowFiles.length > 0 && triggerIssues.length === 0,
     workflowFiles.length === 0 ? 'no workflow files found' : triggerIssues.length > 0 ? `pull_request_target forbidden at ${triggerIssues.join(', ')}` : 'no pull_request_target triggers',
+  );
+  add(
+    'ci.workflow_permissions',
+    workflowFiles.length > 0 && permissionIssues.length === 0,
+    workflowFiles.length === 0
+      ? 'no workflow files found under .github/workflows'
+      : permissionIssues.length > 0
+        ? permissionIssues.slice(0, 6).join('; ')
+        : `least-privilege permissions in ${workflowFiles.length} workflow(s)`,
+  );
+
+  const dependabotFile = ['.github/dependabot.yml', '.github/dependabot.yaml'].find((rel) => fs.existsSync(path.join(root, rel)));
+  const dependabotIssues = dependabotFile
+    ? auditDependabotConfig(dependabotFile, readText(path.join(root, dependabotFile)) ?? '')
+    : ['missing .github/dependabot.yml'];
+  add(
+    'ci.dependabot',
+    dependabotIssues.length === 0,
+    dependabotIssues.length > 0
+      ? dependabotIssues.slice(0, 6).join('; ')
+      : `${dependabotFile}: version 2, npm + github-actions entries target dev`,
   );
 
   return checks;

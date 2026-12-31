@@ -1,7 +1,7 @@
 {
   "name": "freebuff-bridge",
-  "version": "0.8.0",
-  "description": "MCP and ACP bridge for the official Freebuff CLI — no credential access, no backend impersonation.",
+  "version": "0.9.0",
+  "description": "MCP and ACP bridge for the official Freebuff CLI \u2014 no credential access, no backend impersonation.",
   "license": "MIT",
   "private": true,
   "type": "module",

@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.8.0` released (2026-12-31); `dev` integrates the next preview.** The upstream CLI
+> **Status: `v0.9.0` released (2027-01-01); `dev` is synced with `main` between release batches.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.8.0`.
+- **`main`** — production only: verified, tagged releases. Currently `v0.9.0`.
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -181,13 +181,17 @@ Copy an example and replace placeholder paths:
 - [docs/verification/v0.8.0-markdown-inspect.md](docs/verification/v0.8.0-markdown-inspect.md) —
   verification record for `appimage inspect --markdown` (lead-run; hosted CI; Capy/Pi/Codex
   unavailable).
+- [docs/verification/v0.9.0-ci-audit-markdown-fuzz.md](docs/verification/v0.9.0-ci-audit-markdown-fuzz.md) —
+  verification record for least-privilege workflow/Dependabot audits and Markdown fuzz tests
+  (lead-run + Pi active reviews; hosted CI; CodeQL alert fixed).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
 - [docs/runbooks/release.md](docs/runbooks/release.md) — step-by-step release runbook.
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
-- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md) ·
+- [CHANGELOG.md](CHANGELOG.md) · [docs/release-notes-v0.9.0.md](docs/release-notes-v0.9.0.md) ·
+  [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md) ·
   [docs/release-notes-v0.7.0.md](docs/release-notes-v0.7.0.md) ·
   [docs/release-notes-v0.6.0.md](docs/release-notes-v0.6.0.md) ·
   [docs/release-notes-v0.5.0.md](docs/release-notes-v0.5.0.md) ·

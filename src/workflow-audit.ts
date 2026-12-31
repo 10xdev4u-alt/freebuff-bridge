@@ -827,3 +827,419 @@ export function auditWorkflowText(rel: string, text: string): WorkflowAuditState
   auditBlockWorkflow(lines, rel, state);
   return state;
 }
+
+const PERMISSION_ACCESS = new Set(['read', 'write', 'none']);
+const TOP_LEVEL_PERMISSION_ACCESS = new Set(['read', 'none']);
+
+interface PermissionEntry {
+  scope: string;
+  access: string;
+  lineNo: number;
+}
+
+function checkPermissionEntries(
+  rel: string,
+  entries: PermissionEntry[],
+  isTopLevel: boolean,
+  issues: string[],
+): void {
+  for (const entry of entries) {
+    const scope = entry.scope.trim();
+    const access = unquoteYamlScalar(entry.access);
+    if (!/^[a-z][a-z-]*$/.test(scope) || !PERMISSION_ACCESS.has(access)) {
+      issues.push(`${rel}:${entry.lineNo} permission ${scope || '(empty)'} has invalid scope or access (${access || 'empty'})`);
+      continue;
+    }
+    if (isTopLevel && !TOP_LEVEL_PERMISSION_ACCESS.has(access)) {
+      issues.push(`${rel}:${entry.lineNo} top-level permission ${scope} must be read or none (got ${access})`);
+    }
+  }
+}
+
+function parsePermissionFlowEntries(inner: string, lineNo: number): PermissionEntry[] {
+  const entries: PermissionEntry[] = [];
+  for (const part of splitTopLevel(inner, ',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const colon = findTopLevelColon(trimmed);
+    if (colon < 0) {
+      // Preserve entries without `scope: access` so validation flags the missing access value.
+      entries.push({ scope: unquoteYamlScalar(trimmed), access: '', lineNo });
+      continue;
+    }
+    entries.push({
+      scope: unquoteYamlScalar(trimmed.slice(0, colon)),
+      access: trimmed.slice(colon + 1).trim(),
+      lineNo,
+    });
+  }
+  return entries;
+}
+
+function auditPermissionFlowMapping(
+  rel: string,
+  lineNo: number,
+  flowText: string,
+  isTopLevel: boolean,
+  issues: string[],
+): void {
+  const text = flowText.trim();
+  const close = findMatchingDelimiter(text, 0, '{', '}');
+  if (close < 0) {
+    issues.push(`${rel}:${lineNo} malformed permissions flow mapping`);
+    return;
+  }
+  const inner = text.slice(1, close).trim();
+  if (inner === '') return;
+  checkPermissionEntries(rel, parsePermissionFlowEntries(inner, lineNo), isTopLevel, issues);
+}
+
+function classifyPermissionValue(
+  rel: string,
+  lineNo: number,
+  rawValue: string,
+  isTopLevel: boolean,
+  issues: string[],
+): 'block' | 'pending-flow' | 'done' {
+  const value = rawValue.trim();
+  if (value.startsWith('{')) {
+    if (findMatchingDelimiter(value, 0, '{', '}') >= 0) {
+      auditPermissionFlowMapping(rel, lineNo, value, isTopLevel, issues);
+      return 'done';
+    }
+    return 'pending-flow';
+  }
+  if (value === '') return 'block';
+  const scalar = unquoteYamlScalar(value);
+  if (scalar === 'read-all') return 'done';
+  if (scalar === 'write-all') {
+    issues.push(`${rel}:${lineNo} permissions: write-all is forbidden`);
+    return 'done';
+  }
+  issues.push(`${rel}:${lineNo} permissions must be a mapping, {}, read-all or write-all (got ${scalar || value})`);
+  return 'done';
+}
+
+function collectPermissionBlockEntries(
+  rel: string,
+  lines: WorkflowScanLine[],
+  index: number,
+  line: WorkflowScanLine,
+  issues: string[],
+): PermissionEntry[] {
+  let childIndent: number | undefined;
+  const entries: PermissionEntry[] = [];
+  for (let next = index + 1; next < lines.length; next += 1) {
+    const child = lines[next]!;
+    if (child.indent <= line.indent) break;
+    if (childIndent === undefined) childIndent = child.indent;
+    if (child.indent !== childIndent) continue;
+    const childKv = parseBlockKeyValue(child.raw);
+    if (!childKv || childKv.value === '') {
+      issues.push(`${rel}:${child.lineNo} malformed permission entry`);
+      continue;
+    }
+    entries.push({ scope: childKv.key, access: childKv.value, lineNo: child.lineNo });
+  }
+  return entries;
+}
+
+function auditFlowJobPermissionsNode(node: FlowNode, buffer: FlowBuffer, rel: string, issues: string[]): void {
+  if (node.kind !== 'map') return;
+  for (const entry of node.entries) {
+    if (entry.key !== 'permissions') continue;
+    const lineNo = flowLineAtOffset(buffer, entry.valueOffset)?.lineNo ?? buffer.lines[0]?.lineNo ?? 0;
+    const raw = entry.valueText.trim();
+    if (raw.startsWith('{')) {
+      const close = findMatchingDelimiter(raw, 0, '{', '}');
+      if (close < 0) {
+        issues.push(`${rel}:${lineNo} malformed permissions flow mapping`);
+        continue;
+      }
+      const inner = raw.slice(1, close).trim();
+      if (inner === '') continue;
+      checkPermissionEntries(rel, parsePermissionFlowEntries(inner, lineNo), false, issues);
+      continue;
+    }
+    if (raw === '') {
+      issues.push(`${rel}:${lineNo} permissions must be a mapping, {}, read-all or write-all (got empty)`);
+      continue;
+    }
+    const scalar = unquoteYamlScalar(raw);
+    if (scalar === 'read-all') continue;
+    if (scalar === 'write-all') {
+      issues.push(`${rel}:${lineNo} permissions: write-all is forbidden`);
+      continue;
+    }
+    issues.push(`${rel}:${lineNo} permissions must be a mapping, {}, read-all or write-all (got ${scalar || raw})`);
+  }
+}
+
+function auditFlowJobsPermissionsNode(node: FlowNode, buffer: FlowBuffer, rel: string, issues: string[]): void {
+  if (node.kind !== 'map') return;
+  for (const entry of node.entries) {
+    if (entry.valueNode) auditFlowJobPermissionsNode(entry.valueNode, buffer, rel, issues);
+  }
+}
+
+function auditFlowJobLine(
+  rel: string,
+  lines: WorkflowScanLine[],
+  index: number,
+  line: WorkflowScanLine,
+  kv: ReturnType<typeof parseBlockKeyValue>,
+  issues: string[],
+): number {
+  if (kv?.value.startsWith('{')) {
+    const colon = line.text.indexOf(':');
+    const open = colon >= 0 ? line.text.indexOf('{', colon + 1) : -1;
+    const buffer = open >= 0 ? collectFlowBuffer(lines, index, line.text.slice(open)) : undefined;
+    if (buffer) {
+      auditFlowJobPermissionsNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, issues);
+      return buffer.lastIndex;
+    }
+    return index;
+  }
+  if (kv && kv.value === '') {
+    const next = lines[index + 1];
+    if (next && next.indent > line.indent && next.text.startsWith('{')) {
+      const open = next.text.indexOf('{');
+      const buffer = collectFlowBuffer(lines, index + 1, next.text.slice(open));
+      if (buffer) {
+        auditFlowJobPermissionsNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, issues);
+        return buffer.lastIndex;
+      }
+    }
+  }
+  return index;
+}
+
+/**
+ * Audit GitHub Actions least-privilege permissions: explicit read-only top-level
+ * `permissions:` is required, `write-all` is forbidden anywhere, and narrow
+ * job-level write scopes are allowed (e.g. CodeQL `security-events: write`).
+ * Only top-level workflow and job declarations are inspected; `permissions` keys
+ * inside `env`, `with`, steps or other nested mappings are ignored.
+ */
+export function auditWorkflowPermissions(rel: string, text: string): string[] {
+  const issues: string[] = [];
+  const lines = cleanWorkflowLines(text);
+  let topLevelFound = false;
+  let inJobs = false;
+  let jobIndent: number | undefined;
+  let jobDirectIndent: number | undefined;
+
+  const resetJob = (): void => {
+    jobDirectIndent = undefined;
+  };
+
+  const auditPermissionDeclaration = (line: WorkflowScanLine, index: number, isTopLevel: boolean): number => {
+    if (isTopLevel) {
+      if (topLevelFound) issues.push(`${rel}:${line.lineNo} duplicate top-level permissions block`);
+      topLevelFound = true;
+    }
+    const kv = parseBlockKeyValue(line.raw);
+    const kind = classifyPermissionValue(rel, line.lineNo, kv?.value ?? '', isTopLevel, issues);
+    if (kind === 'pending-flow') {
+      const colon = line.text.indexOf(':');
+      const open = colon >= 0 ? line.text.indexOf('{', colon + 1) : -1;
+      const buffer = open >= 0 ? collectFlowBuffer(lines, index, line.text.slice(open)) : undefined;
+      if (!buffer) {
+        issues.push(`${rel}:${line.lineNo} malformed permissions flow mapping`);
+        return index;
+      }
+      auditPermissionFlowMapping(rel, line.lineNo, buffer.text, isTopLevel, issues);
+      return buffer.lastIndex;
+    }
+    if (kind === 'block') {
+      const next = lines[index + 1];
+      if (next && next.indent > line.indent && next.text.startsWith('{')) {
+        const open = next.text.indexOf('{');
+        const buffer = collectFlowBuffer(lines, index + 1, next.text.slice(open));
+        if (!buffer) {
+          issues.push(`${rel}:${next.lineNo} malformed permissions flow mapping`);
+          return index;
+        }
+        auditPermissionFlowMapping(rel, next.lineNo, buffer.text, isTopLevel, issues);
+        return buffer.lastIndex;
+      }
+      const entries = collectPermissionBlockEntries(rel, lines, index, line, issues);
+      if (isTopLevel && entries.length === 0) issues.push(`${rel}:${line.lineNo} top-level permissions block is empty`);
+      checkPermissionEntries(rel, entries, isTopLevel, issues);
+    }
+    return index;
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (line.indent === 0) {
+      inJobs = false;
+      jobIndent = undefined;
+      resetJob();
+      const kv = parseBlockKeyValue(line.raw);
+      if (!kv) continue;
+      if (kv.key === 'jobs') {
+        if (kv.value.startsWith('{')) {
+          const colon = line.text.indexOf(':');
+          const open = colon >= 0 ? line.text.indexOf('{', colon + 1) : -1;
+          const buffer = open >= 0 ? collectFlowBuffer(lines, index, line.text.slice(open)) : undefined;
+          if (buffer) {
+            auditFlowJobsPermissionsNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, issues);
+            index = buffer.lastIndex;
+          }
+        } else if (kv.value === '') {
+          const next = lines[index + 1];
+          if (next && next.indent > 0 && next.text.startsWith('{')) {
+            const open = next.text.indexOf('{');
+            const buffer = collectFlowBuffer(lines, index + 1, next.text.slice(open));
+            if (buffer) {
+              auditFlowJobsPermissionsNode(parseFlowNodeAt(buffer.text, 0, buffer.text.length), buffer, rel, issues);
+              index = buffer.lastIndex;
+            }
+          } else {
+            inJobs = true;
+          }
+        }
+        continue;
+      }
+      if (kv.key === 'permissions') index = auditPermissionDeclaration(line, index, true);
+      continue;
+    }
+    if (!inJobs) continue;
+
+    if (jobIndent === undefined) {
+      jobIndent = line.indent;
+      const kv = parseBlockKeyValue(line.raw);
+      index = auditFlowJobLine(rel, lines, index, line, kv, issues);
+      continue;
+    }
+    if (line.indent === jobIndent) {
+      resetJob();
+      const kv = parseBlockKeyValue(line.raw);
+      index = auditFlowJobLine(rel, lines, index, line, kv, issues);
+      continue;
+    }
+    if (line.indent < jobIndent) {
+      inJobs = false;
+      jobIndent = undefined;
+      resetJob();
+      continue;
+    }
+    if (jobDirectIndent === undefined) jobDirectIndent = line.indent;
+    if (line.indent === jobDirectIndent) {
+      const kv = parseBlockKeyValue(line.raw);
+      if (kv?.key === 'permissions') index = auditPermissionDeclaration(line, index, false);
+    }
+  }
+  if (!topLevelFound) issues.push(`${rel} missing top-level permissions`);
+  return issues;
+}
+
+/**
+ * Audit `.github/dependabot.yml`: version 2, npm + github-actions update entries,
+ * and every entry targeting the integration branch `dev`.
+ */
+export function auditDependabotConfig(rel: string, text: string): string[] {
+  const issues: string[] = [];
+  const lines = cleanWorkflowLines(text);
+  let version: string | undefined;
+  let updatesIndex = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (line.indent !== 0) continue;
+    const kv = parseBlockKeyValue(line.raw);
+    if (!kv) continue;
+    if (kv.key === 'version') version = unquoteYamlScalar(kv.value);
+    if (kv.key === 'updates') {
+      updatesIndex = index;
+      if (kv.value !== '') issues.push(`${rel}:${line.lineNo} updates must be a block sequence`);
+    }
+  }
+  if (version === undefined) issues.push(`${rel} missing version: 2`);
+  else if (version !== '2') issues.push(`${rel} version must be 2 (got ${version})`);
+  if (updatesIndex < 0) {
+    issues.push(`${rel} missing top-level updates sequence`);
+    return issues;
+  }
+  const updatesLine = lines[updatesIndex]!;
+  const block: WorkflowScanLine[] = [];
+  for (let next = updatesIndex + 1; next < lines.length; next += 1) {
+    const line = lines[next]!;
+    if (line.indent > updatesLine.indent) {
+      block.push(line);
+      continue;
+    }
+    if (line.indent === updatesLine.indent && line.text.startsWith('-')) {
+      block.push(line);
+      continue;
+    }
+    break;
+  }
+  if (block.length === 0) {
+    issues.push(`${rel}:${updatesLine.lineNo} updates sequence is empty`);
+    return issues;
+  }
+  const first = block[0]!;
+  if (!first.text.startsWith('-')) {
+    issues.push(`${rel}:${updatesLine.lineNo} updates must be a sequence of mappings`);
+    return issues;
+  }
+  const dashIndent = first.indent;
+  const ecosystems = new Set<string>();
+  let current: { fields: Map<string, string>; lineNo: number; fieldIndent?: number } | undefined;
+  const finishItem = (): void => {
+    if (!current) return;
+    const ecosystem = current.fields.get('package-ecosystem');
+    if (!ecosystem) {
+      issues.push(`${rel}:${current.lineNo} updates entry missing package-ecosystem`);
+    } else {
+      ecosystems.add(ecosystem);
+    }
+    const target = current.fields.get('target-branch');
+    if (target === undefined) issues.push(`${rel}:${current.lineNo} updates entry ${ecosystem ?? '(unknown)'} missing target-branch: dev`);
+    else if (target !== 'dev') issues.push(`${rel}:${current.lineNo} updates entry ${ecosystem ?? '(unknown)'} target-branch must be dev (got ${target})`);
+    current = undefined;
+  };
+  for (const line of block) {
+    if (line.indent === dashIndent && line.text.startsWith('-')) {
+      finishItem();
+      const dash = /^-\s*/.exec(line.text);
+      const content = line.text.slice(dash ? dash[0].length : 1);
+      const fieldIndent = content === '' ? undefined : line.indent + (dash ? dash[0].length : 1);
+      current = { fields: new Map(), lineNo: line.lineNo, fieldIndent };
+      const kv = parseBlockKeyValue(content);
+      if (kv) current.fields.set(kv.key, unquoteYamlScalar(kv.value));
+      continue;
+    }
+    if (line.indent <= dashIndent) {
+      issues.push(`${rel}:${line.lineNo} unexpected content in updates sequence`);
+      finishItem();
+      continue;
+    }
+    if (!current) {
+      issues.push(`${rel}:${line.lineNo} unexpected content in updates sequence`);
+      continue;
+    }
+    if (current.fieldIndent !== undefined && line.indent === current.fieldIndent) {
+      const kv = parseBlockKeyValue(line.raw);
+      if (kv) current.fields.set(kv.key, unquoteYamlScalar(kv.value));
+    } else if (current.fieldIndent === undefined && line.indent > dashIndent) {
+      current.fieldIndent = line.indent;
+      const kv = parseBlockKeyValue(line.raw);
+      if (kv) current.fields.set(kv.key, unquoteYamlScalar(kv.value));
+    }
+  }
+  finishItem();
+  if (ecosystems.size === 0 && !issues.some((issue) => issue.includes('updates entry'))) {
+    issues.push(`${rel}:${updatesLine.lineNo} updates sequence has no package-ecosystem entries`);
+  }
+  for (const required of ['npm', 'github-actions']) {
+    if (!ecosystems.has(required)) issues.push(`${rel} missing dependabot ecosystem ${required}`);
+  }
+  for (const ecosystem of ecosystems) {
+    if (ecosystem !== 'npm' && ecosystem !== 'github-actions' && !/^[a-z0-9-]+$/.test(ecosystem)) {
+      issues.push(`${rel} invalid dependabot ecosystem ${ecosystem}`);
+    }
+  }
+  return issues;
+}
