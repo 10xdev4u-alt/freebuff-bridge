@@ -6,6 +6,18 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **CI least-privilege + Dependabot audits in `verify:release`** (`#140`): two new static checks.
+  `ci.workflow_permissions` requires explicit top-level `permissions:` in every workflow, allows
+  only read-only top-level scopes (`read`/`none`, `read-all`, `{}`), permits narrow job-level writes
+  (e.g. CodeQL `security-events: write`), forbids `write-all` anywhere, and rejects malformed
+  scopes/access values, invalid shapes, duplicate or empty top-level blocks while ignoring comments
+  and block-scalar script bodies. `ci.dependabot` requires `.github/dependabot.yml` (or `.yaml`)
+  with `version: 2`, `npm` + `github-actions` update entries and `target-branch: dev` on every
+  entry. Static checks 20 → 22; full gate 31 → 33; `test/release-check.test.ts` expanded with
+  positive/negative fixtures (release-check suite 6 → 8; total 124 tests).
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.8.0** (`#138`): after the Pi provider was fixed
