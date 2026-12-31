@@ -8,6 +8,10 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **Example config validation tests** (`#105`): `test/examples.test.ts` parses and checks
+  `claude-mcp.json`, `zed-agent-servers.json`, `opencode-mcp.jsonc` (JSONC comment/trailing-comma
+  handling) and `codex-config.toml` structure for expected `freebuff-bridge` MCP/ACP entries, plus
+  placeholder-path/no-secret checks and README references across example docs. 2 tests.
 - **Deterministic report-fuzz tests** (`#104`): `test/report-fuzz.test.ts` uses a seeded PRNG to
   mutate saved-report objects (missing/wrong fields, limits, buildInfo deep/obfuscated keys, raw
   sizes, controls/bidi) and random malformed JSON text; parser must only return bounded sanitized
