@@ -11,8 +11,9 @@ defaults, JSON schema and Freebuff guardrails are unchanged.
 
 ### 1. Machine-readable `verify:release --json`
 
-`npm run verify:release -- --json` (scripts/verify-release.ts, src/release-check.ts) now emits a
-single deterministic JSON document on stdout instead of human lines:
+`npm run --silent verify:release -- --json` (scripts/verify-release.ts, src/release-check.ts) emits
+a single deterministic JSON document on stdout instead of human lines (use `--silent` when piping
+so npm's own run-script banner cannot precede the JSON on older npm versions such as npm 10.9.x):
 
 ```json
 {
@@ -73,8 +74,8 @@ node dist/cli.js doctor
   clean.
 - **`npm run verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, stdout pure JSON `ok: true`, **33/33 checks** (22 static, 3 commands, 4 pack, 4 AppImage);
-  48 markdown files link-checked; pack `freebuff-bridge-0.11.0.tgz`: **62 files**, 144,822 bytes
-  packed (656,235 bytes unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  48 markdown files link-checked; pack `freebuff-bridge-0.11.0.tgz`: **62 files**, 144,832 bytes
+  packed (656,244 bytes unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), no temp leftovers.
 - **Hosted CI:** PR #171 head `50d3f47` (CI `53095061737`) Node 22/24/26 green; merged dev

@@ -16,7 +16,7 @@ bridge/MCP/ACP behavior, defaults, JSON schema and guardrails are unchanged.
 
 ### Added
 
-- **Machine-readable `verify:release --json`** (`#169`): `npm run verify:release -- --json` emits a
+- **Machine-readable `verify:release --json`** (`#169`): `npm run --silent verify:release -- --json` emits a
   single deterministic JSON document on stdout with `schemaVersion: 1`, `ok`, `version`,
   `summary` `{ total, passed, failed }` and `checks` `[{ name, ok, detail }]` (no timestamps, fixed
   check order). Gate-command stdio and progress lines are redirected to stderr so stdout remains
