@@ -141,7 +141,9 @@ scanner does not model: document separators (`---`/`...`), anchors (`&name`), al
 and merge keys (`<<:`), detected outside comments, block-scalar bodies and quoted strings/globs.
 This closes the gap where merge keys/anchors could hide `write-all` permissions or extra
 documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
-and Dependabot configs, asserting no throws, deterministic results and fail-closed injections.
+and Dependabot configs, asserting no throws, deterministic results and fail-closed injections;
+`test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
+permission, unsupported-construct, pin/trigger and Dependabot rules.
 
 Static checks now total **22**; with default gate commands, pack checks and AppImage checks the
 full gate is **33** checks.
