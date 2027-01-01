@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.12.0] — 2027-01-01
+
+Twelfth preview: closes the last documented YAML-audit residual and publishes a checked JSON
+Schema contract for the machine-readable release gate, with no CLI/runtime behavior changes.
+Workflow and Dependabot audits now reject explicit YAML tags and directives, and
+`docs/verify-release.schema.json` (validated by tests) documents `verify:release --json`. Core
+bridge/MCP/ACP behavior, defaults, existing command JSON schema and guardrails are unchanged.
+
 ### Added
 
 - **Checked JSON Schema contract for `verify:release --json`** (`#181`): new
@@ -36,6 +44,30 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   record (main CI `53104237290` + CodeQL `53104237428`, analysis `2525613919` 0 results, 0 open
   alerts; `dev` synced; milestone #13 closed) and post-release addendum recorded in verification
   record, `docs/ci.md`, release notes, README and TEAM.
+
+### Verification
+
+- **134 automated tests** at release (release-check 11, audit-conformance 3, audit-fuzz 2,
+  AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites);
+  typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.12.0`), **33/33 checks** (22 static, 3 commands,
+  4 pack, 4 AppImage); 50 markdown files link-checked; pack `freebuff-bridge-0.12.0.tgz` 62 files
+  (~146 KB packed, ~663 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #182 head `746dbe2` (CI
+  `53129067506`), dev push `6a65142` (CI `53150682003`, CodeQL `53150682064`; analysis
+  `2526839582` 0 results), PR #183 head `5458836` (CI `53150807927`) and dev push `0a776c0` (CI
+  `53152878113`, CodeQL `53152878171`; analysis `2526896143` **0 results**, 0 open alerts).
+  Release-prep PR and release PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs
+  (0 results) recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #182 (APPROVE:
+  typecheck, 13/13 targeted, 133/133 tests, 22/22 static, tag/directive detection wired at
+  block+flow boundaries, decoys handled, T17 updated, no issues) and PR #183 (APPROVE: schema
+  constraints match report, validator meaningful with negative samples, 14/14 targeted, 134/134
+  tests, docs/counts accurate). Capy delegation still timed out and Codex hit daily cap — no
+  verdict claimed from them; release-prep PR and release PR reviews recorded on the release PR.
 
 ## [0.11.0] — 2027-01-01
 

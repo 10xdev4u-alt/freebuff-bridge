@@ -230,6 +230,9 @@ No test reads the real config dir or needs a signed-in Freebuff account.
   active review record for fail-closed YAML construct checks and deterministic audit fuzz tests.
 - [v0.11.0 release JSON/conformance verification](verification/v0.11.0-release-json-conformance.md) —
   lead + Pi active review record for `verify:release --json` and the YAML audit conformance corpus.
+- [v0.12.0 YAML tags/JSON schema verification](verification/v0.12.0-yaml-tags-json-schema.md) —
+  lead + Pi active review record for explicit YAML tag/directive rejection and the verified
+  `verify:release --json` JSON Schema contract.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
