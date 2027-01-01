@@ -695,6 +695,61 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
     assert.equal(check(decoyChecks, name).ok, true, `${name}: ${check(decoyChecks, name).detail}`);
   }
 
+  // Plain scalar apostrophes/punctuation inside flow entries must not hide later anchors/aliases.
+  const flowQuoteRoot = makeFixture();
+  writeFile(
+    flowQuoteRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  pinned:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n  test: { name: foo 'bar, runs-on: ubuntu-latest, permissions: read-all, steps: [], bad: &job { runs-on: ubuntu-latest, permissions: write-all, steps: [] } }\n    env: { A: foo 'bar, B: &base value, C: *base }\n`,
+  );
+  const flowQuoteChecks = runStaticReleaseChecks(flowQuoteRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(flowQuoteChecks, name);
+    assert.equal(result.ok, false, `${name} must reject anchors/aliases after plain-scalar quotes`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&job\)/, `${name}: ${result.detail}`);
+  }
+  const flowQuotePerm = check(flowQuoteChecks, 'ci.workflow_permissions');
+  assert.match(flowQuotePerm.detail, /unsupported YAML anchor\/alias token \(&base\)/);
+  assert.match(flowQuotePerm.detail, /unsupported YAML anchor\/alias token \(\*base\)/);
+
+  // Multi-line quoted scalars hide merge keys/anchors from the unsupported scan.
+  const multiQuoteRoot = makeFixture();
+  writeFile(
+    multiQuoteRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  NOTE: "first\n    <<: *decoy\n    last"\n  OTHER: 'alpha\n    &anchor\n    omega'\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const multiQuoteChecks = runStaticReleaseChecks(multiQuoteRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(multiQuoteChecks, name).ok, true, `${name}: ${check(multiQuoteChecks, name).detail}`);
+  }
+
+  // Punctuation inside plain scalars is not a YAML anchor/alias boundary.
+  const punctuationRoot = makeFixture();
+  writeFile(
+    punctuationRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  PATTERN: feature-*suffix\n  PLAIN: foo 'bar &baz\n  FLOW: { A: "foo 'bar", B: value, "<<": quoted-key }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Glob\n        run: ls -- *test.ts`,
+  );
+  const punctuationChecks = runStaticReleaseChecks(punctuationRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(punctuationChecks, name).ok, true, `${name}: ${check(punctuationChecks, name).detail}`);
+  }
+
+  // Block scalar headers accept both indicator orders (|+2 / |2+ / >+2 / >2+); bodies stay ignored.
+  for (const header of ['|', '|2', '|+2', '|2+', '>', '>+2', '>2+']) {
+    const headerRoot = makeFixture();
+    writeFile(
+      headerRoot,
+      '.github/workflows/ci.yml',
+      `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Block\n        run: ${header}\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all`,
+    );
+    const headerChecks = runStaticReleaseChecks(headerRoot);
+    for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+      assert.equal(check(headerChecks, name).ok, true, `${header} ${name}: ${check(headerChecks, name).detail}`);
+    }
+  }
+
   const validDependabot = `version: 2
 updates:
   - package-ecosystem: npm
