@@ -98,7 +98,7 @@ Hosted Actions is **live and green** on the public repository (2026-12-30):
 
 ## Release verification script
 
-`npm run verify:release -- [--skip-commands] [--appimage <path>] [--root <dir>]` (via
+`npm run verify:release -- [--skip-commands] [--appimage <path>] [--root <dir>] [--json]` (via
 `scripts/verify-release.ts`, `src/release-check.ts`) is a read-only pre-release gate that catches
 version/doc drift and package problems before a release PR:
 
@@ -141,12 +141,21 @@ scanner does not model: document separators (`---`/`...`), anchors (`&name`), al
 and merge keys (`<<:`), detected outside comments, block-scalar bodies and quoted strings/globs.
 This closes the gap where merge keys/anchors could hide `write-all` permissions or extra
 documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
-and Dependabot configs, asserting no throws, deterministic results and fail-closed injections.
+and Dependabot configs, asserting no throws, deterministic results and fail-closed injections;
+`test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
+permission, unsupported-construct, pin/trigger and Dependabot rules.
 
 Static checks now total **22**; with default gate commands, pack checks and AppImage checks the
 full gate is **33** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
+With `--json`, stdout is a single deterministic JSON document instead of the human lines:
+`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
+
+```sh
+npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'
+```
+
 The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
 the default gate commands may refresh ignored build output (`dist/`, pack cache) via
 `npm run build` / `npm pack` (`--skip-commands` avoids running them). Run it before every
@@ -431,6 +440,14 @@ blocked:
   comment-like closing quote `# "` hiding anchored jobs, plain-scalar continuation lines, implicit
   flow-sequence mappings, unescaped table pipes) fixed in #165/PR #166. Pi APPROVE both; hosted
   checks/dev push recorded on release PR #162.
+- **Release record:** annotated tag `v0.10.0` (`a354fae…`) → `62b8fbb`; GitHub Release latest
+  published 2027-01-01T04:25:25Z; `main` push CI `53087949205` + CodeQL `53087949204` green,
+  analysis `2525166520` 0 results, 0 open alerts; `dev` synced to `main` (`62b8fbb`); milestone #12
+  closed; 0 open issues/PRs. Post-release Pi clean-room verification in a fresh `/tmp` clone —
+  **APPROVE**: tag/heads/release PASS, `npm ci` (25 packages)/typecheck, 129/129 tests, 22/22
+  static (46 markdown links), release-check+audit-fuzz 11/11, audit-fuzz deterministic
+  (224/233 ms), pack 62 files 143,004 B / 648,316 B match, full `--appimage` 33/33, review fixes
+  verified; tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #158 (APPROVE: detection logic and
   fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor false positive on
@@ -439,3 +456,26 @@ blocked:
   consistent). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
   claimed. Verification record:
   [verification/v0.10.0-yaml-audit-fuzz.md](verification/v0.10.0-yaml-audit-fuzz.md).
+
+### v0.11.0 release gate (2027-01-01, machine-readable release gate + YAML audit conformance)
+
+- `npm run verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`), **33 pass / 0 fail** (22 static, 3
+  commands, 4 pack, 4 AppImage); tests **133/133** (release-check 10, audit-conformance 3,
+  audit-fuzz 2, AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); 48 markdown files link-checked; pack `freebuff-bridge-0.11.0.tgz` 62 files
+  (144,832 B packed, 656,244 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
+  SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #171 head `50d3f47` (CI
+  `53095061737`) and PR #172 head `a3afff6` (CI `53096228414`); dev pushes `fbebf54` (CI
+  `53095782928`, CodeQL `53095782823`; analysis `2525380444` 0 results, 0 open alerts) and
+  `f5bd470` (CI `53098252345`, CodeQL `53098252405`; analysis `2525447492` 0 results) green; release-prep
+  PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence recorded on the
+  release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #171 (APPROVE: typecheck, 130/130
+  tests, release-check 10/10, JSON schema/order/determinism, version null on missing/invalid
+  package.json, exit codes/usage unchanged, adversarial probes pass) and PR #172 (APPROVE:
+  conformance corpus meaningful/non-vacuous, 13/13 targeted, 133/133 tests, docs accurate). Capy
+  delegation still timed out and Codex hit daily cap — no Capy/Codex verdict claimed. Verification
+  record: [verification/v0.11.0-release-json-conformance.md](verification/v0.11.0-release-json-conformance.md).

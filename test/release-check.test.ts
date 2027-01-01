@@ -923,3 +923,60 @@ test('runReleaseVerifyCli handles --help, --skip-commands, failures and usage er
   assert.equal(missingValue.code, 2);
   assert.match(missingValue.stderr, /--appimage requires a path/);
 });
+
+test('runReleaseVerifyCli --json emits deterministic machine-readable reports', () => {
+  const root = makeFixture();
+  const help = captureCli(['--help']);
+  assert.match(help.stdout, /--json/);
+  assert.match(help.stdout, /machine-readable JSON/);
+
+  const first = captureCli(['--root', root, '--skip-commands', '--json']);
+  const second = captureCli(['--root', root, '--skip-commands', '--json']);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(first.stderr, '');
+  assert.equal(first.stdout, second.stdout, 'JSON output must be deterministic');
+  assert.equal(first.stdout.includes('Release verification results'), false);
+  assert.equal(first.stdout.includes('[PASS]'), false);
+  const report = JSON.parse(first.stdout) as {
+    schemaVersion: number;
+    ok: boolean;
+    version: string | null;
+    summary: { total: number; passed: number; failed: number };
+    checks: Array<{ name: string; ok: boolean; detail: string }>;
+  };
+  assert.deepEqual(Object.keys(report), ['schemaVersion', 'ok', 'version', 'summary', 'checks']);
+  assert.equal(report.schemaVersion, 1);
+  assert.equal(report.ok, true);
+  assert.equal(report.version, '1.2.3');
+  assert.equal(report.summary.total, report.checks.length);
+  assert.equal(report.summary.failed, 0);
+  assert.equal(report.summary.passed, report.checks.length);
+  assert.equal(report.checks.every((item) => typeof item.name === 'string' && typeof item.ok === 'boolean' && typeof item.detail === 'string'), true);
+  assert.equal(check(report.checks, 'version.package').detail, '1.2.3');
+  assert.equal(check(report.checks, 'ci.workflow_permissions').ok, true);
+  assert.equal(check(report.checks, 'ci.dependabot').ok, true);
+
+  const brokenRoot = makeFixture();
+  fs.rmSync(path.join(brokenRoot, 'docs', 'release-notes-v1.2.3.md'));
+  const failing = captureCli(['--root', brokenRoot, '--skip-commands', '--json']);
+  assert.equal(failing.code, 1);
+  assert.equal(failing.stderr, '');
+  const failReport = JSON.parse(failing.stdout) as typeof report;
+  assert.equal(failReport.schemaVersion, 1);
+  assert.equal(failReport.ok, false);
+  assert.equal(failReport.version, '1.2.3');
+  assert.equal(failReport.summary.failed, 3);
+  assert.equal(failReport.summary.passed, failReport.summary.total - 3);
+  assert.equal(failReport.checks.filter((item) => !item.ok).length, 3);
+  assert.equal(check(failReport.checks, 'release_notes.file').ok, false);
+
+  const human = captureCli(['--root', root, '--skip-commands']);
+  assert.equal(human.code, 0);
+  assert.match(human.stdout, /Release verification results:/);
+  assert.equal(human.stdout.includes('"schemaVersion"'), false);
+
+  const bad = captureCli(['--json', '--bogus']);
+  assert.equal(bad.code, 2);
+  assert.equal(bad.stdout, '');
+  assert.match(bad.stderr, /unknown verify:release option/);
+});

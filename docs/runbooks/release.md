@@ -58,8 +58,12 @@ merge with a merge commit (`gh pr merge N --merge --delete-branch`) → `dev` pu
 
    Expect exit 0, all checks `[PASS]` (version/changelog/notes/README/docs/tests/links, typecheck,
    tests, build, pack content, optional real-AppImage inspect + diff-vs-self with SHA-256 and
-   temp-cleanup checks). Note pack file count/size if new `dist/` modules were added. `npm test`
-   runs as part of the gate; `npm audit --omit=dev` can be run manually (0 vulnerabilities expected).
+   temp-cleanup checks). Note pack file count/size if new `dist/` modules were added. Add `--json`
+   to emit the same checks as one deterministic JSON document on stdout (logs on stderr) for CI
+   tooling; use `npm run --silent verify:release -- --json ...` when piping to `jq`/parsers so
+   npm's own run-script banner cannot precede the JSON on older npm versions (e.g. npm 10.9.x).
+   `npm test` runs as part of the gate; `npm audit --omit=dev` can be run manually
+   (0 vulnerabilities expected).
 6. Commit (`Agent: OpenCode` trailer), push, open a PR to `dev` (`Closes #<release-issue>`), wait
    for required checks, review comment, merge `--merge --delete-branch`. Confirm the `dev` push CI
    and CodeQL workflow runs are green.

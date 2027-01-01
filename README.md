@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.10.0` released (2027-01-01); `dev` is synced with `main` between release batches.** The upstream CLI
+> **Status: `v0.11.0` released (2027-01-01); `dev` is synced with `main` between release batches.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.10.0`.
+- **`main`** — production only: verified, tagged releases. Currently `v0.11.0`.
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -187,6 +187,9 @@ Copy an example and replace placeholder paths:
   fixed).
 - [docs/verification/v0.10.0-yaml-audit-fuzz.md](docs/verification/v0.10.0-yaml-audit-fuzz.md) —
   verification record for fail-closed YAML construct checks and deterministic audit fuzz tests
+  (lead-run + Pi active and post-release clean-room reviews; hosted CI).
+- [docs/verification/v0.11.0-release-json-conformance.md](docs/verification/v0.11.0-release-json-conformance.md) —
+  verification record for `verify:release --json` and the YAML audit conformance corpus
   (lead-run + Pi active reviews; hosted CI).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
@@ -195,6 +198,7 @@ Copy an example and replace placeholder paths:
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
 - [CHANGELOG.md](CHANGELOG.md) ·
+  [docs/release-notes-v0.11.0.md](docs/release-notes-v0.11.0.md) ·
   [docs/release-notes-v0.10.0.md](docs/release-notes-v0.10.0.md) ·
   [docs/release-notes-v0.9.0.md](docs/release-notes-v0.9.0.md) ·
   [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md) ·
