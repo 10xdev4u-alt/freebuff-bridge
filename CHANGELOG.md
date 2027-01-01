@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.11.0] — 2027-01-01
+
+Eleventh preview: makes the release gate machine-readable and locks the YAML audit rules into a
+conformance corpus, with no CLI/runtime behavior changes. `verify:release --json` emits a
+deterministic JSON report for CI/tooling, and a table-driven corpus covers accepted/rejected
+workflow permissions, unsupported YAML constructs, pins/triggers and Dependabot rules. Core
+bridge/MCP/ACP behavior, defaults, JSON schema and guardrails are unchanged.
+
 ### Added
 
 - **Machine-readable `verify:release --json`** (`#169`): `npm run verify:release -- --json` emits a
@@ -43,6 +51,30 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   `53087949205` + CodeQL `53087949204`, analysis `2525166520` 0 results, 0 open alerts; `dev`
   synced; milestone #12 closed) and post-release addendum recorded in verification record,
   `docs/ci.md`, release notes, README and TEAM.
+
+### Verification
+
+- **133 automated tests** at release (release-check 10, audit-conformance 3, audit-fuzz 2,
+  AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites);
+  typecheck/build clean.
+- `npm run verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`), **33/33 checks** (22 static, 3 commands, 4 pack, 4 AppImage);
+  48 markdown files link-checked; pack `freebuff-bridge-0.11.0.tgz` 62 files (~145 KB packed,
+  ~656 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp
+  leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #171 head `50d3f47` (CI
+  `53095061737`), dev push `fbebf54` (CI `53095782928`, CodeQL `53095782823`; analysis
+  `2525380444` 0 results), PR #172 head `a3afff6` (CI `53096228414`) and dev push `f5bd470` (CI
+  `53098252345`, CodeQL `53098252405`; analysis `2525447492` **0 results**, 0 open alerts).
+  Release-prep PR and release PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs
+  (0 results) recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #171 (APPROVE:
+  typecheck, 130/130 tests, release-check 10/10, JSON schema/order/determinism, `version: null` on
+  missing/invalid package.json, exit codes/usage unchanged, adversarial probes pass) and PR #172
+  (APPROVE: conformance corpus meaningful/non-vacuous, 13/13 targeted, 133/133 tests, docs
+  accurate). Capy delegation still timed out and Codex hit daily cap — no verdict claimed from
+  them; release-prep PR and release PR reviews are recorded on the release PR.
 
 ## [0.10.0] — 2027-01-01
 
