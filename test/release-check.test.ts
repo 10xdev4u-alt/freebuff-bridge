@@ -729,7 +729,7 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
   writeFile(
     punctuationRoot,
     '.github/workflows/ci.yml',
-    `name: CI\non: [push]\npermissions: read-all\nenv:\n  PATTERN: feature-*suffix\n  PLAIN: foo 'bar &baz\n  FLOW: { A: "foo 'bar", B: value, "<<": quoted-key }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Glob\n        run: ls -- *test.ts`,
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  PATTERN: feature-*suffix\n  PLAIN: foo 'bar &baz\n  TAGLIKE: echo ! important\n  TAGQUOTED: "!!str value"\n  FLOW: { A: "foo 'bar", B: value, "<<": quoted-key }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Glob\n        run: ls -- *test.ts`,
   );
   const punctuationChecks = runStaticReleaseChecks(punctuationRoot);
   for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
@@ -742,7 +742,7 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
     writeFile(
       headerRoot,
       '.github/workflows/ci.yml',
-      `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Block\n        run: ${header}\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all`,
+      `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Block\n        run: ${header}\n          !!str decoy\n          %YAML 1.2\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all`,
     );
     const headerChecks = runStaticReleaseChecks(headerRoot);
     for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
@@ -817,6 +817,33 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
     assert.equal(check(quotedSeqChecks, name).ok, true, `${name}: ${check(quotedSeqChecks, name).detail}`);
   }
 
+  // Explicit YAML tags and directives are rejected; real anchors/aliases are covered above.
+  const tagRoot = makeFixture();
+  writeFile(
+    tagRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  TAG: !!str value\n  FLOW: { A: !custom value }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const tagChecks = runStaticReleaseChecks(tagRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(tagChecks, name);
+    assert.equal(result.ok, false, `${name} must reject explicit YAML tags`);
+    assert.match(result.detail, /unsupported YAML tag \(!!str\)/, `${name}: ${result.detail}`);
+    assert.match(result.detail, /unsupported YAML tag \(!custom\)/, `${name}: ${result.detail}`);
+  }
+  const directiveRoot = makeFixture();
+  writeFile(
+    directiveRoot,
+    '.github/workflows/ci.yml',
+    `%YAML 1.2\n%TAG !e! tag:example.com,2020:\n---\n${validWorkflow}`,
+  );
+  const directiveChecks = runStaticReleaseChecks(directiveRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(directiveChecks, name);
+    assert.equal(result.ok, false, `${name} must reject YAML directives`);
+    assert.match(result.detail, /unsupported YAML directive/, `${name}: ${result.detail}`);
+  }
+
   const validDependabot = `version: 2
 updates:
   - package-ecosystem: npm
@@ -847,6 +874,12 @@ updates:
   const depMerge = dep(`${validDependabot}\nextra:\n  <<: *shared\n`);
   assert.equal(depMerge.ok, false);
   assert.match(depMerge.detail, /unsupported YAML merge key \(<<:\)/);
+  const depTag = dep(`${validDependabot}\nextra: !!str value\n`);
+  assert.equal(depTag.ok, false);
+  assert.match(depTag.detail, /unsupported YAML tag \(!!str\)/);
+  const depDirective = dep(`%TAG !e! tag:example.com,2020:\n${validDependabot}`);
+  assert.equal(depDirective.ok, false);
+  assert.match(depDirective.detail, /unsupported YAML directive/);
 });
 
 test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {

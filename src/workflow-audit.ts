@@ -302,6 +302,12 @@ function leadingAnchorOrAlias(text: string): string | undefined {
   return match?.[1];
 }
 
+/** Leading explicit YAML tag token (`!tag`, `!!str`, `!<...>`) at a node boundary. */
+function leadingYamlTag(text: string): string | undefined {
+  const match = /^(![^\s,\[\]{}]*)/.exec(text.trimStart());
+  return match?.[1];
+}
+
 /** Remove an explicit-key indicator (`? `) before checking a key for unsupported tokens. */
 function stripExplicitKeyIndicator(text: string): string {
   return text.trimStart().replace(/^\?(?:\s+|$)/, '').trimStart();
@@ -356,6 +362,11 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
         issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${token})`);
         return { lastIndex: lineIndex };
       }
+      const tag = leadingYamlTag(value);
+      if (tag) {
+        issues.push(`${rel}:${lineNo} unsupported YAML tag (${tag})`);
+        return { lastIndex: lineIndex };
+      }
       if (value.startsWith('{') || value.startsWith('[')) {
         const buffer = collectFlowBuffer(lines, lineIndex, value);
         if (buffer) {
@@ -381,6 +392,8 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
       if (rawKey === '<<') issues.push(`${rel}:${lineNo} unsupported YAML merge key (<<:)`);
       const keyToken = leadingAnchorOrAlias(rawKey);
       if (keyToken) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${keyToken})`);
+      const keyTag = leadingYamlTag(rawKey);
+      if (keyTag) issues.push(`${rel}:${lineNo} unsupported YAML tag (${keyTag})`);
       return auditValue(content.slice(colon + 1).trim(), keyIndent);
     }
     return auditValue(content, lines[lineIndex]!.indent);
@@ -399,6 +412,11 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
         continue;
       }
       plainScalarOwnerIndent = undefined;
+    }
+    if (line.indent === 0 && line.text.startsWith('%')) {
+      issues.push(`${rel}:${line.lineNo} unsupported YAML directive`);
+      index += 1;
+      continue;
     }
     if (line.indent === 0 && /^(---|\.\.\.)(?:\s|$)/.test(line.text)) {
       issues.push(`${rel}:${line.lineNo} unsupported YAML document separator`);
@@ -730,6 +748,8 @@ function auditUnsupportedFlowEntryTokens(
   for (const candidate of [key, valueText]) {
     const token = leadingAnchorOrAlias(candidate);
     if (token) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${token})`);
+    const tag = leadingYamlTag(candidate);
+    if (tag) issues.push(`${rel}:${lineNo} unsupported YAML tag (${tag})`);
   }
 }
 
@@ -747,6 +767,8 @@ function auditUnsupportedFlowNode(node: FlowNode, buffer: FlowBuffer, rel: strin
       const lineNo = flowLineAtOffset(buffer, item.offset)?.lineNo ?? buffer.lines[0]?.lineNo ?? 0;
       const token = leadingAnchorOrAlias(item.valueText);
       if (token) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${token})`);
+      const itemTag = leadingYamlTag(item.valueText);
+      if (itemTag) issues.push(`${rel}:${lineNo} unsupported YAML tag (${itemTag})`);
       if (item.valueNode) {
         auditUnsupportedFlowNode(item.valueNode, buffer, rel, issues);
         continue;

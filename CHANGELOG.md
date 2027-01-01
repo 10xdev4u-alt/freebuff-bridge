@@ -6,6 +6,15 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Explicit YAML tags and directives rejected in CI audits** (`#180`): the workflow audits and
+  `ci.dependabot` now fail closed on top-level YAML directives (`%YAML`, `%TAG`, `...` directive
+  lines) and explicit tag tokens (`!tag`, `!!str`, `!<...>`) at block key/value/sequence and flow
+  key/value/item node boundaries. Plain-scalar tag-like text (`echo ! important`), quoted tags,
+  comments and block-scalar bodies remain valid. Regression cases added to `test/release-check.test.ts`
+  and `test/audit-conformance.test.ts`; static checks remain 22.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.11.0** (`#178`): a fresh Pi subagent on
