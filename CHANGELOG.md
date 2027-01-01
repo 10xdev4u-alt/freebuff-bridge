@@ -15,6 +15,19 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   parseable even without `--skip-commands`; default human output and exit codes (0/1/2) are
   unchanged, `--help` documents `--json`. Tests: release-check CLI JSON pass/fail/determinism/
   usage/human-unchanged assertions (release-check suite 9 → 10; total tests 130).
+- **YAML audit conformance corpus** (`#170`): new `test/audit-conformance.test.ts` (3 table-driven
+  tests) directly exercises `auditWorkflowPermissions`, `auditWorkflowText` and
+  `auditDependabotConfig`: accepted permission variants (read-all/quoted/`{}`/flow/multiline
+  flow/next-line flow, narrow job writes, `env`/`with`/nested permissions keys ignored); rejected
+  permission cases (missing/write-all/top-level write/duplicate/empty/malformed/missing access);
+  accepted YAML decoys (quoted globs, shell quotes, plain-scalar punctuation/continuations,
+  multi-line quoted scalars, block-scalar `|+2`/`|2+`/`>+2`/`>2+`, quoted flow items); rejected
+  unsupported YAML (document separators, anchors/aliases/merge keys in block/flow/explicit-key/
+  implicit flow-sequence positions, comment-like closing quote hiding anchored job); pin/trigger
+  conformance (unpinned/tag/missing-comment/docker/trigger forms/block-scalar decoys); Dependabot
+  accepted/rejected cases (same-indent/dash-alone/quotes/comments/nested/missing directory;
+  version/ecosystems/target/updates/unsupported constructs). Total tests 130 → 133 (conformance
+  suite 3).
 
 ### Changed
 
