@@ -472,6 +472,16 @@ blocked:
   `f5bd470` (CI `53098252345`, CodeQL `53098252405`; analysis `2525447492` 0 results) green; release-prep
   PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence recorded on the
   release PR before tagging.
+- **Release record:** annotated tag `v0.11.0` (`9ebe371…`) → `4a03482`; GitHub Release latest
+  published 2027-01-01T07:05:19Z; `main` push CI `53104237290` + CodeQL `53104237428` green,
+  analysis `2525613919` 0 results, 0 open alerts; `dev` synced to `main` (`4a03482`); milestone #13
+  closed; 0 open issues/PRs. Release PR #175 review minor finding fixed in #176/PR #177 (`npm run
+  --silent verify:release -- --json` pipeline guidance; pack remeasured 144,832 B / 656,244 B);
+  stale rate-limited review dismissed with recorded justification. Post-release Pi clean-room
+  verification in a fresh `/tmp` clone — **APPROVE**: tag/heads/release PASS, 133/133 tests, 22/22
+  static (48 markdown links), JSON 22/22 schemaVersion 1 ok true version 0.11.0, full JSON
+  `--appimage` 33/33, targeted 13/13, pack 62 files 144,832 B / 656,244 B match, no stale sizes;
+  tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #171 (APPROVE: typecheck, 130/130
   tests, release-check 10/10, JSON schema/order/determinism, version null on missing/invalid

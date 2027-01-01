@@ -190,7 +190,7 @@ Copy an example and replace placeholder paths:
   (lead-run + Pi active and post-release clean-room reviews; hosted CI).
 - [docs/verification/v0.11.0-release-json-conformance.md](docs/verification/v0.11.0-release-json-conformance.md) —
   verification record for `verify:release --json` and the YAML audit conformance corpus
-  (lead-run + Pi active reviews; hosted CI).
+  (lead-run + Pi active and post-release clean-room reviews; hosted CI).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
