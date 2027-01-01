@@ -47,7 +47,7 @@ function isYamlQuoteStart(text: string, index: number): boolean {
   return '[,{:-?'.includes(text[prev]!);
 }
 
-function splitYamlComment(raw: string): { value: string; comment: string } {
+function splitYamlComment(raw: string): { value: string; comment: string; openQuote?: '"' | "'" } {
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw[i]!;
@@ -69,7 +69,7 @@ function splitYamlComment(raw: string): { value: string; comment: string } {
       return { value: raw.slice(0, i).trimEnd(), comment: raw.slice(i + 1).trim() };
     }
   }
-  return { value: raw, comment: '' };
+  return { value: raw, comment: '', ...(quote ? { openQuote: quote } : {}) };
 }
 
 function closingQuoteIndex(text: string, start: number): number {
@@ -79,6 +79,22 @@ function closingQuoteIndex(text: string, start: number): number {
     if (quote === '"' && ch === '\\') i += 1;
     else if (quote === "'" && ch === "'" && text[i + 1] === "'") i += 1;
     else if (ch === quote) return i;
+  }
+  return -1;
+}
+
+function findQuotedScalarClose(text: string, quote: '"' | "'", start = 0): number {
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quote === '"' && ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (quote === "'" && ch === "'" && text[i + 1] === "'") {
+      i += 1;
+      continue;
+    }
+    if (ch === quote) return i;
   }
   return -1;
 }
@@ -164,6 +180,7 @@ function parseBlockScalarHeader(content: string, indent: number): BlockScalarSta
 function cleanWorkflowLines(text: string): WorkflowScanLine[] {
   const lines: WorkflowScanLine[] = [];
   let blockScalar: BlockScalarState | undefined;
+  let multilineQuote: '"' | "'" | undefined;
   for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
     if (blockScalar) {
       if (rawLine.trim() === '') continue;
@@ -180,13 +197,36 @@ function cleanWorkflowLines(text: string): WorkflowScanLine[] {
         blockScalar = undefined;
       }
     }
-    const { value, comment } = splitYamlComment(rawLine);
+    let value: string;
+    let comment: string;
+    let quoteLine = false;
+    if (multilineQuote !== undefined) {
+      quoteLine = true;
+      const close = findQuotedScalarClose(rawLine, multilineQuote);
+      if (close < 0) {
+        value = rawLine;
+        comment = '';
+      } else {
+        const rest = splitYamlComment(rawLine.slice(close + 1));
+        value = `${rawLine.slice(0, close + 1)}${rest.value}`;
+        comment = rest.comment;
+        multilineQuote = undefined;
+      }
+    } else {
+      const split = splitYamlComment(rawLine);
+      value = split.value;
+      comment = split.comment;
+      if (split.openQuote) multilineQuote = split.openQuote;
+    }
     const content = value.trim();
     if (!content) continue;
     const indent = rawLine.length - rawLine.trimStart().length;
     lines.push({ lineNo: index + 1, indent, text: content, raw: rawLine.trim(), comment });
-    const header = parseBlockScalarHeader(content, indent);
-    if (header) blockScalar = header;
+    // Lines inside/starting a multi-line quoted scalar are never block-scalar headers.
+    if (!quoteLine && multilineQuote === undefined) {
+      const header = parseBlockScalarHeader(content, indent);
+      if (header) blockScalar = header;
+    }
   }
   return lines;
 }
@@ -262,50 +302,54 @@ function leadingAnchorOrAlias(text: string): string | undefined {
   return match?.[1];
 }
 
+/** Remove an explicit-key indicator (`? `) before checking a key for unsupported tokens. */
+function stripExplicitKeyIndicator(text: string): string {
+  return text.trimStart().replace(/^\?(?:\s+|$)/, '').trimStart();
+}
+
+/** Nonempty plain scalar value (not flow collection, quoted scalar, anchor/alias, tag or block header). */
+function isPlainScalarValue(value: string): boolean {
+  if (value === '') return false;
+  return !'{["\'&*!|>?'.includes(value[0]!);
+}
+
 /** Whether a closing quote occurs on a continuation line of a multi-line quoted scalar. */
 function closingQuoteOnLine(text: string, quote: '"' | "'"): boolean {
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]!;
-    if (quote === '"' && ch === '\\') {
-      i += 1;
-      continue;
-    }
-    if (quote === "'" && ch === "'" && text[i + 1] === "'") {
-      i += 1;
-      continue;
-    }
-    if (ch === quote) return true;
-  }
-  return false;
+  return findQuotedScalarClose(text, quote) >= 0;
 }
 
 /**
  * Explicitly reject YAML constructs the heuristic scanner does not model instead of
  * silently skipping them: document separators, anchors, aliases and merge keys.
  * Scans block nodes structurally (keys/values, sequence items), flow collections via
- * parseFlowNodeAt, and tracks multi-line quoted scalars; comments and block-scalar
- * bodies are already removed by cleanWorkflowLines. Plain scalar text is not scanned
- * for anchors/aliases/merge keys, so shell-quoted decoys (`run: echo '<<: *decoy'`)
- * and punctuation inside scalars (`feature-*suffix`, `ls -- *test.ts`) stay valid.
+ * parseFlowNodeAt, tracks multi-line quoted scalars/comments across physical lines,
+ * and skips continuation lines of nonempty plain scalars. Plain scalar text is not
+ * scanned for anchors/aliases/merge keys, so shell-quoted decoys and punctuation
+ * inside scalars stay valid.
  */
 function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): string[] {
   const issues: string[] = [];
   let quoteState: '"' | "'" | undefined;
+  let plainScalarOwnerIndent: number | undefined;
   let index = 0;
 
-  const auditNodeContent = (
-    rawContent: string,
-    lineNo: number,
-    lineIndex: number,
-  ): { lastIndex: number; pendingQuote?: '"' | "'" } => {
+  type AuditResult = { lastIndex: number; pendingQuote?: '"' | "'"; plainScalarOwnerIndent?: number };
+
+  const auditNodeContent = (rawContent: string, lineNo: number, lineIndex: number): AuditResult => {
     let content = rawContent.trim();
+    let stripped = 0;
     while (content === '-' || content.startsWith('- ')) {
       if (content === '-') return { lastIndex: lineIndex };
+      const before = content.length;
       content = content.slice(1).trimStart();
+      stripped += before - content.length;
     }
     if (content === '') return { lastIndex: lineIndex };
+    content = stripExplicitKeyIndicator(content);
+    if (content === '') return { lastIndex: lineIndex };
+    const keyIndent = lines[lineIndex]!.indent + stripped;
 
-    const auditValue = (value: string): { lastIndex: number; pendingQuote?: '"' | "'" } => {
+    const auditValue = (value: string, ownerIndent?: number): AuditResult => {
       if (value === '') return { lastIndex: lineIndex };
       const token = leadingAnchorOrAlias(value);
       if (token) {
@@ -323,19 +367,23 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
       if (value.startsWith('"') || value.startsWith("'")) {
         const quote = value[0]! as '"' | "'";
         if (closingQuoteIndex(value, 0) < 0) return { lastIndex: lineIndex, pendingQuote: quote };
+        return { lastIndex: lineIndex };
+      }
+      if (isPlainScalarValue(value) && ownerIndent !== undefined) {
+        return { lastIndex: lineIndex, plainScalarOwnerIndent: ownerIndent };
       }
       return { lastIndex: lineIndex };
     };
 
     const colon = findTopLevelColon(content);
     if (colon >= 0) {
-      const rawKey = content.slice(0, colon).trim();
+      const rawKey = stripExplicitKeyIndicator(content.slice(0, colon));
       if (rawKey === '<<') issues.push(`${rel}:${lineNo} unsupported YAML merge key (<<:)`);
       const keyToken = leadingAnchorOrAlias(rawKey);
       if (keyToken) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${keyToken})`);
-      return auditValue(content.slice(colon + 1).trim());
+      return auditValue(content.slice(colon + 1).trim(), keyIndent);
     }
-    return auditValue(content);
+    return auditValue(content, lines[lineIndex]!.indent);
   };
 
   while (index < lines.length) {
@@ -345,6 +393,13 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
       index += 1;
       continue;
     }
+    if (plainScalarOwnerIndent !== undefined) {
+      if (line.indent > plainScalarOwnerIndent) {
+        index += 1;
+        continue;
+      }
+      plainScalarOwnerIndent = undefined;
+    }
     if (line.indent === 0 && /^(---|\.\.\.)(?:\s|$)/.test(line.text)) {
       issues.push(`${rel}:${line.lineNo} unsupported YAML document separator`);
       const rest = line.text.replace(/^(---|\.\.\.)/, '').trim();
@@ -352,6 +407,7 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
         const result = auditNodeContent(rest, line.lineNo, index);
         index = result.lastIndex + 1;
         quoteState = result.pendingQuote;
+        plainScalarOwnerIndent = result.plainScalarOwnerIndent;
       } else {
         index += 1;
       }
@@ -360,6 +416,7 @@ function findUnsupportedYamlIssues(rel: string, lines: WorkflowScanLine[]): stri
     const result = auditNodeContent(line.text, line.lineNo, index);
     index = result.lastIndex + 1;
     quoteState = result.pendingQuote;
+    plainScalarOwnerIndent = result.plainScalarOwnerIndent;
   }
   return issues;
 }
@@ -661,15 +718,26 @@ function flowLineAtOffset(buffer: FlowBuffer, offset: number): FlowBufferLine | 
   return buffer.lines.find((line) => offset >= line.start && offset <= line.end) ?? buffer.lines[buffer.lines.length - 1];
 }
 
+function auditUnsupportedFlowEntryTokens(
+  rawKey: string,
+  valueText: string,
+  lineNo: number,
+  rel: string,
+  issues: string[],
+): void {
+  const key = stripExplicitKeyIndicator(rawKey);
+  if (key === '<<') issues.push(`${rel}:${lineNo} unsupported YAML merge key (<<:)`);
+  for (const candidate of [key, valueText]) {
+    const token = leadingAnchorOrAlias(candidate);
+    if (token) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${token})`);
+  }
+}
+
 function auditUnsupportedFlowNode(node: FlowNode, buffer: FlowBuffer, rel: string, issues: string[]): void {
   if (node.kind === 'map') {
     for (const entry of node.entries) {
       const lineNo = flowLineAtOffset(buffer, entry.keyOffset)?.lineNo ?? buffer.lines[0]?.lineNo ?? 0;
-      if (entry.rawKey.trim() === '<<') issues.push(`${rel}:${lineNo} unsupported YAML merge key (<<:)`);
-      for (const candidate of [entry.rawKey, entry.valueText]) {
-        const token = leadingAnchorOrAlias(candidate);
-        if (token) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${token})`);
-      }
+      auditUnsupportedFlowEntryTokens(entry.rawKey, entry.valueText, lineNo, rel, issues);
       if (entry.valueNode) auditUnsupportedFlowNode(entry.valueNode, buffer, rel, issues);
     }
     return;
@@ -679,7 +747,23 @@ function auditUnsupportedFlowNode(node: FlowNode, buffer: FlowBuffer, rel: strin
       const lineNo = flowLineAtOffset(buffer, item.offset)?.lineNo ?? buffer.lines[0]?.lineNo ?? 0;
       const token = leadingAnchorOrAlias(item.valueText);
       if (token) issues.push(`${rel}:${lineNo} unsupported YAML anchor/alias token (${token})`);
-      if (item.valueNode) auditUnsupportedFlowNode(item.valueNode, buffer, rel, issues);
+      if (item.valueNode) {
+        auditUnsupportedFlowNode(item.valueNode, buffer, rel, issues);
+        continue;
+      }
+      // Flow sequence entries may be implicit single-pair mappings (`[ os: &runner ubuntu, ... ]`).
+      const start = item.offset;
+      const end = start + item.valueText.length;
+      const colon = findTopLevelColon(buffer.text, start, end);
+      if (colon < 0) continue;
+      const rawKey = buffer.text.slice(start, colon);
+      const valueRange = trimFlowRange(buffer.text, colon + 1, end);
+      const valueText = buffer.text.slice(valueRange.start, valueRange.end);
+      const valueLineNo = flowLineAtOffset(buffer, valueRange.start)?.lineNo ?? lineNo;
+      auditUnsupportedFlowEntryTokens(rawKey, valueText, valueLineNo, rel, issues);
+      if (valueText.startsWith('{') || valueText.startsWith('[')) {
+        auditUnsupportedFlowNode(parseFlowNodeAt(buffer.text, valueRange.start, valueRange.end), buffer, rel, issues);
+      }
     }
   }
 }

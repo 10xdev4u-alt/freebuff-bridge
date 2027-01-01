@@ -57,7 +57,12 @@ behavior, defaults, JSON schema and guardrails are unchanged.
   plain-scalar punctuation (`feature-*suffix`, `ls -- *test.ts`) and shell-quoted decoys
   (`run: echo '<<: *decoy'`) remain valid; multi-line quoted scalars (`"first\n <<: *decoy\n
   last"`) pass; `parseBlockScalarHeader` accepts both indicator orders (`|+2`/`|2+`, `>+2`/`>2+`).
-  Regression tests added for all four findings; 129 tests remain, static checks 22.
+  Second CodeRabbit review round: normalized explicit-key (`?`) indicators before key token
+  checks, preserved multi-line quote state through comment removal (comment-like closing quote
+  lines such as `# "` no longer hide anchored jobs), skipped plain-scalar continuation lines by
+  owning indent, audited implicit mapping items in flow sequences (`[ os: &runner ubuntu, os: *runner ]`)
+  while keeping quoted scalars scalar; escaped table pipes in threat-model/TEAM docs. Regression
+  tests added for all findings; 129 tests remain, static checks 22.
 
 ### Verification
 
@@ -66,15 +71,16 @@ behavior, defaults, JSON schema and guardrails are unchanged.
   loops asserted <300 ms (observed ~35 ms workflow / ~14 ms Dependabot; Pi runs ~57 ms / ~22 ms).
 - `npm run verify:release -- --appimage <0.0.213>` → exit 0, **33/33 checks** (22 static incl.
   fail-closed YAML constructs in workflows + Dependabot, 3 commands, 4 pack, 4 AppImage); 46
-  markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files (~142 KB packed,
-  ~641 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp
+  markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files (~143 KB packed,
+  ~648 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp
   leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #158 final head `e820232`
   (CI `53047087983`; first head `394611d` CI `53046421893`), PR #159 head `14bef1e` (CI
   `53048208663`); dev push `bb4a74b` (CI `53048713123`, CodeQL `53048713178`; analysis
   `2524100573` **0 results**, 0 open alerts) green. Release-prep PR and release PR `dev → main`
-  gate the final head; release PR #162 review fixes (#163/PR #164) verified with regression
-  tests; `main` push CI + CodeQL run IDs (0 results) recorded on the release PR before tagging.
+  gate the final head; release PR #162 review fixes (#163/PR #164, #165/PR #166) verified with
+  regression tests; `main` push CI + CodeQL run IDs (0 results) recorded on the release PR before
+  tagging.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #158 (APPROVE:
   detection logic/fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor

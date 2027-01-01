@@ -67,8 +67,8 @@ node dist/cli.js doctor
   report-fuzz 3, examples 3, plus remaining suites); typecheck/build clean.
 - **`npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, **33 pass / 0 fail** (22 static, 3 commands, 4 pack, 4 AppImage); 46 markdown files
-  link-checked; pack `freebuff-bridge-0.10.0.tgz`: **62 files**, **141,539 bytes packed**
-  (**641,003 bytes unpacked**); no `src/`, `test/`, or `node_modules/`.
+  link-checked; pack `freebuff-bridge-0.10.0.tgz`: **62 files**, **143,004 bytes packed**
+  (**648,316 bytes unpacked**); no `src/`, `test/`, or `node_modules/`.
 - **Real 0.0.213 checks:** inspect exit 0 + diff-vs-self exit 0 (`changed:false`), SHA-256
   `2cc970a4…455884` unchanged, no temp leftovers.
 - **Hosted CI:** PR #158 final head `e820232` (CI `53047087983`; first head `394611d`, CI
@@ -87,9 +87,12 @@ node dist/cli.js doctor
   bounded timing, docs consistent). Release PR #162 CodeRabbit review requested changes with 4
   findings (plain-scalar quote masking hiding flow entries, multi-line quoted scalar state,
   punctuation inside plain scalars as false boundaries, `|+2`/`>+2` block-scalar header order);
-  all were fixed in #163/PR #164 with structural YAML node scanning and regression tests, and Pi
-  re-reviewed the fix. Capy paired-device delegation still timed out and Codex hit daily cap — no
-  Capy/Codex verdict claimed; release PR review resolution is recorded on the release PR.
+  all were fixed in #163/PR #164 with structural YAML node scanning and regression tests. A second
+  CodeRabbit review round at `b5e56f9` found 7 more valid issues (explicit-key `?` anchors,
+  comment-like closing quote line `# "` hiding anchored jobs, plain-scalar continuation lines,
+  implicit flow-sequence mappings, unescaped table pipes), all fixed in #165/PR #166; Pi
+  re-reviewed both fix PRs. Capy paired-device delegation still timed out and Codex hit daily cap
+  — no Capy/Codex verdict claimed; release PR review resolution is recorded on the release PR.
   Verification record:
   [docs/verification/v0.10.0-yaml-audit-fuzz.md](../docs/verification/v0.10.0-yaml-audit-fuzz.md).
 

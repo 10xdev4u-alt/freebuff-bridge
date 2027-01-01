@@ -750,6 +750,73 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
     }
   }
 
+  // Explicit-key indicators (? key) must still expose anchors/aliases in block and flow mappings.
+  const explicitKeyRoot = makeFixture();
+  writeFile(
+    explicitKeyRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  ? &base FOO\n  : value\n  FLOW: { ? &flow FOO : value }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const explicitKeyChecks = runStaticReleaseChecks(explicitKeyRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(explicitKeyChecks, name);
+    assert.equal(result.ok, false, `${name} must reject explicit-key anchors`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&base\)/, `${name}: ${result.detail}`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&flow\)/, `${name}: ${result.detail}`);
+  }
+
+  // A closing quote that looks like a comment (# ") must still close a multi-line quoted scalar
+  // so subsequent anchored jobs are not hidden from the audits.
+  const closingQuoteRoot = makeFixture();
+  writeFile(
+    closingQuoteRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  NOTE: "first\n    # "\njobs:\n  pinned:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n  hidden: &job {runs-on: ubuntu-latest, permissions: write-all, steps: []}\n`,
+  );
+  const closingQuoteChecks = runStaticReleaseChecks(closingQuoteRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(closingQuoteChecks, name);
+    assert.equal(result.ok, false, `${name} must reject anchored job after comment-like closing quote`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&job\)/, `${name}: ${result.detail}`);
+  }
+
+  // Continuation lines of a nonempty plain scalar belong to that scalar, not new nodes.
+  const plainContinuationRoot = makeFixture();
+  writeFile(
+    plainContinuationRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    name: build\n      &test\n      permissions: write-all\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const plainContinuationChecks = runStaticReleaseChecks(plainContinuationRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(plainContinuationChecks, name).ok, true, `${name}: ${check(plainContinuationChecks, name).detail}`);
+  }
+
+  // Implicit mappings inside flow sequences are audited for anchors/aliases; quoted scalars stay scalars.
+  const implicitMatrixRoot = makeFixture();
+  writeFile(
+    implicitMatrixRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        include: [ os: &runner ubuntu-latest, os: *runner ]\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const implicitMatrixChecks = runStaticReleaseChecks(implicitMatrixRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(implicitMatrixChecks, name);
+    assert.equal(result.ok, false, `${name} must reject anchors/aliases in implicit flow-sequence mappings`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&runner\)/, `${name}: ${result.detail}`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(\*runner\)/, `${name}: ${result.detail}`);
+  }
+  const quotedSeqRoot = makeFixture();
+  writeFile(
+    quotedSeqRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        include: [ "os: &runner", 'a: *b' ]\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const quotedSeqChecks = runStaticReleaseChecks(quotedSeqRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(quotedSeqChecks, name).ok, true, `${name}: ${check(quotedSeqChecks, name).detail}`);
+  }
+
   const validDependabot = `version: 2
 updates:
   - package-ecosystem: npm
