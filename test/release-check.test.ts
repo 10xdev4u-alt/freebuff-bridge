@@ -729,7 +729,7 @@ test('workflow and dependabot audits reject unmodeled YAML constructs while igno
   writeFile(
     punctuationRoot,
     '.github/workflows/ci.yml',
-    `name: CI\non: [push]\npermissions: read-all\nenv:\n  PATTERN: feature-*suffix\n  PLAIN: foo 'bar &baz\n  TAGLIKE: echo ! important\n  TAGQUOTED: "!!str value"\n  FLOW: { A: "foo 'bar", B: value, "<<": quoted-key }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Glob\n        run: ls -- *test.ts`,
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  PATTERN: feature-*suffix\n  PLAIN: foo 'bar &baz\n  TAGLIKE: echo ! important\n  TAGQUOTED: "!!str value"\n  SEQ: [foo:!bar]\n  FLOW: { A: "foo 'bar", B: value, "<<": quoted-key }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Glob\n        run: ls -- *test.ts`,
   );
   const punctuationChecks = runStaticReleaseChecks(punctuationRoot);
   for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
