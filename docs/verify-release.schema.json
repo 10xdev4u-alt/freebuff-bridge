@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/10xdev4u-alt/freebuff-bridge/docs/verify-release.schema.json",
+  "title": "Freebuff Bridge verify:release --json report",
+  "description": "JSON Schema contract for schemaVersion 1 reports emitted by `npm run --silent verify:release -- --json`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "ok", "version", "summary", "checks"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Report format version."
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "True only when every check passed."
+    },
+    "version": {
+      "type": ["string", "null"],
+      "description": "package.json version, or null when package.json is missing or has no string version."
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "passed", "failed"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "Checks in deterministic execution order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "ok", "detail"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "ok": { "type": "boolean" },
+          "detail": { "type": "string" }
+        }
+      }
+    }
+  }
+}

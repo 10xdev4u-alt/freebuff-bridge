@@ -150,7 +150,7 @@ full gate is **33** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:
-`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
+`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). The report contract is published as [verify-release.schema.json](verify-release.schema.json) (JSON Schema draft 2020-12, `additionalProperties: false`); `test/release-check.test.ts` validates emitted pass/fail/`version: null` reports against it. Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
 
 ```sh
 npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'

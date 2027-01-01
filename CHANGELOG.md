@@ -8,6 +8,13 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **Checked JSON Schema contract for `verify:release --json`** (`#181`): new
+  `docs/verify-release.schema.json` (JSON Schema draft 2020-12) documents the schemaVersion 1
+  report shape: required fields, strict `additionalProperties: false`, non-negative integer
+  summary counts, `version` string-or-null, non-empty check names. `docs/ci.md` links the schema
+  and `test/release-check.test.ts` validates actual pass/fail/missing-package (`version: null`)
+  reports against it with a dependency-free validator, plus negative malformed-report samples.
+  Release-check suite 10 → 11; total tests 133 → 134.
 - **Explicit YAML tags and directives rejected in CI audits** (`#180`): the workflow audits and
   `ci.dependabot` now fail closed on top-level YAML directives (`%YAML`, `%TAG`, `...` directive
   lines) and explicit tag tokens (`!tag`, `!!str`, `!<...>`) at block key/value/sequence and flow
