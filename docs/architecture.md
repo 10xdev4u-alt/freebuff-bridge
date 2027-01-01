@@ -228,6 +228,8 @@ No test reads the real config dir or needs a signed-in Freebuff account.
   Markdown fuzz tests, and the CodeQL `js/bad-tag-filter` fix.
 - [v0.10.0 YAML audit/fuzz verification](verification/v0.10.0-yaml-audit-fuzz.md) — lead + Pi
   active review record for fail-closed YAML construct checks and deterministic audit fuzz tests.
+- [v0.11.0 release JSON/conformance verification](verification/v0.11.0-release-json-conformance.md) —
+  lead + Pi active review record for `verify:release --json` and the YAML audit conformance corpus.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
