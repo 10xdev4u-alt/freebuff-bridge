@@ -94,6 +94,26 @@ node dist/cli.js doctor
   release PR. Verification record:
   [docs/verification/v0.11.0-release-json-conformance.md](../docs/verification/v0.11.0-release-json-conformance.md).
 
+## Release record and post-release independent verification (2027-01-01)
+
+- **Tag/release:** annotated tag `v0.11.0` (`9ebe371…`) peels to release commit
+  `4a034820b34b965a256d68296806f86e9eea2071` (`Merge pull request #175 from 10xdev4u-alt/dev`);
+  GitHub Release **v0.11.0 — Machine-readable release gate + YAML audit conformance** is latest,
+  non-draft and non-prerelease (published 2027-01-01T07:05:19Z).
+- **`main` push CI/CodeQL:** CI `53104237290` (Node 22/24/26) success; CodeQL `53104237428`
+  success, analysis `2525613919` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `4a03482`; milestone #13 closed (4 closed,
+  0 open); 0 open issues/PRs; release comments posted on #173 and #175.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.11.0 in a clean `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS; typecheck clean, **133/133 tests**, **22/22 static**
+  (48 markdown files); JSON `--json --skip-commands` report `schemaVersion: 1`, `ok: true`, version
+  `0.11.0`, 22/22 checks; full JSON `--appimage` gate **33/33** (SHA-256 `2cc970a4…455884`
+  unchanged, no temp leftovers); audit-conformance + release-check **13/13**; pack 62 files
+  **144,832 B packed / 656,244 B unpacked** match; docs verified no stale sizes. Tagged release
+  artifacts are unchanged by this post-release record.
+- Details: [docs/verification/v0.11.0-release-json-conformance.md](../docs/verification/v0.11.0-release-json-conformance.md).
+
 ## Known limits
 
 - No live signed-in Freebuff turn or Freebuff Desktop launch was run; no Windows/macOS run.
