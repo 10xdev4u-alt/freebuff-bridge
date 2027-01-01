@@ -137,10 +137,10 @@ version/doc drift and package problems before a release PR:
      branches and malformed entries fail; comments and quoted scalars are handled.
 
 All three workflow checks and `ci.dependabot` also fail closed on YAML constructs the heuristic
-scanner does not model: document separators (`---`/`...`), anchors (`&name`), aliases (`*name`)
-and merge keys (`<<:`), detected outside comments, block-scalar bodies and quoted strings/globs.
-This closes the gap where merge keys/anchors could hide `write-all` permissions or extra
-documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
+scanner does not model: document separators (`---`/`...`), anchors (`&name`), aliases (`*name`),
+merge keys (`<<:`), explicit tags (`!tag`/`!!str`/`!<...>`) and top-level directives
+(`%YAML`/`%TAG`), detected outside comments, block-scalar bodies and quoted strings/globs. This
+closes the gap where merge keys/anchors could hide `write-all` permissions or extra documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
 and Dependabot configs, asserting no throws, deterministic results and fail-closed injections;
 `test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
 permission, unsupported-construct, pin/trigger and Dependabot rules.

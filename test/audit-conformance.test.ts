@@ -140,8 +140,12 @@ test('unsupported YAML and workflow pin/trigger conformance corpus', () => {
       'block scalar decoys with indicator orders',
       workflow({
         jobBody:
-          '  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |+2\n          <<: *decoy\n          &anchor\n          ---\n      - run: |2+\n          <<: *decoy\n      - run: >+2\n          <<: *decoy\n      - run: >2+\n          &anchor\n',
+          '  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |+2\n          !!str decoy\n          %YAML 1.2\n          <<: *decoy\n          &anchor\n          ---\n      - run: |2+\n          <<: *decoy\n      - run: >+2\n          <<: *decoy\n      - run: >2+\n          &anchor\n',
       }),
+    ],
+    [
+      'plain scalar tag-like text and quoted tags stay valid',
+      workflow({ jobExtra: '    env: { TAGLIKE: echo ! important, TAGQUOTED: "!!str value", FLOWTAG: "!custom" }\n' }),
     ],
     [
       'quoted flow scalar items and explicit quoted merge key',
@@ -186,6 +190,21 @@ test('unsupported YAML and workflow pin/trigger conformance corpus', () => {
       'implicit flow sequence mapping anchors',
       workflow({ jobExtra: '    strategy:\n      matrix:\n        include: [ os: &runner ubuntu-latest, os: *runner ]\n' }),
       /unsupported YAML anchor\/alias token \(&runner\)/,
+    ],
+    [
+      'explicit YAML tags in block and flow values',
+      workflow({ jobExtra: '    env: { A: !!str value, B: !custom value }\n' }),
+      /unsupported YAML tag \(!!str\)/,
+    ],
+    [
+      'explicit YAML tag on block key',
+      workflow({ top: 'permissions: read-all\n!!str key: value' }),
+      /unsupported YAML tag \(!!str\)/,
+    ],
+    [
+      'YAML directives',
+      `%YAML 1.2\n%TAG !e! tag:example.com,2020:\n${workflow()}`,
+      /unsupported YAML directive/,
     ],
     [
       'comment-like closing quote hides no anchored job',
@@ -285,6 +304,8 @@ updates:
     ['document separator', `${valid}\n---\nsecond: true\n`, /unsupported YAML document separator/],
     ['anchor/alias', `${valid}\nshared: &common\n  target-branch: main\nother: *common\n`, /unsupported YAML anchor\/alias token \(&common\)/],
     ['merge key', `${valid}\nextra:\n  <<: *shared\n`, /unsupported YAML merge key \(<<:\)/],
+    ['YAML tag', `${valid}\nextra: !!str value\n`, /unsupported YAML tag \(!!str\)/],
+    ['YAML directive', `%TAG !e! tag:example.com,2020:\n${valid}`, /unsupported YAML directive/],
   ];
   for (const [label, text, pattern] of rejected) {
     assertFail(auditDependabotConfig(DEPENDABOT_REL, text), pattern, label);
