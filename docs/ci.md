@@ -98,7 +98,7 @@ Hosted Actions is **live and green** on the public repository (2026-12-30):
 
 ## Release verification script
 
-`npm run verify:release -- [--skip-commands] [--appimage <path>] [--root <dir>]` (via
+`npm run verify:release -- [--skip-commands] [--appimage <path>] [--root <dir>] [--json]` (via
 `scripts/verify-release.ts`, `src/release-check.ts`) is a read-only pre-release gate that catches
 version/doc drift and package problems before a release PR:
 
@@ -147,6 +147,13 @@ Static checks now total **22**; with default gate commands, pack checks and AppI
 full gate is **33** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
+With `--json`, stdout is a single deterministic JSON document instead of the human lines:
+`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged.
+
+```sh
+npm run verify:release -- --json --skip-commands | jq '.ok, .summary'
+```
+
 The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
 the default gate commands may refresh ignored build output (`dist/`, pack cache) via
 `npm run build` / `npm pack` (`--skip-commands` avoids running them). Run it before every

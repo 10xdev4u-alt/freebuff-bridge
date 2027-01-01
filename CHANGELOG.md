@@ -6,6 +6,16 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Machine-readable `verify:release --json`** (`#169`): `npm run verify:release -- --json` emits a
+  single deterministic JSON document on stdout with `schemaVersion: 1`, `ok`, `version`,
+  `summary` `{ total, passed, failed }` and `checks` `[{ name, ok, detail }]` (no timestamps, fixed
+  check order). Gate-command stdio and progress lines are redirected to stderr so stdout remains
+  parseable even without `--skip-commands`; default human output and exit codes (0/1/2) are
+  unchanged, `--help` documents `--json`. Tests: release-check CLI JSON pass/fail/determinism/
+  usage/human-unchanged assertions (release-check suite 9 → 10; total tests 130).
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.10.0** (`#167`): a fresh Pi subagent on
