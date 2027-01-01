@@ -6,6 +6,21 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Changed
+
+- **Post-release Pi clean-room verification of v0.10.0** (`#167`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.10.0 in
+  a clean `/tmp` clone — **APPROVE**: tag `v0.10.0` (annotated `a354fae…`) peels to `62b8fbb…`,
+  `main`/`dev` both `62b8fbb…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-01T04:25:25Z); `npm ci`, typecheck, **129/129 tests**, **22/22 static gate** (46 markdown
+  links), release-check + audit-fuzz **11/11**, audit-fuzz deterministic (224/233 ms), pack 62
+  files **143,004 B packed / 648,316 B unpacked** match, full `verify:release -- --appimage`
+  **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers); both release-PR review-fix
+  rounds verified present. Tagged release artifacts unchanged; release record (main CI
+  `53087949205` + CodeQL `53087949204`, analysis `2525166520` 0 results, 0 open alerts; `dev`
+  synced; milestone #12 closed) and post-release addendum recorded in verification record,
+  `docs/ci.md`, release notes, README and TEAM.
+
 ## [0.10.0] — 2027-01-01
 
 Tenth preview: closes the residual YAML-audit gap and fuzz-tests the auditors, with no CLI/runtime

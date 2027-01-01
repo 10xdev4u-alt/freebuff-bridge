@@ -96,6 +96,26 @@ node dist/cli.js doctor
   Verification record:
   [docs/verification/v0.10.0-yaml-audit-fuzz.md](../docs/verification/v0.10.0-yaml-audit-fuzz.md).
 
+## Release record and post-release independent verification (2027-01-01)
+
+- **Tag/release:** annotated tag `v0.10.0` (`a354fae…`) peels to release commit
+  `62b8fbb5412e534d395183f86f880fae1bfa9eb2` (`Merge pull request #162 from 10xdev4u-alt/dev`);
+  GitHub Release **v0.10.0 — Fail-closed YAML audit + audit fuzz** is latest, non-draft and
+  non-prerelease (published 2027-01-01T04:25:25Z).
+- **`main` push CI/CodeQL:** CI `53087949205` (Node 22/24/26) success; CodeQL `53087949204`
+  success, analysis `2525166520` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `62b8fbb`; milestone #12 closed (5 closed,
+  0 open); 0 open issues/PRs; release comments posted on #160 and #162.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.10.0 in a clean `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS; `npm ci` (25 packages), typecheck, **129/129
+  tests**, **22/22 static** (46 markdown files); release-check + audit-fuzz **11/11**;
+  audit-fuzz deterministic (224 ms / 233 ms); pack 62 files **143,004 B packed / 648,316 B
+  unpacked** match; full `verify:release -- --appimage` **33/33** (real 0.0.213 inspect/diff-vs-self
+  clean, SHA-256 `2cc970a4…455884` unchanged, no temp leftovers); both review-fix rounds verified
+  present. Tagged release artifacts are unchanged by this post-release record.
+- Details: [docs/verification/v0.10.0-yaml-audit-fuzz.md](../docs/verification/v0.10.0-yaml-audit-fuzz.md).
+
 ## Known limits
 
 - No live signed-in Freebuff turn or Freebuff Desktop launch was run; no Windows/macOS run.
