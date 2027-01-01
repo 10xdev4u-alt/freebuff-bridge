@@ -6,6 +6,80 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.12.0] — 2027-01-01
+
+Twelfth preview: closes the last documented YAML-audit residual and publishes a checked JSON
+Schema contract for the machine-readable release gate, with no CLI/runtime behavior changes.
+Workflow and Dependabot audits now reject explicit YAML tags and directives, and
+`docs/verify-release.schema.json` (validated by tests) documents `verify:release --json`. Core
+bridge/MCP/ACP behavior, defaults, existing command JSON schema and guardrails are unchanged.
+
+### Added
+
+- **Checked JSON Schema contract for `verify:release --json`** (`#181`): new
+  `docs/verify-release.schema.json` (JSON Schema draft 2020-12) documents the schemaVersion 1
+  report shape: required fields, strict `additionalProperties: false`, non-negative integer
+  summary counts, `version` string-or-null, non-empty check names. `docs/ci.md` links the schema
+  and `test/release-check.test.ts` validates actual pass/fail/missing-package (`version: null`)
+  reports against it with a dependency-free validator, plus negative malformed-report samples.
+  Release-check suite 10 → 11; total tests 133 → 134.
+- **Explicit YAML tags and directives rejected in CI audits** (`#180`): the workflow audits and
+  `ci.dependabot` now fail closed on top-level YAML directives (`%YAML`, `%TAG`, `...` directive
+  lines) and explicit tag tokens (`!tag`, `!!str`, `!<...>`) at block key/value/sequence and flow
+  key/value/item node boundaries. Plain-scalar tag-like text (`echo ! important`), quoted tags,
+  comments and block-scalar bodies remain valid. Regression cases added to `test/release-check.test.ts`
+  and `test/audit-conformance.test.ts`; static checks remain 22.
+
+### Changed
+
+- **Post-release Pi clean-room verification of v0.11.0** (`#178`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.11.0 in
+  a clean `/tmp` clone — **APPROVE**: tag `v0.11.0` (annotated `9ebe371…`) peels to `4a03482…`,
+  `main`/`dev` both `4a03482…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-01T07:05:19Z); `npm ci`, typecheck, **133/133 tests**, **22/22 static gate** (48 markdown
+  links), JSON `--json --skip-commands` report `schemaVersion: 1`, `ok: true`, version `0.11.0`,
+  **22/22**, full JSON `--appimage` gate **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp
+  leftovers), targeted conformance+release-check **13/13**, pack 62 files **144,832 B packed /
+  656,244 B unpacked** match, docs no stale sizes. Tagged release artifacts unchanged; release
+  record (main CI `53104237290` + CodeQL `53104237428`, analysis `2525613919` 0 results, 0 open
+  alerts; `dev` synced; milestone #13 closed) and post-release addendum recorded in verification
+  record, `docs/ci.md`, release notes, README and TEAM.
+
+### Fixed
+
+- **v0.12.0 release PR review fixes** (`#187`, PR #188): implicit flow-sequence mapping detection now
+  requires a valid YAML mapping separator (colon followed by whitespace, flow indicator or end), so
+  the valid plain scalar `[foo:!bar]` is no longer treated as an implicit mapping/tag while
+  `[os: !!str x]` and `[os: &runner ubuntu, os: *runner]` remain rejected. README release status now
+  marks `v0.12.0` as **release pending tag** (prepared 2027-01-01) and points to GitHub Releases for
+  the latest tagged release instead of claiming released before tagging; `verify:release` patterns
+  preserved. Regression cases added; docs/triage updated; pack sizes refreshed.
+
+### Verification
+
+- **134 automated tests** at release (release-check 11, audit-conformance 3, audit-fuzz 2,
+  AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites);
+  typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.12.0`), **33/33 checks** (22 static, 3 commands,
+  4 pack, 4 AppImage); 50 markdown files link-checked; pack `freebuff-bridge-0.12.0.tgz` 62 files
+  (~147 KB packed, ~665 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #182 head `746dbe2` (CI
+  `53129067506`), dev push `6a65142` (CI `53150682003`, CodeQL `53150682064`; analysis
+  `2526839582` 0 results), PR #183 head `5458836` (CI `53150807927`) and dev push `0a776c0` (CI
+  `53152878113`, CodeQL `53152878171`; analysis `2526896143` **0 results**, 0 open alerts).
+  Release-prep PR and release PR `dev → main` gate the final head; release PR #186 review fixes
+  (#187/PR #188) verified with regression tests; `main` push CI + CodeQL run IDs (0 results)
+  recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #182 (APPROVE:
+  typecheck, 13/13 targeted, 133/133 tests, 22/22 static, tag/directive detection wired at
+  block+flow boundaries, decoys handled, T17 updated, no issues) and PR #183 (APPROVE: schema
+  constraints match report, validator meaningful with negative samples, 14/14 targeted, 134/134
+  tests, docs/counts accurate). Capy delegation still timed out and Codex hit daily cap — no
+  verdict claimed from them; release-prep PR and release PR reviews recorded on the release PR.
+
 ## [0.11.0] — 2027-01-01
 
 Eleventh preview: makes the release gate machine-readable and locks the YAML audit rules into a

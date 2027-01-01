@@ -137,10 +137,10 @@ version/doc drift and package problems before a release PR:
      branches and malformed entries fail; comments and quoted scalars are handled.
 
 All three workflow checks and `ci.dependabot` also fail closed on YAML constructs the heuristic
-scanner does not model: document separators (`---`/`...`), anchors (`&name`), aliases (`*name`)
-and merge keys (`<<:`), detected outside comments, block-scalar bodies and quoted strings/globs.
-This closes the gap where merge keys/anchors could hide `write-all` permissions or extra
-documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
+scanner does not model: document separators (`---`/`...`), anchors (`&name`), aliases (`*name`),
+merge keys (`<<:`), explicit tags (`!tag`/`!!str`/`!<...>`) and top-level directives
+(`%YAML`/`%TAG`), detected outside comments, block-scalar bodies and quoted strings/globs. This
+closes the gap where merge keys/anchors could hide `write-all` permissions or extra documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
 and Dependabot configs, asserting no throws, deterministic results and fail-closed injections;
 `test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
 permission, unsupported-construct, pin/trigger and Dependabot rules.
@@ -150,7 +150,7 @@ full gate is **33** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:
-`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
+`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). The report contract is published as [verify-release.schema.json](verify-release.schema.json) (JSON Schema draft 2020-12, `additionalProperties: false`); `test/release-check.test.ts` validates emitted pass/fail/`version: null` reports against it. Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
 
 ```sh
 npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'
@@ -472,6 +472,16 @@ blocked:
   `f5bd470` (CI `53098252345`, CodeQL `53098252405`; analysis `2525447492` 0 results) green; release-prep
   PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence recorded on the
   release PR before tagging.
+- **Release record:** annotated tag `v0.11.0` (`9ebe371…`) → `4a03482`; GitHub Release latest
+  published 2027-01-01T07:05:19Z; `main` push CI `53104237290` + CodeQL `53104237428` green,
+  analysis `2525613919` 0 results, 0 open alerts; `dev` synced to `main` (`4a03482`); milestone #13
+  closed; 0 open issues/PRs. Release PR #175 review minor finding fixed in #176/PR #177 (`npm run
+  --silent verify:release -- --json` pipeline guidance; pack remeasured 144,832 B / 656,244 B);
+  stale rate-limited review dismissed with recorded justification. Post-release Pi clean-room
+  verification in a fresh `/tmp` clone — **APPROVE**: tag/heads/release PASS, 133/133 tests, 22/22
+  static (48 markdown links), JSON 22/22 schemaVersion 1 ok true version 0.11.0, full JSON
+  `--appimage` 33/33, targeted 13/13, pack 62 files 144,832 B / 656,244 B match, no stale sizes;
+  tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #171 (APPROVE: typecheck, 130/130
   tests, release-check 10/10, JSON schema/order/determinism, version null on missing/invalid
@@ -479,3 +489,34 @@ blocked:
   conformance corpus meaningful/non-vacuous, 13/13 targeted, 133/133 tests, docs accurate). Capy
   delegation still timed out and Codex hit daily cap — no Capy/Codex verdict claimed. Verification
   record: [verification/v0.11.0-release-json-conformance.md](verification/v0.11.0-release-json-conformance.md).
+
+### v0.12.0 release gate (2027-01-01, explicit YAML tags/directives + JSON schema contract)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.12.0`), **33 pass / 0
+  fail** (22 static, 3 commands, 4 pack, 4 AppImage); tests **134/134** (release-check 11,
+  audit-conformance 3, audit-fuzz 2, AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3,
+  examples 3, plus remaining suites); 50 markdown files link-checked; pack
+  `freebuff-bridge-0.12.0.tgz` 62 files (146,586 B packed, 664,992 B
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #182 head `746dbe2` (CI
+  `53129067506`), dev push `6a65142` (CI `53150682003`, CodeQL `53150682064`; analysis
+  `2526839582` 0 results), PR #183 head `5458836` (CI `53150807927`) and dev push `0a776c0` (CI
+  `53152878113`, CodeQL `53152878171`; analysis `2526896143` 0 results, 0 open alerts);
+  release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
+  recorded on the release PR before tagging.
+- **Release PR #186 review fixes:** CodeRabbit requested changes with 2 minor findings — implicit
+  flow-sequence plain scalar `[foo:!bar]` misread as tag (fixed by requiring a valid YAML mapping
+  separator before implicit pairs) and README claiming released before tag (fixed to release
+  pending tag + GitHub Releases pointer, preserving verify patterns); both fixed in #187/PR #188
+  with regression tests; Pi reviewed; DeepSeek (`freepi/deepseek-v4.1-flash`) independently
+  reproduced PR #185 gates incl. full AppImage 33/33 with APPROVE; Codex beam attempt failed HTTP
+  400 `request_rejected` (no verdict). Hosted checks/dev push recorded on release PR #186.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #182 (APPROVE: typecheck, 13/13
+  targeted, 133/133 tests, 22/22 static, tag/directive detection at block+flow boundaries, decoys
+  handled, T17 updated, no issues) and PR #183 (APPROVE: schema constraints match report,
+  validator meaningful with negative samples, 14/14 targeted, 134/134 tests, docs/counts
+  accurate). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
+  claimed. Verification record:
+  [verification/v0.12.0-yaml-tags-json-schema.md](verification/v0.12.0-yaml-tags-json-schema.md).
