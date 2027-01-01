@@ -489,3 +489,27 @@ blocked:
   conformance corpus meaningful/non-vacuous, 13/13 targeted, 133/133 tests, docs accurate). Capy
   delegation still timed out and Codex hit daily cap — no Capy/Codex verdict claimed. Verification
   record: [verification/v0.11.0-release-json-conformance.md](verification/v0.11.0-release-json-conformance.md).
+
+### v0.12.0 release gate (2027-01-01, explicit YAML tags/directives + JSON schema contract)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.12.0`), **33 pass / 0
+  fail** (22 static, 3 commands, 4 pack, 4 AppImage); tests **134/134** (release-check 11,
+  audit-conformance 3, audit-fuzz 2, AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3,
+  examples 3, plus remaining suites); 50 markdown files link-checked; pack
+  `freebuff-bridge-0.12.0.tgz` 62 files (146,091 B packed, 663,255 B
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #182 head `746dbe2` (CI
+  `53129067506`), dev push `6a65142` (CI `53150682003`, CodeQL `53150682064`; analysis
+  `2526839582` 0 results), PR #183 head `5458836` (CI `53150807927`) and dev push `0a776c0` (CI
+  `53152878113`, CodeQL `53152878171`; analysis `2526896143` 0 results, 0 open alerts);
+  release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
+  recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #182 (APPROVE: typecheck, 13/13
+  targeted, 133/133 tests, 22/22 static, tag/directive detection at block+flow boundaries, decoys
+  handled, T17 updated, no issues) and PR #183 (APPROVE: schema constraints match report,
+  validator meaningful with negative samples, 14/14 targeted, 134/134 tests, docs/counts
+  accurate). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
+  claimed. Verification record:
+  [verification/v0.12.0-yaml-tags-json-schema.md](verification/v0.12.0-yaml-tags-json-schema.md).
