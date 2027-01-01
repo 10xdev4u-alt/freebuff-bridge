@@ -645,6 +645,210 @@ updates:
   }
 });
 
+test('workflow and dependabot audits reject unmodeled YAML constructs while ignoring decoys', () => {
+  const pinnedSha = '11d5960a326750d5838078e36cf38b85af677262';
+  const validWorkflow = `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`;
+
+  const sepRoot = makeFixture();
+  writeFile(sepRoot, '.github/workflows/ci.yml', `---\n${validWorkflow}`);
+  const sepChecks = runStaticReleaseChecks(sepRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(sepChecks, name);
+    assert.equal(result.ok, false, `${name} must reject a document separator`);
+    assert.match(result.detail, /unsupported YAML document separator/, `${name}: ${result.detail}`);
+  }
+
+  const anchorRoot = makeFixture();
+  writeFile(
+    anchorRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  base: &perms\n    permissions: write-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    <<: *perms\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const anchorChecks = runStaticReleaseChecks(anchorRoot);
+  const anchorPerm = check(anchorChecks, 'ci.workflow_permissions');
+  assert.equal(anchorPerm.ok, false);
+  assert.match(anchorPerm.detail, /unsupported YAML anchor\/alias token \(&perms\)/);
+  assert.match(anchorPerm.detail, /unsupported YAML merge key \(<<:\)/);
+  assert.match(anchorPerm.detail, /unsupported YAML anchor\/alias token \(\*perms\)/);
+  assert.equal(check(anchorChecks, 'ci.action_pins').ok, false);
+  assert.equal(check(anchorChecks, 'ci.workflow_triggers').ok, false);
+
+  const flowAnchorRoot = makeFixture();
+  writeFile(
+    flowAnchorRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: { <<: *perms, base: &perms { permissions: write-all } }\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const flowAnchor = check(runStaticReleaseChecks(flowAnchorRoot), 'ci.workflow_permissions');
+  assert.equal(flowAnchor.ok, false);
+  assert.match(flowAnchor.detail, /unsupported YAML merge key/);
+  assert.match(flowAnchor.detail, /unsupported YAML anchor\/alias token/);
+
+  const decoyRoot = makeFixture();
+  writeFile(
+    decoyRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\n# <<: *comment\nenv:\n  GLOB: "*"\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n        env:\n          PATTERN: "release/*"\n      - name: Script\n        run: |\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all\n      - name: Quoted script\n        run: echo '<<: *decoy' && echo "<<: *decoy" && echo Don't &anchor`,
+  );
+  const decoyChecks = runStaticReleaseChecks(decoyRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(decoyChecks, name).ok, true, `${name}: ${check(decoyChecks, name).detail}`);
+  }
+
+  // Plain scalar apostrophes/punctuation inside flow entries must not hide later anchors/aliases.
+  const flowQuoteRoot = makeFixture();
+  writeFile(
+    flowQuoteRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  pinned:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n  test: { name: foo 'bar, runs-on: ubuntu-latest, permissions: read-all, steps: [], bad: &job { runs-on: ubuntu-latest, permissions: write-all, steps: [] } }\n    env: { A: foo 'bar, B: &base value, C: *base }\n`,
+  );
+  const flowQuoteChecks = runStaticReleaseChecks(flowQuoteRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(flowQuoteChecks, name);
+    assert.equal(result.ok, false, `${name} must reject anchors/aliases after plain-scalar quotes`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&job\)/, `${name}: ${result.detail}`);
+  }
+  const flowQuotePerm = check(flowQuoteChecks, 'ci.workflow_permissions');
+  assert.match(flowQuotePerm.detail, /unsupported YAML anchor\/alias token \(&base\)/);
+  assert.match(flowQuotePerm.detail, /unsupported YAML anchor\/alias token \(\*base\)/);
+
+  // Multi-line quoted scalars hide merge keys/anchors from the unsupported scan.
+  const multiQuoteRoot = makeFixture();
+  writeFile(
+    multiQuoteRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  NOTE: "first\n    <<: *decoy\n    last"\n  OTHER: 'alpha\n    &anchor\n    omega'\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const multiQuoteChecks = runStaticReleaseChecks(multiQuoteRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(multiQuoteChecks, name).ok, true, `${name}: ${check(multiQuoteChecks, name).detail}`);
+  }
+
+  // Punctuation inside plain scalars is not a YAML anchor/alias boundary.
+  const punctuationRoot = makeFixture();
+  writeFile(
+    punctuationRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  PATTERN: feature-*suffix\n  PLAIN: foo 'bar &baz\n  FLOW: { A: "foo 'bar", B: value, "<<": quoted-key }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Glob\n        run: ls -- *test.ts`,
+  );
+  const punctuationChecks = runStaticReleaseChecks(punctuationRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(punctuationChecks, name).ok, true, `${name}: ${check(punctuationChecks, name).detail}`);
+  }
+
+  // Block scalar headers accept both indicator orders (|+2 / |2+ / >+2 / >2+); bodies stay ignored.
+  for (const header of ['|', '|2', '|+2', '|2+', '>', '>+2', '>2+']) {
+    const headerRoot = makeFixture();
+    writeFile(
+      headerRoot,
+      '.github/workflows/ci.yml',
+      `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n      - name: Block\n        run: ${header}\n          <<: *decoy\n          &anchor\n          ---\n          permissions: write-all`,
+    );
+    const headerChecks = runStaticReleaseChecks(headerRoot);
+    for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+      assert.equal(check(headerChecks, name).ok, true, `${header} ${name}: ${check(headerChecks, name).detail}`);
+    }
+  }
+
+  // Explicit-key indicators (? key) must still expose anchors/aliases in block and flow mappings.
+  const explicitKeyRoot = makeFixture();
+  writeFile(
+    explicitKeyRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  ? &base FOO\n  : value\n  FLOW: { ? &flow FOO : value }\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const explicitKeyChecks = runStaticReleaseChecks(explicitKeyRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(explicitKeyChecks, name);
+    assert.equal(result.ok, false, `${name} must reject explicit-key anchors`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&base\)/, `${name}: ${result.detail}`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&flow\)/, `${name}: ${result.detail}`);
+  }
+
+  // A closing quote that looks like a comment (# ") must still close a multi-line quoted scalar
+  // so subsequent anchored jobs are not hidden from the audits.
+  const closingQuoteRoot = makeFixture();
+  writeFile(
+    closingQuoteRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\nenv:\n  NOTE: "first\n    # "\njobs:\n  pinned:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1\n  hidden: &job {runs-on: ubuntu-latest, permissions: write-all, steps: []}\n`,
+  );
+  const closingQuoteChecks = runStaticReleaseChecks(closingQuoteRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(closingQuoteChecks, name);
+    assert.equal(result.ok, false, `${name} must reject anchored job after comment-like closing quote`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&job\)/, `${name}: ${result.detail}`);
+  }
+
+  // Continuation lines of a nonempty plain scalar belong to that scalar, not new nodes.
+  const plainContinuationRoot = makeFixture();
+  writeFile(
+    plainContinuationRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    name: build\n      &test\n      permissions: write-all\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const plainContinuationChecks = runStaticReleaseChecks(plainContinuationRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(plainContinuationChecks, name).ok, true, `${name}: ${check(plainContinuationChecks, name).detail}`);
+  }
+
+  // Implicit mappings inside flow sequences are audited for anchors/aliases; quoted scalars stay scalars.
+  const implicitMatrixRoot = makeFixture();
+  writeFile(
+    implicitMatrixRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        include: [ os: &runner ubuntu-latest, os: *runner ]\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const implicitMatrixChecks = runStaticReleaseChecks(implicitMatrixRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    const result = check(implicitMatrixChecks, name);
+    assert.equal(result.ok, false, `${name} must reject anchors/aliases in implicit flow-sequence mappings`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(&runner\)/, `${name}: ${result.detail}`);
+    assert.match(result.detail, /unsupported YAML anchor\/alias token \(\*runner\)/, `${name}: ${result.detail}`);
+  }
+  const quotedSeqRoot = makeFixture();
+  writeFile(
+    quotedSeqRoot,
+    '.github/workflows/ci.yml',
+    `name: CI\non: [push]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        include: [ "os: &runner", 'a: *b' ]\n    steps:\n      - uses: actions/checkout@${pinnedSha} # v7.0.1`,
+  );
+  const quotedSeqChecks = runStaticReleaseChecks(quotedSeqRoot);
+  for (const name of ['ci.action_pins', 'ci.workflow_triggers', 'ci.workflow_permissions']) {
+    assert.equal(check(quotedSeqChecks, name).ok, true, `${name}: ${check(quotedSeqChecks, name).detail}`);
+  }
+
+  const validDependabot = `version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    groups:
+      minor:
+        patterns:
+          - "*"
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+`;
+  const dep = (text: string): ReleaseCheck => {
+    const root = makeFixture();
+    writeFile(root, '.github/dependabot.yml', text);
+    return check(runStaticReleaseChecks(root), 'ci.dependabot');
+  };
+  const depValid = dep(validDependabot);
+  assert.equal(depValid.ok, true, depValid.detail);
+  const depSep = dep(`${validDependabot}\n---\nsecond: true\n`);
+  assert.equal(depSep.ok, false);
+  assert.match(depSep.detail, /unsupported YAML document separator/);
+  const depAnchor = dep(`${validDependabot}\nshared: &common\n  target-branch: main\nother: *common\n`);
+  assert.equal(depAnchor.ok, false);
+  assert.match(depAnchor.detail, /unsupported YAML anchor\/alias token \(&common\)/);
+  assert.match(depAnchor.detail, /unsupported YAML anchor\/alias token \(\*common\)/);
+  const depMerge = dep(`${validDependabot}\nextra:\n  <<: *shared\n`);
+  assert.equal(depMerge.ok, false);
+  assert.match(depMerge.detail, /unsupported YAML merge key \(<<:\)/);
+});
+
 test('markdown link helpers ignore external/anchor links and detect missing relative and reference targets', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-release-links-'));
   writeFile(root, 'README.md', '# Readme');

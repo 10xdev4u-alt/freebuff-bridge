@@ -136,6 +136,13 @@ version/doc drift and package problems before a release PR:
      `target-branch: dev`; missing/wrong version, missing ecosystems, missing/non-`dev` target
      branches and malformed entries fail; comments and quoted scalars are handled.
 
+All three workflow checks and `ci.dependabot` also fail closed on YAML constructs the heuristic
+scanner does not model: document separators (`---`/`...`), anchors (`&name`), aliases (`*name`)
+and merge keys (`<<:`), detected outside comments, block-scalar bodies and quoted strings/globs.
+This closes the gap where merge keys/anchors could hide `write-all` permissions or extra
+documents. Deterministic fuzz tests (`test/audit-fuzz.test.ts`) exercise mutated/hostile workflows
+and Dependabot configs, asserting no throws, deterministic results and fail-closed injections.
+
 Static checks now total **22**; with default gate commands, pack checks and AppImage checks the
 full gate is **33** checks.
 
@@ -386,6 +393,13 @@ blocked:
   `53042556058` + CodeQL `53042556040`, analysis `2523922208` 0 results; Pi APPROVE). Automatic
   re-review was rate-limited (Run ID `fe825014-eb81-445e-bb31-09a204ab7284`); stale review dismissed
   with recorded justification after fixes were verified.
+- **Release record:** annotated tag `v0.9.0` (`d96e049…`) → `8ce5222`; GitHub Release latest
+  published 2026-12-31T21:54:17Z; `main` push CI `53044058948` + CodeQL `53044059037` green,
+  analysis `2523966440` 0 results, 0 open alerts; `dev` synced to `main` (`8ce5222`); milestone #11
+  closed; 0 open issues/PRs. Post-release Pi clean-room verification in a fresh `/tmp` clone —
+  **APPROVE**: tag/heads/release PASS, `npm ci`/typecheck, 126/126 tests, 22/22 static (44
+  markdown links), release-check+markdown-fuzz 10/10, pack 62 files 137,771 B / 622,927 B match,
+  full `--appimage` 33/33, review fixes verified; tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #142 (APPROVE:
   124/124 tests, 22/22 static, adversarial probes found no fail-open bypass), PR #143 (APPROVE:
@@ -393,3 +407,35 @@ blocked:
   126/126 tests, minimal `/i` fix). Capy delegation still timed out and Codex hit daily cap — no
   Capy/Codex verdict claimed. Verification record:
   [verification/v0.9.0-ci-audit-markdown-fuzz.md](verification/v0.9.0-ci-audit-markdown-fuzz.md).
+
+### v0.10.0 release gate (2027-01-01, fail-closed YAML audit + audit fuzz)
+
+- `npm run verify:release -- --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage` → exit
+  0, **33 pass / 0 fail** (22 static incl. fail-closed YAML construct rejection in workflows +
+  Dependabot, 3 commands, 4 pack, 4 AppImage); tests **129/129** (release-check 9, audit-fuzz 2,
+  AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites); 46
+  markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files
+  (143,004 B packed, 648,316 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
+  SHA-256 unchanged, no temp leftovers; audit-fuzz loops asserted <300 ms (~35 ms workflow /
+  ~14 ms Dependabot local; Pi runs ~57 ms / ~22 ms).
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #158 final head `e820232` (CI
+  `53047087983`; first head `394611d` CI `53046421893`) and PR #159 head `14bef1e` (CI
+  `53048208663`); dev pushes `303c46c` (CI `53047276898`, CodeQL `53047276887`) and `bb4a74b`
+  (CI `53048713123`, CodeQL `53048713178`; analysis `2524100573` 0 results, 0 open alerts) green;
+  release-prep PR and release PR `dev → main` gate final head; `main` push CI + CodeQL evidence
+  recorded on the release PR before tagging.
+- **Release PR #162 review fixes:** CodeRabbit round 1 (4 findings: plain-scalar quote masking
+  hiding later flow anchors/aliases, multi-line quoted scalar state, plain-scalar punctuation as
+  false node boundary, `\|+2`/`>+2` block-scalar header orders) fixed in #163/PR #164 via
+  structural YAML node scanning + regression tests; round 2 (7 findings: explicit-key `?` anchors,
+  comment-like closing quote `# "` hiding anchored jobs, plain-scalar continuation lines, implicit
+  flow-sequence mappings, unescaped table pipes) fixed in #165/PR #166. Pi APPROVE both; hosted
+  checks/dev push recorded on release PR #162.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #158 (APPROVE: detection logic and
+  fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor false positive on
+  shell-quoted decoy `run: echo '<<: *decoy'` fixed in `e820232` with regression tests) and PR
+  #159 (APPROVE: 129/129 tests, 22/22 static, 5 deterministic fuzz runs ~57 ms/~22 ms, docs
+  consistent). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
+  claimed. Verification record:
+  [verification/v0.10.0-yaml-audit-fuzz.md](verification/v0.10.0-yaml-audit-fuzz.md).

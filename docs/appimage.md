@@ -275,7 +275,7 @@ rendered text stays literal:
   values are already redacted by `redactString`.
 - **`@` / mailto:** every `@` becomes `&#64;<wbr>` — an entity plus a static word-break element —
   so GFM's email autolink rule cannot turn identity cells such as
-  `@codebuff/freebuff-desktop@0.9.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
+  `@codebuff/freebuff-desktop@0.10.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
   rendered text still shows `@`.
 - **Whitespace/escapes in change values:** strings are double-quoted and encoded injectively:
   space → visible open-box `␣` (`&#9251;`), a literal U+2423 `␣` → `\␣`, and a literal backslash
@@ -297,7 +297,7 @@ determinism, no raw controls/bidi/URLs/`www.`/`@`, no raw HTML except static `&#
 consistent table pipe counts per table group, and distinct rendering of scalar types, space runs,
 literal `␣` and backslashes.
 
-A deterministic seeded fuzz suite (`test/markdown-fuzz.test.ts`, v0.9.0) locks these invariants:
+A deterministic seeded fuzz suite (`test/markdown-fuzz.test.ts`, added in v0.9.0) locks these invariants:
 32 hostile report pairs plus all-fragment, hostile enum-cast and >100-resource cases assert no raw
 controls/bidi/zero-width chars, no raw `http(s)://`/`www.`/`@`, no raw HTML/angle brackets other
 than static `&#64;<wbr>`, table pipe parity, and distinct rendering of scalar types, space runs,

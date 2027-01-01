@@ -6,6 +6,90 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.10.0] — 2027-01-01
+
+Tenth preview: closes the residual YAML-audit gap and fuzz-tests the auditors, with no CLI/runtime
+behavior changes. `verify:release` now explicitly rejects unmodeled YAML constructs (document
+separators, anchors, aliases, merge keys) so hidden mappings cannot bypass CI checks, and
+deterministic fuzz tests cover the workflow/Dependabot audit scanners. Core bridge/MCP/ACP
+behavior, defaults, JSON schema and guardrails are unchanged.
+
+### Added
+
+- **Fail-closed YAML construct checks in CI audits** (`#156`): the workflow audits
+  (`ci.action_pins`, `ci.workflow_triggers`, `ci.workflow_permissions`) and `ci.dependabot` now
+  explicitly reject YAML constructs the heuristic scanner does not model — document separators
+  (`---`/`...`), anchors (`&name`), aliases (`*name`) and merge keys (`<<:`) — while ignoring
+  comments, block-scalar bodies and quoted strings/globs. This closes the residual gap where
+  merge keys/anchors could hide `write-all` permissions or extra documents. Regression fixtures
+  cover workflow and Dependabot separators/anchors/aliases/merge keys plus quoted glob/comment/
+  block-scalar decoys. Static checks remain 22.
+- **Deterministic audit fuzz tests** (`#157`): new `test/audit-fuzz.test.ts` uses seeded
+  mulberry32 PRNG to fuzz the workflow and Dependabot scanners: random valid workflows/Dependabot
+  variants (indent styles, same-indent/dash-alone sequences, quotes, comments, quoted globs,
+  shell-quoted and block-scalar decoys), fixed security injections (top-level/job write-all,
+  missing top-level permissions, unpinned actions, `pull_request_target`, anchors/merge keys,
+  bad versions/ecosystems/targets, nested/inline updates, unsupported YAML constructs), plus 60
+  hostile workflow-like and 60 hostile Dependabot-like documents. Asserts no throws, deterministic
+  results, bounded issue strings without raw control characters, fail-closed injections, valid
+  templates passing, and <300 ms fuzz loops. Total tests 127 → 129 (audit-fuzz suite 2).
+
+### Changed
+
+- **Post-release Pi clean-room verification of v0.9.0** (`#154`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.9.0 in a
+  clean `/tmp` clone — **APPROVE**: tag `v0.9.0` (annotated `d96e049…`) peels to `8ce5222…`,
+  `main`/`dev` both `8ce5222…`, GitHub Release latest/non-draft/non-prerelease; `npm ci`,
+  typecheck, **126/126 tests**, **22/22 static gate** (44 markdown links), release-check +
+  markdown-fuzz **10/10**, pack 62 files **137,771 B packed / 622,927 B unpacked** match, full
+  `verify:release -- --appimage` **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp
+  leftovers); release-PR review fixes verified present. Tagged release artifacts unchanged; release
+  record (main CI `53044058948` + CodeQL `53044059037`, analysis `2523966440` 0 results, 0 open
+  alerts; `dev` synced; milestone #11 closed) and post-release addendum recorded in verification
+  record, `docs/ci.md`, release notes, README and TEAM.
+
+### Fixed
+
+- **v0.10.0 release PR review hardening** (`#163`, PR #164): replaced line-based quote masking in
+  unsupported-YAML detection with structural node scanning (block keys/values, sequence items,
+  flow collections via `parseFlowNodeAt`, multi-line quoted scalar state), so plain-scalar
+  apostrophes cannot mask later flow anchors/aliases or hide flow-job `write-all` mappings, while
+  plain-scalar punctuation (`feature-*suffix`, `ls -- *test.ts`) and shell-quoted decoys
+  (`run: echo '<<: *decoy'`) remain valid; multi-line quoted scalars (`"first\n <<: *decoy\n
+  last"`) pass; `parseBlockScalarHeader` accepts both indicator orders (`|+2`/`|2+`, `>+2`/`>2+`).
+  Second CodeRabbit review round: normalized explicit-key (`?`) indicators before key token
+  checks, preserved multi-line quote state through comment removal (comment-like closing quote
+  lines such as `# "` no longer hide anchored jobs), skipped plain-scalar continuation lines by
+  owning indent, audited implicit mapping items in flow sequences (`[ os: &runner ubuntu, os: *runner ]`)
+  while keeping quoted scalars scalar; escaped table pipes in threat-model/TEAM docs. Regression
+  tests added for all findings; 129 tests remain, static checks 22.
+
+### Verification
+
+- **129 automated tests** at release (release-check 9, audit-fuzz 2, AppImage 23, markdown-fuzz 2,
+  bridge 12, report-fuzz 3, examples 3, plus remaining suites); typecheck/build clean; audit-fuzz
+  loops asserted <300 ms (observed ~35 ms workflow / ~14 ms Dependabot; Pi runs ~57 ms / ~22 ms).
+- `npm run verify:release -- --appimage <0.0.213>` → exit 0, **33/33 checks** (22 static incl.
+  fail-closed YAML constructs in workflows + Dependabot, 3 commands, 4 pack, 4 AppImage); 46
+  markdown files link-checked; pack `freebuff-bridge-0.10.0.tgz` 62 files (~143 KB packed,
+  ~648 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp
+  leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #158 final head `e820232`
+  (CI `53047087983`; first head `394611d` CI `53046421893`), PR #159 head `14bef1e` (CI
+  `53048208663`); dev push `bb4a74b` (CI `53048713123`, CodeQL `53048713178`; analysis
+  `2524100573` **0 results**, 0 open alerts) green. Release-prep PR and release PR `dev → main`
+  gate the final head; release PR #162 review fixes (#163/PR #164, #165/PR #166) verified with
+  regression tests; `main` push CI + CodeQL run IDs (0 results) recorded on the release PR before
+  tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #158 (APPROVE:
+  detection logic/fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor
+  false positive on a shell-quoted plain-scalar decoy fixed in `e820232` with regression,
+  re-verified CI) and PR #159 (APPROVE: typecheck, 129/129 tests, 22/22 static, 5 deterministic
+  fuzz runs, bounded timing, docs consistent). Capy delegation still timed out and Codex hit
+  daily cap — no verdict claimed from them. Release-prep PR and release PR reviews are recorded
+  on the release PR.
+
 ## [0.9.0] — 2027-01-01
 
 Ninth preview: hardens CI supply-chain checks and Markdown report validation with no CLI/runtime
