@@ -150,10 +150,10 @@ full gate is **33** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:
-`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged.
+`{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
 
 ```sh
-npm run verify:release -- --json --skip-commands | jq '.ok, .summary'
+npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'
 ```
 
 The script itself never edits tracked/source files, commits, tags, pushes, or calls the network;
@@ -464,7 +464,7 @@ blocked:
   commands, 4 pack, 4 AppImage); tests **133/133** (release-check 10, audit-conformance 3,
   audit-fuzz 2, AppImage 23, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining
   suites); 48 markdown files link-checked; pack `freebuff-bridge-0.11.0.tgz` 62 files
-  (144,822 B packed, 656,235 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
+  (144,832 B packed, 656,244 B unpacked); real 0.0.213 inspect/diff-vs-self clean,
   SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #171 head `50d3f47` (CI
   `53095061737`) and PR #172 head `a3afff6` (CI `53096228414`); dev pushes `fbebf54` (CI
