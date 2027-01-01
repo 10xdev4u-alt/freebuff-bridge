@@ -431,6 +431,14 @@ blocked:
   comment-like closing quote `# "` hiding anchored jobs, plain-scalar continuation lines, implicit
   flow-sequence mappings, unescaped table pipes) fixed in #165/PR #166. Pi APPROVE both; hosted
   checks/dev push recorded on release PR #162.
+- **Release record:** annotated tag `v0.10.0` (`a354fae…`) → `62b8fbb`; GitHub Release latest
+  published 2027-01-01T04:25:25Z; `main` push CI `53087949205` + CodeQL `53087949204` green,
+  analysis `2525166520` 0 results, 0 open alerts; `dev` synced to `main` (`62b8fbb`); milestone #12
+  closed; 0 open issues/PRs. Post-release Pi clean-room verification in a fresh `/tmp` clone —
+  **APPROVE**: tag/heads/release PASS, `npm ci` (25 packages)/typecheck, 129/129 tests, 22/22
+  static (46 markdown links), release-check+audit-fuzz 11/11, audit-fuzz deterministic
+  (224/233 ms), pack 62 files 143,004 B / 648,316 B match, full `--appimage` 33/33, review fixes
+  verified; tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #158 (APPROVE: detection logic and
   fail-closed checks pass, 127/127 tests, 22/22 static, no fail-open; minor false positive on

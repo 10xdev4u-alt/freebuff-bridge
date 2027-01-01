@@ -187,7 +187,7 @@ Copy an example and replace placeholder paths:
   fixed).
 - [docs/verification/v0.10.0-yaml-audit-fuzz.md](docs/verification/v0.10.0-yaml-audit-fuzz.md) —
   verification record for fail-closed YAML construct checks and deterministic audit fuzz tests
-  (lead-run + Pi active reviews; hosted CI).
+  (lead-run + Pi active and post-release clean-room reviews; hosted CI).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
