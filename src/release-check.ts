@@ -17,6 +17,16 @@ export interface VerifyReleaseOptions {
   skipCommands?: boolean;
   appimage?: string;
   print?: (line: string) => void;
+  /** Redirect gate-command stdio to the parent stderr so stdout stays machine-readable JSON. */
+  jsonOutput?: boolean;
+}
+
+export interface VerifyReleaseJsonReport {
+  schemaVersion: 1;
+  ok: boolean;
+  version: string | null;
+  summary: { total: number; passed: number; failed: number };
+  checks: ReleaseCheck[];
 }
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -402,9 +412,19 @@ export function validatePackJson(parsed: unknown, expectedVersion?: string): Rel
   return checks;
 }
 
-function runCommand(name: string, command: string, args: string[], cwd: string, print: (line: string) => void): ReleaseCheck {
+function runCommand(
+  name: string,
+  command: string,
+  args: string[],
+  cwd: string,
+  print: (line: string) => void,
+  jsonOutput = false,
+): ReleaseCheck {
   print(`\n--- ${name}: ${command} ${args.join(' ')} ---`);
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
+  const result = spawnSync(command, args, {
+    cwd,
+    stdio: jsonOutput ? ['ignore', 2, 2] : 'inherit',
+  });
   if (result.error) return { name, ok: false, detail: `failed to start: ${result.error.message}` };
   return { name, ok: result.status === 0, detail: result.status === 0 ? 'ok' : `exit ${String(result.status)}` };
 }
@@ -482,10 +502,11 @@ export function runVerifyRelease(options: VerifyReleaseOptions = {}): ReleaseChe
   const pkg = readJson(path.join(root, 'package.json'));
   const version = typeof pkg?.version === 'string' ? pkg.version : undefined;
 
+  const jsonOutput = options.jsonOutput === true;
   if (!options.skipCommands) {
-    checks.push(runCommand('typecheck', 'npm', ['run', 'typecheck'], root, print));
-    checks.push(runCommand('test', 'npm', ['test'], root, print));
-    checks.push(runCommand('build', 'npm', ['run', 'build'], root, print));
+    checks.push(runCommand('typecheck', 'npm', ['run', 'typecheck'], root, print, jsonOutput));
+    checks.push(runCommand('test', 'npm', ['test'], root, print, jsonOutput));
+    checks.push(runCommand('build', 'npm', ['run', 'build'], root, print, jsonOutput));
 
     print('\n--- pack: npm pack --dry-run --json ---');
     const pack = spawnSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -517,6 +538,8 @@ refresh ignored dist/ build output):
   --skip-commands    Skip typecheck/test/build/pack commands (static checks only)
   --appimage <path>  Also run appimage inspect + diff-vs-self on a real AppImage
   --root <dir>       Repository root to check (default: current directory)
+  --json             Emit a deterministic machine-readable JSON report on stdout
+                     (gate-command progress/logs go to stderr)
   --help             Show this help
 
 Checks: version consistency (package.json, package-lock.json, src/version.ts, tests),
@@ -531,6 +554,7 @@ export function runReleaseVerifyCli(argv: string[], io: ReleaseCliIo = {}): numb
   const out = io.stdout ?? ((chunk: string) => process.stdout.write(chunk));
   const err = io.stderr ?? ((chunk: string) => process.stderr.write(chunk));
   let skipCommands = false;
+  let json = false;
   let appimage: string | undefined;
   let root: string | undefined;
   for (let index = 0; index < argv.length; index += 1) {
@@ -540,6 +564,7 @@ export function runReleaseVerifyCli(argv: string[], io: ReleaseCliIo = {}): numb
       return 0;
     }
     if (arg === '--skip-commands') skipCommands = true;
+    else if (arg === '--json') json = true;
     else if (arg === '--appimage' || arg === '--root') {
       const value = argv[index + 1];
       if (!value || value.startsWith('-')) {
@@ -558,11 +583,26 @@ export function runReleaseVerifyCli(argv: string[], io: ReleaseCliIo = {}): numb
     ...(root ? { root } : {}),
     skipCommands,
     ...(appimage ? { appimage } : {}),
-    print: (line) => out(`${line}\n`),
+    ...(json ? { jsonOutput: true } : {}),
+    print: json ? (line) => err(`${line}\n`) : (line) => out(`${line}\n`),
   });
+  const failed = checks.filter((check) => !check.ok).length;
+  const passed = checks.length - failed;
+  if (json) {
+    const rootDir = path.resolve(root ?? process.cwd());
+    const pkg = readJson(path.join(rootDir, 'package.json'));
+    const report: VerifyReleaseJsonReport = {
+      schemaVersion: 1,
+      ok: failed === 0,
+      version: typeof pkg?.version === 'string' ? pkg.version : null,
+      summary: { total: checks.length, passed, failed },
+      checks,
+    };
+    out(`${JSON.stringify(report, null, 2)}\n`);
+    return failed === 0 ? 0 : 1;
+  }
   out('\nRelease verification results:\n');
   for (const check of checks) out(`[${check.ok ? 'PASS' : 'FAIL'}] ${check.name}: ${check.detail}\n`);
-  const failed = checks.filter((check) => !check.ok).length;
-  out(`\nsummary: ${checks.length - failed} pass, ${failed} fail\n`);
+  out(`\nsummary: ${passed} pass, ${failed} fail\n`);
   return failed === 0 ? 0 : 1;
 }
