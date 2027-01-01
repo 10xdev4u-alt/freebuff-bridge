@@ -1013,3 +1013,98 @@ test('runReleaseVerifyCli --json emits deterministic machine-readable reports', 
   assert.equal(bad.stdout, '');
   assert.match(bad.stderr, /unknown verify:release option/);
 });
+
+interface JsonSchemaShape {
+  type?: string | string[];
+  const?: unknown;
+  required?: string[];
+  properties?: Record<string, JsonSchemaShape>;
+  additionalProperties?: boolean;
+  items?: JsonSchemaShape;
+  minimum?: number;
+  minLength?: number;
+}
+
+function schemaTypeMatches(value: unknown, type: string): boolean {
+  if (type === 'object') return typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (type === 'array') return Array.isArray(value);
+  if (type === 'integer') return typeof value === 'number' && Number.isInteger(value);
+  if (type === 'null') return value === null;
+  return typeof value === type;
+}
+
+function validateAgainstSchema(value: unknown, schema: JsonSchemaShape, at = '$'): string[] {
+  const errors: string[] = [];
+  if (schema.const !== undefined && value !== schema.const) errors.push(`${at}: expected const ${JSON.stringify(schema.const)}`);
+  if (schema.type !== undefined) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!types.some((type) => schemaTypeMatches(value, type))) {
+      errors.push(`${at}: expected type ${types.join('|')}`);
+      return errors;
+    }
+  }
+  if (typeof value === 'string' && schema.minLength !== undefined && value.length < schema.minLength) {
+    errors.push(`${at}: string shorter than minLength ${schema.minLength}`);
+  }
+  if (typeof value === 'number' && schema.minimum !== undefined && value < schema.minimum) {
+    errors.push(`${at}: number below minimum ${schema.minimum}`);
+  }
+  if (Array.isArray(value) && schema.items) {
+    for (const [index, item] of value.entries()) errors.push(...validateAgainstSchema(item, schema.items, `${at}[${index}]`));
+  }
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    for (const key of schema.required ?? []) {
+      if (!Object.prototype.hasOwnProperty.call(record, key)) errors.push(`${at}: missing required ${key}`);
+    }
+    for (const [key, child] of Object.entries(record)) {
+      const childSchema = schema.properties?.[key];
+      if (childSchema) errors.push(...validateAgainstSchema(child, childSchema, `${at}.${key}`));
+      else if (schema.additionalProperties === false) errors.push(`${at}: unexpected property ${key}`);
+    }
+  }
+  return errors;
+}
+
+test('verify-release JSON Schema contract matches emitted reports', () => {
+  const schema = JSON.parse(fs.readFileSync(new URL('../docs/verify-release.schema.json', import.meta.url), 'utf8')) as JsonSchemaShape & {
+    $schema: string;
+    $id: string;
+    title: string;
+  };
+  assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.match(schema.title, /verify:release --json report/);
+  assert.equal(schema.additionalProperties, false);
+
+  const root = makeFixture();
+  const passing = captureCli(['--root', root, '--skip-commands', '--json']);
+  assert.equal(passing.code, 0, passing.stderr);
+  const passReport = JSON.parse(passing.stdout) as { ok: boolean; summary: { total: number; passed: number; failed: number }; checks: Array<{ ok: boolean }> };
+  assert.deepEqual(validateAgainstSchema(passReport, schema), []);
+  assert.equal(passReport.summary.passed + passReport.summary.failed, passReport.summary.total);
+  assert.equal(passReport.summary.failed, passReport.checks.filter((item) => !item.ok).length);
+  assert.equal(passReport.ok, true);
+
+  const brokenRoot = makeFixture();
+  fs.rmSync(path.join(brokenRoot, 'docs', 'release-notes-v1.2.3.md'));
+  const failing = captureCli(['--root', brokenRoot, '--skip-commands', '--json']);
+  assert.equal(failing.code, 1);
+  const failReport = JSON.parse(failing.stdout) as typeof passReport;
+  assert.deepEqual(validateAgainstSchema(failReport, schema), []);
+  assert.equal(failReport.ok, false);
+  assert.equal(failReport.summary.failed, 3);
+
+  // package.json missing -> version null; schema still validates, and extra/missing fields are rejected.
+  const missingPkgRoot = makeFixture();
+  fs.rmSync(path.join(missingPkgRoot, 'package.json'));
+  const nullVersion = captureCli(['--root', missingPkgRoot, '--skip-commands', '--json']);
+  assert.equal(nullVersion.code, 1);
+  const nullReport = JSON.parse(nullVersion.stdout) as { version: unknown };
+  assert.equal(nullReport.version, null);
+  assert.deepEqual(validateAgainstSchema(nullReport, schema), []);
+
+  assert.ok(validateAgainstSchema({ ...passReport, schemaVersion: 2 }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, extra: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, summary: { total: 1, passed: 1 } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: '', ok: true, detail: 'x' }] }, schema).length > 0);
+});
