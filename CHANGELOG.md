@@ -45,6 +45,16 @@ bridge/MCP/ACP behavior, defaults, existing command JSON schema and guardrails a
   alerts; `dev` synced; milestone #13 closed) and post-release addendum recorded in verification
   record, `docs/ci.md`, release notes, README and TEAM.
 
+### Fixed
+
+- **v0.12.0 release PR review fixes** (`#187`, PR #188): implicit flow-sequence mapping detection now
+  requires a valid YAML mapping separator (colon followed by whitespace, flow indicator or end), so
+  the valid plain scalar `[foo:!bar]` is no longer treated as an implicit mapping/tag while
+  `[os: !!str x]` and `[os: &runner ubuntu, os: *runner]` remain rejected. README release status now
+  marks `v0.12.0` as **release pending tag** (prepared 2027-01-01) and points to GitHub Releases for
+  the latest tagged release instead of claiming released before tagging; `verify:release` patterns
+  preserved. Regression cases added; docs/triage updated; pack sizes refreshed.
+
 ### Verification
 
 - **134 automated tests** at release (release-check 11, audit-conformance 3, audit-fuzz 2,
@@ -53,14 +63,15 @@ bridge/MCP/ACP behavior, defaults, existing command JSON schema and guardrails a
 - `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
   (`schemaVersion: 1`, `ok: true`, version `0.12.0`), **33/33 checks** (22 static, 3 commands,
   4 pack, 4 AppImage); 50 markdown files link-checked; pack `freebuff-bridge-0.12.0.tgz` 62 files
-  (~146 KB packed, ~663 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  (~147 KB packed, ~665 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
   unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #182 head `746dbe2` (CI
   `53129067506`), dev push `6a65142` (CI `53150682003`, CodeQL `53150682064`; analysis
   `2526839582` 0 results), PR #183 head `5458836` (CI `53150807927`) and dev push `0a776c0` (CI
   `53152878113`, CodeQL `53152878171`; analysis `2526896143` **0 results**, 0 open alerts).
-  Release-prep PR and release PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs
-  (0 results) recorded on the release PR before tagging.
+  Release-prep PR and release PR `dev → main` gate the final head; release PR #186 review fixes
+  (#187/PR #188) verified with regression tests; `main` push CI + CodeQL run IDs (0 results)
+  recorded on the release PR before tagging.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` independently reviewed PR #182 (APPROVE:
   typecheck, 13/13 targeted, 133/133 tests, 22/22 static, tag/directive detection wired at

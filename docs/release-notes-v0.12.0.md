@@ -58,7 +58,7 @@ node dist/cli.js doctor
 - **`npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.12.0`), **33/33 checks**
   (22 static, 3 commands, 4 pack, 4 AppImage); 50 markdown files link-checked; pack
-  `freebuff-bridge-0.12.0.tgz`: **62 files**, 146,091 bytes packed (663,255 bytes
+  `freebuff-bridge-0.12.0.tgz`: **62 files**, 146,586 bytes packed (664,992 bytes
   unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 `2cc970a4…455884` unchanged, no temp
   leftovers.
 - **Hosted CI:** PR #182 `746dbe2` (CI `53129067506`) Node 22/24/26 green; merged dev `6a65142`
@@ -73,8 +73,12 @@ node dist/cli.js doctor
   block+flow boundaries, decoys handled, T17 updated, no issues) and PR #183 (**APPROVE**: schema
   constraints match report, validator meaningful with negative samples, 14/14 targeted, 134/134
   tests, docs/counts accurate). Capy paired-device delegation still timed out and Codex hit daily
-  cap — no Capy/Codex verdict claimed. CodeRabbit skips PRs to `dev` by config; release PR
-  review/triage is recorded on the release PR. Verification record:
+  cap — no Capy/Codex verdict claimed. Release PR #186 CodeRabbit review requested changes with 2
+  minor findings (implicit flow-sequence plain scalar `[foo:!bar]` misread as tag; README said
+  "released" before the tag existed); both fixed in #187/PR #188 with regression tests, Pi
+  reviewed the fix, and DeepSeek (`freepi/deepseek-v4.1-flash`) independently reproduced PR #185
+  gates with **APPROVE**; Codex beam provider attempt failed HTTP 400 `request_rejected` (no
+  Codex verdict claimed). Verification record:
   [docs/verification/v0.12.0-yaml-tags-json-schema.md](../docs/verification/v0.12.0-yaml-tags-json-schema.md).
 
 ## Known limits

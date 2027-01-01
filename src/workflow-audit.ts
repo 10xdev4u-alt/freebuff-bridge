@@ -319,6 +319,13 @@ function isPlainScalarValue(value: string): boolean {
   return !'{["\'&*!|>?'.includes(value[0]!);
 }
 
+/** Colon must be a valid flow mapping separator (followed by whitespace, flow indicator or end). */
+function hasFlowMappingSeparator(text: string, colon: number, end: number): boolean {
+  if (colon + 1 >= end) return true;
+  const next = text[colon + 1]!;
+  return /\s/.test(next) || ',[]{}'.includes(next);
+}
+
 /** Whether a closing quote occurs on a continuation line of a multi-line quoted scalar. */
 function closingQuoteOnLine(text: string, quote: '"' | "'"): boolean {
   return findQuotedScalarClose(text, quote) >= 0;
@@ -777,7 +784,7 @@ function auditUnsupportedFlowNode(node: FlowNode, buffer: FlowBuffer, rel: strin
       const start = item.offset;
       const end = start + item.valueText.length;
       const colon = findTopLevelColon(buffer.text, start, end);
-      if (colon < 0) continue;
+      if (colon < 0 || !hasFlowMappingSeparator(buffer.text, colon, end)) continue;
       const rawKey = buffer.text.slice(start, colon);
       const valueRange = trimFlowRange(buffer.text, colon + 1, end);
       const valueText = buffer.text.slice(valueRange.start, valueRange.end);

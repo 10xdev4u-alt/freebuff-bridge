@@ -148,6 +148,10 @@ test('unsupported YAML and workflow pin/trigger conformance corpus', () => {
       workflow({ jobExtra: '    env: { TAGLIKE: echo ! important, TAGQUOTED: "!!str value", FLOWTAG: "!custom" }\n' }),
     ],
     [
+      'implicit flow-sequence plain scalar colon is not a mapping separator',
+      workflow({ jobExtra: '    strategy:\n      matrix:\n        value: [foo:!bar]\n' }),
+    ],
+    [
       'quoted flow scalar items and explicit quoted merge key',
       workflow({
         jobExtra:
@@ -190,6 +194,11 @@ test('unsupported YAML and workflow pin/trigger conformance corpus', () => {
       'implicit flow sequence mapping anchors',
       workflow({ jobExtra: '    strategy:\n      matrix:\n        include: [ os: &runner ubuntu-latest, os: *runner ]\n' }),
       /unsupported YAML anchor\/alias token \(&runner\)/,
+    ],
+    [
+      'implicit flow-sequence mapping with tag value',
+      workflow({ jobExtra: '    strategy:\n      matrix:\n        include: [os: !!str x]\n' }),
+      /unsupported YAML tag \(!!str\)/,
     ],
     [
       'explicit YAML tags in block and flow values',
