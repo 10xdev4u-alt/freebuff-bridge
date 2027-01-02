@@ -115,18 +115,23 @@ version/doc drift and package problems before a release PR:
    schemas with matching repo `$id`, non-empty `title`/`description`, `additionalProperties: false`,
    non-empty `properties`, and non-empty `required` entries declared in `properties`; failures
    name the file and reason.
-3. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
+3. **Verification record** — `docs.verification` requires exactly one file matching
+   `docs/verification/v<version>-*.md`; it must be non-empty, start with a `#` Markdown heading
+   that mentions `v<version>`, and be linked from `README.md` as
+   `docs/verification/<file>` (missing/empty/wrong-heading/multiple/unlinked records fail with
+   file + reason; pass detail names the record and README link).
+4. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
    `SECURITY.md`, `docs/**/*.md`, and `examples/**/*.md`; ignores `http(s)`/`mailto`/anchors and
    fails on missing local targets; inline destinations support `<angle brackets with spaces>` and
    balanced parentheses, plus reference definitions.
-4. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
+5. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
    `npm run build`, then `npm pack --dry-run --json` content checks (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
    `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no `src/`/`test/`/`node_modules`;
    pack version matches).
-5. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
+6. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
    `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
-6. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
+7. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
    - `ci.action_pins` — every external `uses:` action must be pinned to a full 40-hex lowercase
      commit SHA with a version comment (`# vX.Y.Z`; local `./` actions allowed; `docker://`
      actions must be digest-pinned); `ci.workflow_triggers` rejects `pull_request_target` in
@@ -151,8 +156,8 @@ and Dependabot configs, asserting no throws, deterministic results and fail-clos
 `test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
 permission, unsupported-construct, pin/trigger and Dependabot rules.
 
-Static checks now total **23**; with default gate commands, pack checks and AppImage checks the
-full gate is **34** checks.
+Static checks now total **24**; with default gate commands, pack checks and AppImage checks the
+full gate is **35** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:

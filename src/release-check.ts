@@ -384,6 +384,32 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
       : `invalid: ${schemaIssues.slice(0, 8).join('; ')}${schemaIssues.length > 8 ? ` (+${schemaIssues.length - 8} more)` : ''}`,
   );
 
+  // Current-version verification record: exactly one docs/verification/v<version>-*.md,
+  // non-empty, headed with a Markdown heading mentioning the version, linked from README.
+  const verificationPattern = new RegExp(`^v${escapeRegex(version)}-.+\\.md$`);
+  const verificationRecords = listFilesRecursive(path.join(root, 'docs', 'verification'), (file) => verificationPattern.test(path.basename(file)), root);
+  let verificationOk = false;
+  let verificationDetail = '';
+  if (verificationRecords.length === 0) verificationDetail = `missing docs/verification/v${version}-*.md`;
+  else if (verificationRecords.length > 1) verificationDetail = `multiple verification records: ${verificationRecords.join(', ')}`;
+  else {
+    const rel = verificationRecords[0]!;
+    const text = readText(path.join(root, rel));
+    if (!text || text.trim().length === 0) verificationDetail = `${rel}: empty`;
+    else {
+      const firstLine = text.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
+      if (!/^#\s+/.test(firstLine.trim()) || !firstLine.includes(`v${version}`)) {
+        verificationDetail = `${rel}: first heading must be a '#' heading mentioning v${version}`;
+      } else if (!readme.includes(`docs/verification/${path.basename(rel)}`)) {
+        verificationDetail = `${rel}: not linked from README.md`;
+      } else {
+        verificationOk = true;
+        verificationDetail = `verification record: ${rel} (linked from README)`;
+      }
+    }
+  }
+  add('docs.verification', verificationOk, verificationDetail);
+
   // Workflow hygiene: every external action `uses:` must be pinned to a full
   // 40-hex commit SHA with a version comment, and pull_request_target is forbidden.
   const workflowDir = path.join(root, '.github', 'workflows');

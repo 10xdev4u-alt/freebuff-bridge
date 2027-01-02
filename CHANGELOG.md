@@ -6,6 +6,17 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Verification-record check in `verify:release`** (`#213`): new `docs.verification` static check
+  requires exactly one `docs/verification/v<version>-*.md` file for the current version, non-empty
+  with a leading Markdown `#` heading mentioning `v<version>`, linked from `README.md` as
+  `docs/verification/<file>`; failures name the file and reason, missing, empty, wrong-heading,
+  multiple and unlinked records are covered by negative tests. Static checks 23 → **24**; full
+  gate 34 → **35** with commands/pack/AppImage. Release-check suite 12 → **13**, total tests 138 →
+  **139**. Docs: `docs/ci.md` release verification section (new item 3, renumbered items, counts);
+  no runtime/emitted behavior change.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.14.0** (`#211`): a fresh Pi subagent on
