@@ -82,6 +82,8 @@ noise, and optional `--fail-on-change` / `--fail-on-signal` exit-3 gating for CI
 Electron or the orchestrator, reading Desktop userData/launch tokens, or
 calling Desktop `/api/*`. For untrusted files, extract in a throwaway VM/container and use `--app-dir`
 for zero execution. See [docs/appimage.md](docs/appimage.md),
+[appimage-inspect.schema.json](docs/appimage-inspect.schema.json),
+[appimage-diff.schema.json](docs/appimage-diff.schema.json),
 [docs/research/appimage-change-tracking.md](docs/research/appimage-change-tracking.md), and
 [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md).
 

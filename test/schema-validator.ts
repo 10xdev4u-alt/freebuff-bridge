@@ -12,6 +12,7 @@ export interface JsonSchemaShape {
   items?: JsonSchemaShape;
   minimum?: number;
   minLength?: number;
+  pattern?: string;
 }
 
 export function schemaTypeMatches(value: unknown, type: string): boolean {
@@ -37,6 +38,9 @@ export function validateAgainstSchema(value: unknown, schema: JsonSchemaShape, a
   }
   if (typeof value === 'string' && schema.minLength !== undefined && value.length < schema.minLength) {
     errors.push(`${at}: string shorter than minLength ${schema.minLength}`);
+  }
+  if (typeof value === 'string' && schema.pattern !== undefined && !new RegExp(schema.pattern).test(value)) {
+    errors.push(`${at}: string does not match pattern ${schema.pattern}`);
   }
   if (typeof value === 'number' && schema.minimum !== undefined && value < schema.minimum) {
     errors.push(`${at}: number below minimum ${schema.minimum}`);

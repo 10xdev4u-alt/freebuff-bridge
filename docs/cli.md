@@ -100,7 +100,9 @@ exclusive with `--json` (exit 2). Reports identity, hashes, runtime version, bun
 without starting the Electron app or orchestrator. File inputs run only the AppImage runtime's
 `--appimage-extract` (and `--appimage-version`) inside a private temp dir; directory inputs execute
 nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`ok: false`,
-2 = usage error. Full details, safety model, and limits: [appimage.md](appimage.md).
+2 = usage error. The JSON report contract is [appimage-inspect.schema.json](appimage-inspect.schema.json)
+(JSON Schema draft 2020-12, strict `additionalProperties: false`). Full details, safety model, and
+limits: [appimage.md](appimage.md).
 
 ## `appimage diff`
 
@@ -119,7 +121,9 @@ stderr, no stdout report) **or** a completed inspection with `ok: false` (report
 `result: FAILED`), taking precedence over exit 3; 2 = usage error (including both policy flags or
 both `--json` and `--markdown`); 3 = policy triggered (`--fail-on-change` for any change,
 `--fail-on-signal` for any `expected: false` change; report still printed, one-line diagnostic on
-stderr). Full details: [appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
+stderr). The JSON report contract is [appimage-diff.schema.json](appimage-diff.schema.json)
+(JSON Schema draft 2020-12, strict `additionalProperties: false`). Full details:
+[appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
 
 ## Protocol modes
 

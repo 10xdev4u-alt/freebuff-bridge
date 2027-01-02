@@ -17,6 +17,16 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   test), added enum support, and added tests validating emitted pass/warn/fail/skip/`--probe`
   reports plus real CLI `doctor --json` output with malformed negative samples. Docs: `docs/cli.md`,
   `docs/ci.md`, README; no change to emitted report fields.
+- **Checked JSON Schema contracts for `appimage inspect` and `appimage diff` reports** (`#191`):
+  new `docs/appimage-inspect.schema.json` and `docs/appimage-diff.schema.json` (JSON Schema draft
+  2020-12, strict `additionalProperties: false`) document every field of the `--json` reports:
+  inspect result/kind/source, optional desktop/identity/hashes (64-hex SHA-256 pattern)/sizes/
+  markers (all 9 booleans)/buildInfo/resources/warnings/appimage metadata/extractedDir; diff
+  result/kind `appimage_diff`/before-after sides/changed/changes (path, scalar or null values,
+  expected)/notes/warnings. Extended the shared `test/schema-validator.ts` with `pattern` support
+  and added tests validating live inspect, saved-report round-trip, unchanged/changed/mixed-kind/
+  failed diff reports and malformed negative samples. Docs: `docs/appimage.md`, `docs/cli.md`,
+  `docs/ci.md`, README; no change to emitted report fields.
 
 ### Changed
 
