@@ -373,6 +373,12 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
         if (typeof key === 'string' && props && !Object.hasOwn(props, key)) issues.push(`required property ${key} missing from properties`);
       }
     }
+    const requiredKeys = Array.isArray(required) ? required : [];
+    const schemaVersionField = props && Object.hasOwn(props, 'schemaVersion') ? asRecord(props.schemaVersion) : undefined;
+    if (!requiredKeys.includes('schemaVersion')) issues.push('schemaVersion must be required with const 1');
+    if (!schemaVersionField || schemaVersionField.const !== 1 || schemaVersionField.type !== 'number') {
+      issues.push('schemaVersion property must have type number and const 1');
+    }
     if (issues.length > 0) schemaIssues.push(`${rel}: ${issues.join(', ')}`);
     else validSchemas.push(file);
   }

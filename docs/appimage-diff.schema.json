@@ -8,6 +8,7 @@
   "required": ["schemaVersion", "ok", "kind", "before", "after", "changed", "changes", "notes", "warnings"],
   "properties": {
     "schemaVersion": {
+      "type": "number",
       "const": 1,
       "description": "Report format version."
     },

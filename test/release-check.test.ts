@@ -32,8 +32,8 @@ function fixtureSchema(file: string): Record<string, unknown> {
     description: 'Fixture schema contract.',
     type: 'object',
     additionalProperties: false,
-    required: ['ok'],
-    properties: { ok: { type: 'boolean' } },
+    required: ['schemaVersion', 'ok'],
+    properties: { schemaVersion: { type: 'number', const: 1 }, ok: { type: 'boolean' } },
   };
 }
 
@@ -1156,6 +1156,34 @@ test('docs.schemas enforces published JSON Schema contract metadata', () => {
       name: 'required property missing from properties',
       mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), required: ['ok', 'missing'] }),
       expect: /required property missing missing from properties/,
+    },
+    {
+      name: 'schemaVersion not required',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), required: ['ok'] }),
+      expect: /schemaVersion must be required with const 1/,
+    },
+    {
+      name: 'schemaVersion property missing',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), properties: { ok: { type: 'boolean' } } }),
+      expect: /schemaVersion property must have type number and const 1/,
+    },
+    {
+      name: 'schemaVersion wrong const',
+      mutate: (root) =>
+        writeFixtureSchema(root, 'doctor.schema.json', {
+          ...fixtureSchema('doctor.schema.json'),
+          properties: { schemaVersion: { type: 'number', const: 2 }, ok: { type: 'boolean' } },
+        }),
+      expect: /schemaVersion property must have type number and const 1/,
+    },
+    {
+      name: 'schemaVersion wrong type',
+      mutate: (root) =>
+        writeFixtureSchema(root, 'doctor.schema.json', {
+          ...fixtureSchema('doctor.schema.json'),
+          properties: { schemaVersion: { type: 'string', const: 1 }, ok: { type: 'boolean' } },
+        }),
+      expect: /schemaVersion property must have type number and const 1/,
     },
   ];
   for (const item of cases) {

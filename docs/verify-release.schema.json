@@ -8,6 +8,7 @@
   "required": ["schemaVersion", "ok", "version", "summary", "checks"],
   "properties": {
     "schemaVersion": {
+      "type": "number",
       "const": 1,
       "description": "Report format version."
     },
