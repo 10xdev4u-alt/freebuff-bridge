@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.16.0] — 2027-01-02
+
+Sixteenth preview: publishes an explicit `schemaVersion: 1` field on the `doctor --json`,
+`appimage inspect --json` and `appimage diff --json` reports and requires `schemaVersion` const 1
+in all published JSON Schema contracts, with no other CLI/runtime behavior changes. Saved legacy
+inspection reports without `schemaVersion` still parse and normalize to 1. Core bridge/MCP/ACP
+behavior, emitted report fields beyond `schemaVersion`, and guardrails are unchanged.
+
 ### Added
 
 - **Versioned JSON report contracts** (`#224`): `doctor --json`, `appimage inspect --json` and
@@ -39,6 +47,38 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   `53279642260`, analysis `2530251116` 0 results / 0 open alerts, dev synced, milestone #17
   closed) and post-release addendum recorded in verification record, `docs/ci.md`, release notes,
   TEAM and README (released status now that tag exists).
+
+### Verification
+
+- **140 automated tests** at release (release-check 14, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.16.0`), **36/36 checks** (25 static incl.
+  `docs.verification`, `docs.gate_counts` = 25 static / 36 full, `docs.schemas` = 4 schema
+  contracts valid with `schemaVersion` const 1, 3 commands, 4 pack, 4 AppImage); 58 markdown files
+  link-checked; pack `freebuff-bridge-0.16.0.tgz` 62 files (~157 KB packed, ~714 KB
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #226 head `82324b5` (CI
+  `53282620582`), dev push `a246cfe` (CI `53283086746`, CodeQL `53283086774`; analysis
+  `2530338529` 0 results, 0 open alerts), PR #227 head `df2ed11` (CI `53283690724`) and dev push
+  `e793fe0` (CI `53284133775`, CodeQL `53284133763`; analysis `2530363915` 0 results, 0 open
+  alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
+  CodeQL run IDs and results recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #226 (APPROVE: schemaVersion first
+  field on all three emitted reports, saved-report parser normalizes legacy missing to 1 and
+  rejects 2/'1', schemas required+const 1, +12 appimage assertions; 48/48 targeted, 140/140 tests,
+  25/25 static/56 md, JSON 25/25, pack 62 files 155,635/708,333 at PR #226 head) and PR #227
+  (APPROVE: docs.schemas schemaVersion required/type/const checks minimal, all four schemas gained
+  type number, fixture + 4 negatives, 14/14 release-check, 140/140 tests, 25/25 static/56 md, JSON
+  25/25, pack 62 files 155,979/709,950 at PR #227 head; no runtime/emitted change).
+- **DeepSeek (freepi):** unavailable for the rest of the UTC day after the provider per-user daily
+  cap ($0.50, HTTP 429 `daily_cap`) was reached following earlier rate limits — **no DeepSeek
+  verdict claimed for v0.16.0**.
+- **Capy:** paired-device delegation continues to time out — no Capy verdict claimed for v0.16.0.
+  **CodeRabbit:** skips PRs to `dev` by config; release PR review/triage is recorded on the
+  release PR.
 
 ## [0.15.0] — 2027-01-02
 

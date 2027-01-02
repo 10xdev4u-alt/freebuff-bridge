@@ -242,6 +242,9 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - [v0.15.0 release doc contract checks verification](verification/v0.15.0-release-doc-contract-checks.md) —
   lead + Pi active review record for the `docs.verification` and `docs.gate_counts` release-gate
   checks.
+- [v0.16.0 versioned JSON report contracts verification](verification/v0.16.0-versioned-json-reports.md) —
+  lead + Pi active review record for `schemaVersion: 1` on doctor/AppImage JSON reports and the
+  `docs.schemas` version-field check.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).

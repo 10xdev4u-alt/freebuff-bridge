@@ -403,9 +403,9 @@ test('formatAppImageMarkdown emits safe GFM tables for hostile reports', async (
   const report: AppImageInspectReport = JSON.parse(JSON.stringify(base));
   report.source = `${dir} https://evil.test/a www.evil.test <script>x</script> | \`tick\``;
   report.identity.name = '@codebuff/freebuff-desktop';
-  report.identity.version = '0.15.0-beta';
+  report.identity.version = '0.16.0-beta';
   report.identity.main = 'https://evil.test/main';
-  report.desktop = { name: 'Freebuff <b>|</b>', exec: 'AppRun --no-sandbox %U', appImageVersion: '0.15.0-beta' };
+  report.desktop = { name: 'Freebuff <b>|</b>', exec: 'AppRun --no-sandbox %U', appImageVersion: '0.16.0-beta' };
   const beforeWarnings = [...report.warnings];
   report.warnings = [...beforeWarnings, { level: 'warn', message: 'See https://evil.test/warn www.evil.test\nnext\u202e `x`' }];
   report.buildInfo = { ...(report.buildInfo ?? {}), nested: { note: 'password=hunter2' } };
@@ -415,7 +415,7 @@ test('formatAppImageMarkdown emits safe GFM tables for hostile reports', async (
   assert.match(md, /^## Freebuff AppImage inspection/);
   assert.match(md, /\*\*Result:\*\* OK · \*\*Kind:\*\* appdir · \*\*Warnings:\*\* \d+ · \*\*Markers:\*\* \d+\/9 present/);
   assert.match(md, /\| Field \| Value \|/);
-  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.15\.0-beta/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.16\.0-beta/);
   assert.match(md, /&lt;script&gt;x&lt;\/script&gt;/);
   assert.match(md, /https&#58;\/\/evil\.test\/a www&#46;evil\.test/);
   assert.match(md, /### Markers \(9\)/);
@@ -818,7 +818,7 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const after: AppImageInspectReport = JSON.parse(JSON.stringify(base));
   before.identity.main = `${'a'.repeat(180)}X https://evil.test/x www.evil.test`;
   after.identity.main = `${'a'.repeat(180)}Y https://good.test/y`;
-  after.identity.version = '0.15.0-beta';
+  after.identity.version = '0.16.0-beta';
   before.buildInfo = {
     flag: true,
     absent: null,
@@ -844,7 +844,7 @@ test('formatAppImageDiffMarkdown keeps value types distinct, preserves long diff
   const diff = diffAppImageReports(before, after);
   const md = formatAppImageDiffMarkdown(diff);
 
-  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.15\.0-beta/);
+  assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>0\.16\.0-beta/);
   assert.match(md, /&#64;<wbr>codebuff\/freebuff-desktop&#64;<wbr>9\.9\.9-test/);
   assert.match(md, /\| buildInfo\.contact \| "foo&#64;<wbr>1\.2\.3-beta" \| "bar&#64;<wbr>2\.3\.4-rc" \| no \|/);
   assert.doesNotMatch(md, /@/, 'all @ characters are entity-encoded with a word-break separator to prevent mailto autolinks');

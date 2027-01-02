@@ -44,7 +44,7 @@ Flags reported (values are not printed except counts): `trustAgents`, `debug`, a
 ### Human output
 
 ```text
-freebuff-bridge 0.15.0 doctor
+freebuff-bridge 0.16.0 doctor
 platform: linux · node: v26.12.0
 workspace: /home/me/project
 
@@ -54,7 +54,7 @@ workspace: /home/me/project
 [SKIP] freebuff_version: not probed (pass --probe to run `freebuff --version`; the npm launcher may download a binary)
 [PASS] config_dir: /home/me/.config/manicode (exists; contents not inspected)
 [PASS] workspace: /home/me/project (existing directory, inside a git worktree)
-[PASS] bridge: freebuff-bridge 0.15.0
+[PASS] bridge: freebuff-bridge 0.16.0
 
 summary: 6 pass, 0 warn, 0 fail, 1 skip
 result: OK
@@ -68,7 +68,7 @@ result: OK
 {
   "schemaVersion": 1,
   "ok": true,
-  "bridge": { "name": "freebuff-bridge", "version": "0.15.0" },
+  "bridge": { "name": "freebuff-bridge", "version": "0.16.0" },
   "node": "v26.12.0",
   "platform": "linux",
   "workspace": "/home/me/project",
@@ -151,4 +151,4 @@ redacted stderr lines.
 
 `package.json` exposes `bin.freebuff-bridge → dist/cli.js` and limits published files to `dist`,
 `README.md`, `LICENSE`, `CHANGELOG.md`, and `SECURITY.md` (plus `package.json`). `npm pack --dry-run`
-is the sanity check; v0.15.0 is not published to npm.
+is the sanity check; v0.16.0 is not published to npm.

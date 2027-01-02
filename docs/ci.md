@@ -721,3 +721,39 @@ blocked:
   cap ($0.50, HTTP 429 `daily_cap`) after earlier rate limits (no verdict claimed). Capy
   delegation still timed out — no Capy verdict claimed. Verification record:
   [verification/v0.15.0-release-doc-contract-checks.md](verification/v0.15.0-release-doc-contract-checks.md).
+
+### v0.16.0 release gate (2027-01-02, versioned JSON report contracts)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.16.0`), **36 pass / 0
+  fail** (25 static incl. `docs.verification`, `docs.gate_counts`, `docs.schemas`, 3 commands,
+  4 pack, 4 AppImage); tests **140/140** (release-check 14, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); 58 markdown files link-checked; pack `freebuff-bridge-0.16.0.tgz` 62 files
+  (156,612 B packed, 713,568 B unpacked); real 0.0.213 inspect/diff-vs-self
+  clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #226 head `82324b5` (CI
+  `53282620582`), dev push `a246cfe` (CI `53283086746`, CodeQL `53283086774`; analysis
+  `2530338529` 0 results), PR #227 head `df2ed11` (CI `53283690724`) and dev push `e793fe0` (CI
+  `53284133775`, CodeQL `53284133763`; analysis `2530363915` 0 results, 0 open alerts);
+  release-prep PR #229 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
+  evidence recorded on the release PR before tagging.
+- **Versioned JSON reports (`schemaVersion: 1`):** `doctor --json`, `appimage inspect --json` and
+  `appimage diff --json` now start with `schemaVersion: 1`; `parseInspectReportJson` accepts saved
+  reports with or without `schemaVersion` (present must be 1; legacy missing normalizes to 1) and
+  rejects other values with `invalid_input`. Tests assert schemaVersion on doctor/CLI/live/saved/
+  diff outputs, legacy normalization, and missing/wrong negative samples.
+- **`docs.schemas` version-field enforcement:** requires `schemaVersion` in `required` and
+  `properties.schemaVersion` with `type: "number"` and `const: 1`; all four schemas updated with
+  `type: number`; fixture + 4 negative cases (not required, property missing, wrong const, wrong
+  type). Static 25 / full 36.
+- **Pi + DeepSeek review records:** Pi (beam) **APPROVE** PRs #226 and #227 (schemaVersion first
+  field, legacy normalization/rejection, schemas required+const 1, +12 appimage assertions; 48/48
+  targeted, 140/140 tests, 25/25 static/56 md, JSON 25/25, pack 62/155,635/708,333 at PR #226
+  head; docs.schemas schemaVersion required/type/const minimal change, four schemas type number,
+  fixture + 4 negatives, 14/14 release-check, 25/25 static/56 md, JSON 25/25, pack
+  62/155,979/709,950 at PR #227 head; no runtime/emitted change). DeepSeek
+  (`freepi/deepseek-v4.1-flash`) unavailable rest of UTC day — per-user daily cap ($0.50, HTTP
+  429 `daily_cap`) after earlier rate limits (no verdict claimed). Capy delegation still timed
+  out — no Capy verdict claimed. Verification record:
+  [verification/v0.16.0-versioned-json-reports.md](verification/v0.16.0-versioned-json-reports.md).
