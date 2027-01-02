@@ -6,6 +6,18 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **MCP structured output schemas** (`#202`): all six `freebuff_*` tools now pass a zod
+  `outputSchema` to the MCP server (advertised as JSON Schema in `tools/list`): status, run,
+  start, turn, cancel and sessions payloads, including event/confirmation/error-code enums and
+  optional fields. The MCP SDK validates successful `structuredContent` against the advertised
+  schema on every call; error results (`isError: true`) keep the classified error envelope or
+  failed-turn payload and are exempt. Added a `tools/list` contract test asserting object schemas
+  and required fields for all six tools; MCP suite 6 → 7, total tests 136 → **137**. Docs:
+  `docs/mcp.md` output schemas section, README MCP row; no tool input, annotation or behavior
+  changes.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.13.0** (`#200`): a fresh Pi subagent on

@@ -241,3 +241,36 @@ test('tool errors are structured and safe: slash prompt, unknown turn, empty can
     await missing.close();
   }
 });
+
+test('MCP tools advertise JSON Schema output schemas for structuredContent', async () => {
+  const h = await connectMcp();
+  try {
+    const listed = await h.client.listTools();
+    const expectedRequired: Record<string, string[]> = {
+      freebuff_status: ['ok', 'bridge', 'platform', 'workspace', 'binary', 'sessions', 'capabilities'],
+      freebuff_run: ['ok', 'turnId', 'sessionId', 'status', 'reply', 'cwd', 'ephemeral'],
+      freebuff_start: ['ok', 'turnId', 'sessionId', 'cwd', 'status'],
+      freebuff_turn: ['ok', 'turnId', 'sessionId', 'cwd', 'status', 'createdAt', 'events', 'nextSequence'],
+      freebuff_cancel: ['ok', 'cancelled', 'closed'],
+      freebuff_sessions: ['ok', 'sessions'],
+    };
+    for (const [name, required] of Object.entries(expectedRequired)) {
+      const tool = listed.tools.find((item) => item.name === name);
+      assert.ok(tool, `missing tool ${name}`);
+      assert.ok(tool.outputSchema, `${name} should advertise an outputSchema`);
+      const schema = tool.outputSchema as { type?: unknown; required?: unknown; properties?: Record<string, unknown> };
+      assert.equal(schema.type, 'object', `${name} outputSchema top-level type`);
+      assert.ok(Array.isArray(schema.required), `${name} outputSchema required array`);
+      assert.deepEqual([...(schema.required as string[])].sort(), [...required].sort(), `${name} outputSchema required fields`);
+      for (const key of required) assert.ok(schema.properties && key in schema.properties, `${name} outputSchema missing property ${key}`);
+    }
+    const runTool = listed.tools.find((item) => item.name === 'freebuff_run')!;
+    const runSchema = runTool.outputSchema as { properties?: Record<string, { type?: unknown }> };
+    assert.equal(runSchema.properties?.ok?.type, 'boolean');
+    const startTool = listed.tools.find((item) => item.name === 'freebuff_start')!;
+    const startSchema = startTool.outputSchema as { properties?: Record<string, { const?: unknown }> };
+    assert.equal(startSchema.properties?.status?.const, 'running');
+  } finally {
+    await h.close();
+  }
+});

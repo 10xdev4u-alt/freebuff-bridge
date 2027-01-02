@@ -7,7 +7,7 @@ import { asBridgeError, type BridgeError } from './errors.js';
 import { debugLog, errorLog } from './log.js';
 import { redactString, redactValue } from './redact.js';
 import { VERSION } from './version.js';
-import type { BridgeEvent, TurnResult } from './types.js';
+import { BRIDGE_ERROR_CODES, type BridgeEvent, type TurnResult } from './types.js';
 
 interface ToolPayload {
   [key: string]: unknown;
@@ -66,6 +66,118 @@ const TOOL_ANNOTATIONS = {
   cancel: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 } as const;
 
+const EVENT_TYPES = [
+  'state',
+  'turn_started',
+  'assistant_delta',
+  'assistant_message',
+  'confirmation_required',
+  'notice',
+  'error',
+  'turn_completed',
+] as const;
+const TURN_RESULT_STATUSES = ['completed', 'failed', 'cancelled', 'timeout'] as const;
+const TURN_SNAPSHOT_STATUSES = ['running', 'completed', 'failed', 'cancelled', 'timeout'] as const;
+
+const confirmationOutputSchema = z.object({
+  kind: z.enum(['admission', 'retry', 'takeover', 'unknown']),
+  text: z.string(),
+});
+
+const eventOutputSchema = z.object({
+  sequence: z.number().int().min(0),
+  type: z.enum(EVENT_TYPES),
+  timestamp: z.string(),
+  sessionId: z.string().optional(),
+  turnId: z.string().optional(),
+  message: z.string().optional(),
+  code: z.enum(BRIDGE_ERROR_CODES).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
+});
+
+const statusOutputSchema = z.object({
+  ok: z.literal(true),
+  bridge: z.object({ name: z.string(), version: z.string() }),
+  platform: z.string(),
+  workspace: z.string(),
+  binary: z.object({
+    found: z.boolean(),
+    path: z.string().optional(),
+    source: z.enum(['env', 'native', 'path']).optional(),
+    error: z.string().optional(),
+  }),
+  configDir: z.string().optional(),
+  sessions: z.object({ total: z.number().int().min(0), activeTurns: z.number().int().min(0) }),
+  capabilities: z.object({
+    mcp: z.literal(true),
+    acp: z.literal(true),
+    modelSelection: z.literal(false),
+    hostMcpServers: z.literal(false),
+  }),
+});
+
+const runOutputSchema = z.object({
+  ok: z.boolean(),
+  turnId: z.string(),
+  sessionId: z.string(),
+  status: z.enum(TURN_RESULT_STATUSES),
+  reply: z.string(),
+  code: z.enum(BRIDGE_ERROR_CODES).optional(),
+  message: z.string().optional(),
+  confirmation: confirmationOutputSchema.optional(),
+  conversationId: z.string().optional(),
+  cwd: z.string(),
+  ephemeral: z.boolean(),
+});
+
+const startOutputSchema = z.object({
+  ok: z.literal(true),
+  turnId: z.string(),
+  sessionId: z.string(),
+  cwd: z.string(),
+  status: z.literal('running'),
+});
+
+const turnOutputSchema = z.object({
+  ok: z.literal(true),
+  turnId: z.string(),
+  sessionId: z.string(),
+  cwd: z.string(),
+  status: z.enum(TURN_SNAPSHOT_STATUSES),
+  createdAt: z.string(),
+  finishedAt: z.string().optional(),
+  reply: z.string().optional(),
+  code: z.enum(BRIDGE_ERROR_CODES).optional(),
+  message: z.string().optional(),
+  confirmation: confirmationOutputSchema.optional(),
+  events: z.array(eventOutputSchema),
+  nextSequence: z.number().int().min(0),
+});
+
+const cancelOutputSchema = z.object({
+  ok: z.literal(true),
+  cancelled: z.boolean(),
+  turnId: z.string().optional(),
+  sessionId: z.string().optional(),
+  status: z.enum(TURN_SNAPSHOT_STATUSES).optional(),
+  closed: z.boolean(),
+});
+
+const sessionOutputSchema = z.object({
+  sessionId: z.string(),
+  cwd: z.string(),
+  status: z.string(),
+  pid: z.number().int().min(0).optional(),
+  createdAt: z.string(),
+  lastUsedAt: z.string(),
+  activeTurnId: z.string().optional(),
+});
+
+const sessionsOutputSchema = z.object({
+  ok: z.literal(true),
+  sessions: z.array(sessionOutputSchema),
+});
+
 /**
  * Build the MCP server instance. Kept separate from stdio wiring so tests can
  * connect it over any transport.
@@ -88,6 +200,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
       description:
         'Report the bridge version, resolved official Freebuff CLI (presence and path), config directory, default workspace, session counts, and honest capabilities. Never prints credentials or environment values.',
       inputSchema: z.object({}),
+      outputSchema: statusOutputSchema,
       annotations: { title: 'Freebuff bridge status', ...TOOL_ANNOTATIONS.status },
     },
     async () => {
@@ -120,6 +233,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
         timeoutSeconds: z.number().int().min(1).max(3600).optional().describe('Turn timeout in seconds (default 300, maximum 3600).'),
         confirmAdmission: z.boolean().optional().describe('Explicitly allow pressing Enter once on Freebuff admission/retry confirmation boxes. Never confirms takeover or unknown prompts.'),
       }),
+      outputSchema: runOutputSchema,
       annotations: { title: 'Run a Freebuff task', ...TOOL_ANNOTATIONS.run },
     },
     async (args, ctx) => {
@@ -208,6 +322,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
         timeoutSeconds: z.number().int().min(1).max(3600).optional().describe('Turn timeout in seconds (default 300, maximum 3600).'),
         confirmAdmission: z.boolean().optional().describe('Explicitly allow pressing Enter once on admission/retry confirmation boxes.'),
       }),
+      outputSchema: startOutputSchema,
       annotations: { title: 'Start a Freebuff task', ...TOOL_ANNOTATIONS.run },
     },
     async (args) => {
@@ -258,6 +373,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
         turnId: z.string().min(1).describe('Turn id returned by freebuff_start or freebuff_run.'),
         afterSequence: z.number().int().min(0).optional().describe('Return only events with sequence greater than this value.'),
       }),
+      outputSchema: turnOutputSchema,
       annotations: { title: 'Read a Freebuff turn', ...TOOL_ANNOTATIONS.poll },
     },
     async (args) => {
@@ -293,6 +409,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
         sessionId: z.string().min(1).optional().describe('Session id whose active turn should be cancelled.'),
         closeSession: z.boolean().optional().describe('With sessionId: also close the session after cancelling.'),
       }),
+      outputSchema: cancelOutputSchema,
       annotations: { title: 'Cancel Freebuff work', ...TOOL_ANNOTATIONS.cancel },
     },
     async (args) => {
@@ -344,6 +461,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
       title: 'List Freebuff bridge sessions',
       description: 'List bridge-owned Freebuff PTY sessions with workspace, status, PID, timestamps, and active turn id if any.',
       inputSchema: z.object({}),
+      outputSchema: sessionsOutputSchema,
       annotations: { title: 'List Freebuff sessions', ...TOOL_ANNOTATIONS.status },
     },
     async () => {
