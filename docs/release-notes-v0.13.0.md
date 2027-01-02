@@ -75,9 +75,10 @@ node dist/cli.js doctor
 - **`npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks**
   (22 static, 3 commands, 4 pack, 4 AppImage); 52 markdown files link-checked; pack
-  `freebuff-bridge-0.13.0.tgz`: **62 files**, 148,028 bytes packed (671,264 bytes
+  `freebuff-bridge-0.13.0.tgz`: **62 files**, 148,264 bytes packed (671,939 bytes
   unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 `2cc970a4…455884` unchanged, no temp
-  leftovers.
+  leftovers. (PR #196 head `a724755` measured 148,028 B packed / 671,264 B unpacked; #199 fix
+  remeasured final head.)
 - **Hosted CI:** PR #193 `9783499` (CI `53248675545`) Node 22/24/26 green; merged dev `3d9c8ca`
   (CI `53249213093`, CodeQL `53249212964`; analysis `2529436088` **0 results**, 0 open alerts).
   PR #194 `5ad2f94` (CI `53249820775`) green; merged dev `b3a33d6` (CI `53250756286`, CodeQL
@@ -96,8 +97,11 @@ node dist/cli.js doctor
   enum, 9/9 mutation probes rejected, live CLI `doctor --json` validated; PR #194: inspect/diff
   schemas match report types, pattern guard additive, 15 negative samples, saved-report
   round-trip validated). Capy paired-device delegation still timed out — no Capy verdict claimed.
-  CodeRabbit skips PRs to `dev` by config; release-PR review/triage is recorded on the release PR.
-  Verification record:
+  CodeRabbit skips PRs to `dev` by config. Release PR #197 CodeRabbit review requested changes with
+  1 valid test-only finding (schema validator inherited-property lookup let extra own
+  `constructor`/`toString`/`__proto__` fields bypass `additionalProperties: false`); fixed in
+  #198/PR #199 with an `Object.hasOwn` guard and root/nested regression samples (valid controls
+  preserved; total tests remain 136; no runtime/emitted change). Verification record:
   [docs/verification/v0.13.0-json-schema-contracts.md](../docs/verification/v0.13.0-json-schema-contracts.md).
 
 ## Known limits

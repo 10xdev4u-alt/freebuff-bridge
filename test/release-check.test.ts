@@ -1054,6 +1054,12 @@ test('verify-release JSON Schema contract matches emitted reports', () => {
 
   assert.ok(validateAgainstSchema({ ...passReport, schemaVersion: 2 }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, extra: true }, schema).length > 0);
+  // Inherited property names are not schema properties: extra own constructor/toString/__proto__ must fail.
+  assert.ok(validateAgainstSchema({ ...passReport, constructor: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, toString: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, ['__proto__']: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: 'x', ok: true, detail: 'x', constructor: 'x' }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: 'x', ok: true, detail: 'x', ['__proto__']: true }] }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, summary: { total: 1, passed: 1 } }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: '', ok: true, detail: 'x' }] }, schema).length > 0);
 });

@@ -212,6 +212,12 @@ test('doctor --json report conforms to docs/doctor.schema.json contract', async 
 
   // Negative samples: malformed or out-of-contract reports must fail validation.
   assert.ok(validateAgainstSchema({ ...healthy, extra: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, constructor: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, toString: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, ['__proto__']: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, flags: { ...healthy.flags, toString: 'x' } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, flags: { ...healthy.flags, ['__proto__']: true } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'node', status: 'pass', detail: 'x', constructor: 'x' }] }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...healthy, summary: { ...healthy.summary, pass: -1 } }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...healthy, summary: { pass: 6, warn: 0, fail: 0 } }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'unknown', status: 'pass', detail: 'x' }] }, schema).length > 0);

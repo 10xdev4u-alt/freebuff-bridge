@@ -54,7 +54,7 @@ export function validateAgainstSchema(value: unknown, schema: JsonSchemaShape, a
       if (!Object.prototype.hasOwnProperty.call(record, key)) errors.push(`${at}: missing required ${key}`);
     }
     for (const [key, child] of Object.entries(record)) {
-      const childSchema = schema.properties?.[key];
+      const childSchema = schema.properties && Object.hasOwn(schema.properties, key) ? schema.properties[key] : undefined;
       if (childSchema) errors.push(...validateAgainstSchema(child, childSchema, `${at}.${key}`));
       else if (schema.additionalProperties === false) errors.push(`${at}: unexpected property ${key}`);
     }

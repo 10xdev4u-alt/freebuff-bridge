@@ -548,8 +548,9 @@ blocked:
   fail** (22 static, 3 commands, 4 pack, 4 AppImage); tests **136/136** (release-check 11,
   audit-conformance 3, audit-fuzz 2, AppImage 24, markdown-fuzz 2, bridge 12, report-fuzz 3,
   examples 3, plus remaining suites); 52 markdown files link-checked; pack
-  `freebuff-bridge-0.13.0.tgz` 62 files (148,028 B packed, 671,264 B
-  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+  `freebuff-bridge-0.13.0.tgz` 62 files (148,264 B packed, 671,939 B
+  unpacked; PR #196 head `a724755` measured 148,028 B / 671,264 B before the #199 fix
+  remeasurement); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
   `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
   `2529436088` 0 results), PR #194 head `5ad2f94` (CI `53249820775`) and dev push `b3a33d6` (CI
@@ -561,6 +562,14 @@ blocked:
   shared dependency-free validator `test/schema-validator.ts` (enum + pattern support) validates
   emitted doctor (pass/warn/fail/skip/probe + real CLI), inspect (live/failed/saved-roundtrip) and
   diff (unchanged/changed/mixed-kind/failed) reports plus negative samples.
+- **Release PR #197 review fix:** CodeRabbit requested changes with 1 valid test-only finding —
+  `test/schema-validator.ts` used inherited-property lookup (`schema.properties?.[key]`) so extra
+  own `constructor`/`toString`/`__proto__` fields bypassed `additionalProperties: false` at root
+  and nested objects; fixed in #198/PR #199 with `Object.hasOwn` guard and root/nested regression
+  samples in verify-release, doctor and AppImage schema tests (valid controls preserved; total
+  tests remain 136; no runtime/emitted change); pack remeasured (PR #196 head `a724755` measured
+  148,028 B / 671,264 B). Pi/DeepSeek fix reviews recorded on #199; stale rate-limited CodeRabbit
+  review dismissed with recorded justification after fixes/gates verified.
 - **Pi + DeepSeek active reviews:** Pi (beam) **APPROVE** PRs #193 and #194 (schemas match TS
   interfaces, validator correct, 21/21 & 45/45 targeted, 135/135 & 136/136 tests, 22/22 static/50
   md, JSON 22/22, no `src` changes); DeepSeek (`freepi/deepseek-v4.1-flash`) **APPROVE** PRs #193
