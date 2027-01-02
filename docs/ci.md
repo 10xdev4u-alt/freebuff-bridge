@@ -519,8 +519,7 @@ blocked:
   0 open issues/PRs. Release PR #186 review fixes in #187/PR #188 (mapping separator + README
   pending-tag wording; pack remeasured 146,586 B / 664,992 B); stale rate-limited CodeRabbit
   review dismissed with recorded justification. Post-release Pi clean-room verification of tagged
-  v0.12.0: Post-release Pi clean-room verification in a fresh `/tmp`
-  clone — **APPROVE**: tag/heads/release PASS, typecheck clean, 134/134 tests, 14/14 targeted,
+  v0.12.0 in a fresh `/tmp` clone — **APPROVE**: tag/heads/release PASS, typecheck clean, 134/134 tests, 14/14 targeted,
   22/22 static (50 markdown links), JSON 22/22 schemaVersion 1 ok true version 0.12.0, full JSON
   `--appimage` 33/33 (SHA-256 unchanged, no temp leftovers), pack 62 files 146,586 B / 664,992 B
   at tag v0.12.0 matching docs, tagged artifacts unchanged.
