@@ -8,6 +8,7 @@
   "required": ["schemaVersion", "ok", "kind", "source", "identity", "hashes", "sizes", "markers", "resources", "warnings"],
   "properties": {
     "schemaVersion": {
+      "type": "number",
       "const": 1,
       "description": "Report format version."
     },

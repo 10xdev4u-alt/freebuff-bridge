@@ -8,6 +8,7 @@
   "required": ["schemaVersion", "ok", "bridge", "node", "platform", "workspace", "flags", "checks", "summary"],
   "properties": {
     "schemaVersion": {
+      "type": "number",
       "const": 1,
       "description": "Report format version."
     },

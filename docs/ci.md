@@ -113,8 +113,8 @@ version/doc drift and package problems before a release PR:
    `docs/verify-release.schema.json`, `docs/doctor.schema.json`, `docs/appimage-inspect.schema.json`
    and `docs/appimage-diff.schema.json` to exist, parse as JSON, and be draft 2020-12 object
    schemas with matching repo `$id`, non-empty `title`/`description`, `additionalProperties: false`,
-   non-empty `properties`, and non-empty `required` entries declared in `properties`; failures
-   name the file and reason.
+   non-empty `properties`, non-empty `required` entries declared in `properties`, and a required
+   `schemaVersion` property with `type: "number"` and `const: 1`; failures name the file and reason.
 3. **Verification record** — `docs.verification` requires exactly one file matching
    `docs/verification/v<version>-*.md`; it must be non-empty, start with a `#` Markdown heading
    containing the complete `v<version>` token (longer versions and prerelease suffixes do not

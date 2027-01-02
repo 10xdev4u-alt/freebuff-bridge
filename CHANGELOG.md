@@ -16,6 +16,13 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   values with `invalid_input`. Tests assert schemaVersion on emitted/live/saved/diff reports and
   cover missing/wrong schemaVersion negative samples; docs/cli.md, docs/appimage.md updated; no
   other fields or behavior changed. Total tests remain **140**.
+- **Published JSON Schema `schemaVersion` enforcement** (`#225`): `docs.schemas` now requires
+  every published schema to list `schemaVersion` in `required` and declare
+  `properties.schemaVersion` with `type: "number"` and `const: 1`; failure names the file and
+  reason. Added `type: "number"` to the four existing schema `schemaVersion` fields; fixture
+  schemas updated and four negative cases added (not required, property missing, wrong const,
+  wrong type). Static checks remain 25 / full 36; total tests remain **140**. Docs: `docs/ci.md`
+  release verification item 2; no runtime/emitted behavior change.
 
 ### Changed
 
