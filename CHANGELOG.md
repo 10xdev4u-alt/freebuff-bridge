@@ -6,6 +6,22 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Changed
+
+- **Post-release Pi clean-room verification of v0.15.0** (`#222`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.15.0 in
+  a clean `/tmp` clone — **APPROVE**: annotated tag `v0.15.0` (`e777112b…`) peels to `1f20421…`,
+  `main`/`dev` both `1f20421…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-02T09:41:43Z); build/typecheck clean, **140/140 tests**, 21/21 targeted, **25/25 static**
+  (56 markdown links, `docs.verification` v0.15.0 record linked, `docs.gate_counts` 25 static/36
+  full, `docs.schemas` 4 contracts), JSON `--json` report `schemaVersion: 1`, `ok: true`, version
+  `0.15.0`, full JSON `--appimage` gate **36/36** (SHA-256 `2cc970a4…455884` unchanged, no temp
+  leftovers), pack 62 files **155,282 B packed / 706,097 B unpacked** at tag v0.15.0 matching docs;
+  tagged artifacts unchanged. Release record (tag/release, main push CI `53279642263` + CodeQL
+  `53279642260`, analysis `2530251116` 0 results / 0 open alerts, dev synced, milestone #17
+  closed) and post-release addendum recorded in verification record, `docs/ci.md`, release notes,
+  TEAM and README (released status now that tag exists).
+
 ## [0.15.0] — 2027-01-02
 
 Fifteenth preview: extends the release gate with documentation contract checks, with no CLI/tool
