@@ -540,3 +540,31 @@ blocked:
   accurate). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
   claimed. Verification record:
   [verification/v0.12.0-yaml-tags-json-schema.md](verification/v0.12.0-yaml-tags-json-schema.md).
+
+### v0.13.0 release gate (2027-01-02, JSON Schema contracts for doctor and AppImage reports)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33 pass / 0
+  fail** (22 static, 3 commands, 4 pack, 4 AppImage); tests **136/136** (release-check 11,
+  audit-conformance 3, audit-fuzz 2, AppImage 24, markdown-fuzz 2, bridge 12, report-fuzz 3,
+  examples 3, plus remaining suites); 50 markdown files link-checked; pack
+  `freebuff-bridge-0.13.0.tgz` 62 files (148,023 B packed, 671,264 B
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
+  `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
+  `2529436088` 0 results), PR #194 head `5ad2f94` (CI `53249820775`) and dev push `b3a33d6` (CI
+  `53250756286`, CodeQL `53250756219`; analysis `2529475460` 0 results, 0 open alerts);
+  release-prep PR #196 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
+  evidence recorded on the release PR before tagging.
+- **JSON report contracts:** `docs/doctor.schema.json`, `docs/appimage-inspect.schema.json` and
+  `docs/appimage-diff.schema.json` (draft 2020-12, strict) join `docs/verify-release.schema.json`;
+  shared dependency-free validator `test/schema-validator.ts` (enum + pattern support) validates
+  emitted doctor (pass/warn/fail/skip/probe + real CLI), inspect (live/failed/saved-roundtrip) and
+  diff (unchanged/changed/mixed-kind/failed) reports plus negative samples.
+- **Pi + DeepSeek active reviews:** Pi (beam) **APPROVE** PRs #193 and #194 (schemas match TS
+  interfaces, validator correct, 21/21 & 45/45 targeted, 135/135 & 136/136 tests, 22/22 static/50
+  md, JSON 22/22, no `src` changes); DeepSeek (`freepi/deepseek-v4.1-flash`) **APPROVE** PRs #193
+  and #194 (field-for-field schema matches, 9/9 mutation probes rejected, 15 negative samples,
+  live CLI doctor JSON validated, saved-report round-trip validated, no blockers/nits). Capy
+  delegation still timed out — no Capy verdict claimed. Verification record:
+  [verification/v0.13.0-json-schema-contracts.md](verification/v0.13.0-json-schema-contracts.md).
