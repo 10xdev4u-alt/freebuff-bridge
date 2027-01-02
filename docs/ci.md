@@ -557,6 +557,18 @@ blocked:
   `53250756286`, CodeQL `53250756219`; analysis `2529475460` 0 results, 0 open alerts);
   release-prep PR #196 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
   evidence recorded on the release PR before tagging.
+- **Release record:** annotated tag `v0.13.0` (`8299d643…`) → `43f2b72`; GitHub Release latest
+  published 2027-01-02T05:51:43Z; `main` push CI `53256324993` + CodeQL `53256325047` green,
+  analysis `2529626847` 0 results, 0 open alerts; `dev` synced to `main` (`43f2b72`; dev push CI
+  `53256566849` + CodeQL `53256566845`, analysis `2529633108` 0 results); milestone #15 closed;
+  0 open issues/PRs. Release PR #197 review fix in #198/PR #199 (`Object.hasOwn` guard +
+  root/nested regressions; pack remeasured 148,264 B / 671,939 B); stale rate-limited CodeRabbit
+  review dismissed with recorded justification. Post-release Pi clean-room verification in a fresh `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS, build/typecheck clean, 136/136 tests, 41/41
+  targeted, 22/22 static (52 markdown links), JSON 22/22 schemaVersion 1 ok true version 0.13.0,
+  full JSON `--appimage` 33/33 (SHA-256 unchanged, no temp leftovers), pack 62 files
+  148,264 B / 671,939 B at tag v0.13.0 matching docs, tagged artifacts unchanged. Post-release docs head
+  remeasured pack: 62 files, 148,334 B packed / 672,787 B unpacked.
 - **JSON report contracts:** `docs/doctor.schema.json`, `docs/appimage-inspect.schema.json` and
   `docs/appimage-diff.schema.json` (draft 2020-12, strict) join `docs/verify-release.schema.json`;
   shared dependency-free validator `test/schema-validator.ts` (enum + pattern support) validates
