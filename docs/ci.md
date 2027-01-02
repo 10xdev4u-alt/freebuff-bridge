@@ -658,3 +658,36 @@ blocked:
   (`freepi/deepseek-v4.1-flash`) review attempts on #204 and #205 failed HTTP 429 rate limits (no
   verdict claimed). Capy delegation still timed out — no Capy verdict claimed. Verification
   record: [verification/v0.14.0-mcp-output-schemas.md](verification/v0.14.0-mcp-output-schemas.md).
+
+### v0.15.0 release gate (2027-01-02, release documentation contract checks)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.15.0`), **36 pass / 0
+  fail** (25 static incl. `docs.verification`, `docs.gate_counts`, `docs.schemas`, 3 commands,
+  4 pack, 4 AppImage); tests **140/140** (release-check 14, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); 56 markdown files link-checked; pack `freebuff-bridge-0.15.0.tgz` 62 files
+  (154,811 B packed, 703,397 B unpacked); real 0.0.213 inspect/diff-vs-self
+  clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #215 head `2b6ee90` (CI
+  `53266945322`), dev push `785e679` (CI `53267527116`, CodeQL `53267527144`; analysis
+  `2529920432` 0 results), PR #216 head `c73153a` (CI `53267926683`) and dev push `73133c8` (CI
+  `53268230637`, CodeQL `53268230623`; analysis `2529939741` 0 results, 0 open alerts);
+  release-prep PR #218 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
+  evidence recorded on the release PR before tagging.
+- **Verification-record check (`docs.verification`):** requires exactly one
+  `docs/verification/v<version>-*.md`, non-empty, first heading a `#` heading mentioning the
+  version, linked from README; 6 negative tests cover missing/multiple/empty/wrong-heading/
+  unlinked records. Static 24 → 25 with `docs.gate_counts`.
+- **Documented gate counts (`docs.gate_counts`):** compares `docs/ci.md` current count sentence
+  with actual static total (including itself) and full = static + 3 commands + 4 pack + 4
+  AppImage; 5 negative tests cover stale/missing counts. Static 25 / full 36.
+- **Pi + DeepSeek review records:** Pi (beam) **APPROVE** PRs #215 and #216 (`docs.verification`
+  edge cases/messages/6 negatives verified, no false positive; `docs.gate_counts` staticTotal
+  includes itself, full +11, regex/missing/mismatch messages, placed last, no off-by-one; 13/13 &
+  14/14 release-check, 139/139 & 140/140 tests at PR heads, 24/24 & 25/25 static/54 md, JSON 24/24
+  & 25/25, pack 62/153,255/696,991 & 62/154,069/699,703 at PR heads; docs counts/renumbering
+  accurate). DeepSeek (`freepi/deepseek-v4.1-flash`) unavailable rest of UTC day — per-user daily
+  cap ($0.50, HTTP 429 `daily_cap`) after earlier rate limits (no verdict claimed). Capy
+  delegation still timed out — no Capy verdict claimed. Verification record:
+  [verification/v0.15.0-release-doc-contract-checks.md](verification/v0.15.0-release-doc-contract-checks.md).
