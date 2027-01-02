@@ -22,6 +22,26 @@ function writeFile(root: string, rel: string, content: string): void {
   fs.writeFileSync(target, `${content}\n`);
 }
 
+const FIXTURE_SCHEMAS = ['verify-release.schema.json', 'doctor.schema.json', 'appimage-inspect.schema.json', 'appimage-diff.schema.json'];
+
+function fixtureSchema(file: string): Record<string, unknown> {
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: `https://github.com/10xdev4u-alt/freebuff-bridge/docs/${file}`,
+    title: `Fixture ${file}`,
+    description: 'Fixture schema contract.',
+    type: 'object',
+    additionalProperties: false,
+    required: ['ok'],
+    properties: { ok: { type: 'boolean' } },
+  };
+}
+
+function writeFixtureSchema(root: string, file: string, schema: unknown): void {
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', file), typeof schema === 'string' ? schema : JSON.stringify(schema, null, 2));
+}
+
 function makeFixture(version = '1.2.3'): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-release-check-'));
   writeFile(root, 'package.json', JSON.stringify({ name: 'freebuff-bridge', version }, null, 2));
@@ -45,6 +65,7 @@ function makeFixture(version = '1.2.3'): string {
     'docs/cli.md',
     `# CLI\n\n\`\`\`text\nfreebuff-bridge ${version} doctor\n\`\`\`\n\n\`\`\`json\n{ "bridge": { "name": "freebuff-bridge", "version": "${version}" } }\n\`\`\`\n\nv${version} is not published to npm.\n\nSee [README](../README.md).`,
   );
+  for (const schemaFile of FIXTURE_SCHEMAS) writeFixtureSchema(root, schemaFile, fixtureSchema(schemaFile));
   writeFile(root, 'test/cli.test.ts', `// bridge ${version}\nassert.equal(version.stdout, '${version}\\n');\nassert.equal(report.bridge.version, '${version}');`);
   writeFile(root, 'test/mcp-server.test.ts', `assert.match(textOf(result), /freebuff-bridge ${escapeRegex(version)}/);`);
   writeFile(root, 'AGENTS.md', '# Agents\n\nSee [README](README.md).');
@@ -90,6 +111,11 @@ test('static release checks pass on a consistent fixture', () => {
     'all static checks should pass',
   );
   assert.equal(check(checks, 'version.package').detail, '1.2.3');
+  assert.equal(check(checks, 'docs.schemas').ok, true);
+  assert.equal(
+    check(checks, 'docs.schemas').detail,
+    '4 schema contract(s) valid: verify-release.schema.json, doctor.schema.json, appimage-inspect.schema.json, appimage-diff.schema.json',
+  );
   assert.equal(check(checks, 'version.package_lock_root').ok, true);
   assert.equal(check(checks, 'version.package_lock_package').ok, true);
   assert.equal(check(checks, 'version.source').ok, true);
@@ -1062,4 +1088,71 @@ test('verify-release JSON Schema contract matches emitted reports', () => {
   assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: 'x', ok: true, detail: 'x', ['__proto__']: true }] }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, summary: { total: 1, passed: 1 } }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: '', ok: true, detail: 'x' }] }, schema).length > 0);
+});
+
+test('docs.schemas enforces published JSON Schema contract metadata', () => {
+  const okDetail = '4 schema contract(s) valid: verify-release.schema.json, doctor.schema.json, appimage-inspect.schema.json, appimage-diff.schema.json';
+  assert.equal(check(runStaticReleaseChecks(makeFixture()), 'docs.schemas').detail, okDetail);
+  const cases: Array<{ name: string; mutate: (root: string) => void; expect: RegExp }> = [
+    {
+      name: 'missing schema file',
+      mutate: (root) => fs.rmSync(path.join(root, 'docs', 'appimage-diff.schema.json')),
+      expect: /docs\/appimage-diff\.schema\.json: missing/,
+    },
+    {
+      name: 'invalid JSON',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', '{not json'),
+      expect: /docs\/doctor\.schema\.json: invalid JSON/,
+    },
+    {
+      name: 'non-object root',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', []),
+      expect: /root must be a JSON object/,
+    },
+    {
+      name: 'wrong draft',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), $schema: 'http://json-schema.org/draft-07/schema#' }),
+      expect: /\$schema must be draft 2020-12/,
+    },
+    {
+      name: 'wrong $id',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), $id: 'https://example.test/doctor.schema.json' }),
+      expect: /\$id must match repo docs URL/,
+    },
+    {
+      name: 'missing description',
+      mutate: (root) => {
+        const { description: _description, ...schema } = fixtureSchema('doctor.schema.json');
+        writeFixtureSchema(root, 'doctor.schema.json', schema);
+      },
+      expect: /missing description/,
+    },
+    {
+      name: 'wrong type',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), type: 'array' }),
+      expect: /type must be object/,
+    },
+    {
+      name: 'non-strict additionalProperties',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), additionalProperties: true }),
+      expect: /additionalProperties must be false/,
+    },
+    {
+      name: 'empty required and properties',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), required: [], properties: {} }),
+      expect: /properties must be a non-empty object, required must be a non-empty string array/,
+    },
+    {
+      name: 'required property missing from properties',
+      mutate: (root) => writeFixtureSchema(root, 'doctor.schema.json', { ...fixtureSchema('doctor.schema.json'), required: ['ok', 'missing'] }),
+      expect: /required property missing missing from properties/,
+    },
+  ];
+  for (const item of cases) {
+    const root = makeFixture();
+    item.mutate(root);
+    const result = check(runStaticReleaseChecks(root), 'docs.schemas');
+    assert.equal(result.ok, false, item.name);
+    assert.match(result.detail, item.expect, item.name);
+  }
 });

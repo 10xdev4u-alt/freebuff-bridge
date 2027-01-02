@@ -68,6 +68,28 @@ Failures return `isError: true` with a classified error:
 
 Stable codes are defined in `src/types.ts` and explained in [architecture.md](architecture.md#error-codes).
 
+## Output schemas
+
+All six tools advertise a JSON Schema `outputSchema` (an object schema generated from the Zod
+definitions in `src/mcp-server.ts`) in `tools/list`, and the MCP SDK validates successful
+`structuredContent` against the advertised schema on every call:
+
+| Tool | Required `structuredContent` fields |
+| --- | --- |
+| `freebuff_status` | `ok`, `bridge`, `platform`, `workspace`, `binary`, `sessions`, `capabilities` |
+| `freebuff_run` | `ok`, `turnId`, `sessionId`, `status`, `reply`, `cwd`, `ephemeral` |
+| `freebuff_start` | `ok`, `turnId`, `sessionId`, `cwd`, `status` (`running`) |
+| `freebuff_turn` | `ok`, `turnId`, `sessionId`, `cwd`, `status`, `createdAt`, `events`, `nextSequence` |
+| `freebuff_cancel` | `ok`, `cancelled`, `closed` |
+| `freebuff_sessions` | `ok`, `sessions` |
+
+Optional and nested fields (`code`, `message`, `confirmation`, `conversationId`, `finishedAt`,
+`reply`, `turnId`, `sessionId`, `status`, `pid`, `activeTurnId`, `configDir`, event fields, and
+session/status objects) are constrained in the advertised schema (enums for turn statuses, event
+types, confirmation kinds and bridge error codes). Failed tool calls return `isError: true` (the
+classified error envelope above or a failed-turn payload for `freebuff_run`) and are exempt from
+`outputSchema` validation by the MCP SDK; they keep the shapes documented under Responses.
+
 ## Progress, cancellation, and timeouts
 
 - When the client sends a `progressToken`, `freebuff_run` emits `notifications/progress` for the

@@ -6,6 +6,91 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.14.0] — 2027-01-02
+
+Fourteenth preview: advertises JSON Schema output contracts for all MCP tools and enforces the
+published JSON Schema documents in the release gate, with no CLI/tool runtime behavior changes.
+The MCP SDK now validates successful tool `structuredContent` against each tool's advertised
+`outputSchema`; `verify:release` adds a `docs.schemas` static check (23 static / 34 full checks).
+Core bridge/MCP/ACP behavior, tool inputs, annotations, emitted report fields and guardrails are
+unchanged.
+
+### Added
+
+- **MCP structured output schemas** (`#202`): all six `freebuff_*` tools now pass a zod
+  `outputSchema` to the MCP server (advertised as JSON Schema in `tools/list`): status, run,
+  start, turn, cancel and sessions payloads, including event/confirmation/error-code enums and
+  optional fields. The MCP SDK validates successful `structuredContent` against the advertised
+  schema on every call; error results (`isError: true`) keep the classified error envelope or
+  failed-turn payload and are exempt. Added a `tools/list` contract test asserting object schemas
+  and required fields for all six tools; MCP suite 6 → 7, total tests 136 → **137**. Docs:
+  `docs/mcp.md` output schemas section, README MCP row; no tool input, annotation or behavior
+  changes.
+
+- **Published JSON Schema contracts enforced in `verify:release`** (`#203`): new `docs.schemas`
+  static check requires `docs/verify-release.schema.json`, `docs/doctor.schema.json`,
+  `docs/appimage-inspect.schema.json` and `docs/appimage-diff.schema.json` to exist, parse as JSON,
+  and be draft 2020-12 object schemas with matching repo `$id`, non-empty `title`/`description`,
+  `additionalProperties: false`, non-empty `properties`, and non-empty `required` entries declared
+  in `properties`; failures name file + reason. Static checks 22 → **23**; full gate 33 → **34**
+  with commands/pack/AppImage. Added fixture + negative tests for `docs.schemas`; release-check
+  suite 11 → 12, total tests 137 → **138**. Docs: `docs/ci.md` release verification section and
+  counts; no emitted behavior change.
+
+### Changed
+
+- **Post-release Pi clean-room verification of v0.13.0** (`#200`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.13.0 in
+  a clean `/tmp` clone — **APPROVE**: annotated tag `v0.13.0` (`8299d643…`) peels to `43f2b72…`,
+  `main`/`dev` both `43f2b72…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-02T05:51:43Z); build/typecheck clean, **136/136 tests**, 41/41 targeted, **22/22 static**
+  (52 markdown links), JSON `--json` report `schemaVersion: 1`, `ok: true`, version `0.13.0`, full
+  JSON `--appimage` gate **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers), pack
+  62 files **148,264 B packed / 671,939 B unpacked** at tag v0.13.0 matching docs; tagged artifacts
+  unchanged. Release record (tag/release, main push CI `53256324993` + CodeQL `53256325047`,
+  analysis `2529626847` 0 results / 0 open alerts, dev synced, milestone #15 closed) and
+  post-release addendum recorded in verification record, `docs/ci.md`, release notes, TEAM and
+  README (released status now that tag exists).
+
+### Fixed
+
+- **v0.14.0 release PR review fixes** (`#209`, PR #210): restored the historical v0.13.0
+  Verification unpacked pack size to `~672 KB` (exact 671,939 B at tag `v0.13.0`; had drifted to
+  `~692 KB`) and reworded v0.14.0 release-gate notes so pending `main` push CI/CodeQL results are
+  not claimed before tagging. Docs-only; no code/schema/emitted change; total tests remain 138;
+  pack sizes refreshed.
+
+### Verification
+
+- **138 automated tests** at release (release-check 12, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.14.0`), **34/34 checks** (23 static incl.
+  `docs.schemas` = 4 schema contracts valid, 3 commands, 4 pack, 4 AppImage); 54 markdown files
+  link-checked; pack `freebuff-bridge-0.14.0.tgz` 62 files (~152 KB packed, ~692 KB
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #204 head `4d5e7c5` (CI
+  `53258989291`), dev push `6de14b7` (CI `53259618589`, CodeQL `53259618590`; analysis
+  `2529713803` 0 results, 0 open alerts), PR #205 head `b85debf` (CI `53260161667`) and dev push
+  `b0f053b` (CI `53260673138`, CodeQL `53260673124`; analysis `2529742432` 0 results, 0 open
+  alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
+  CodeQL run IDs (0 results) recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #204 (APPROVE: 7/7 MCP,
+  137/137 tests at PR head, 22/22 static/52 md, JSON 22/22, pack 62 files 150,056/681,696 at PR
+  #204 head; outputSchema definitions match emitted `structuredContent` for all six tools and
+  scenarios, tests/docs accurate, no findings) and PR #205 (APPROVE: 12/12 release-check,
+  138/138 tests, 23/23 static/52 md, JSON 23/23, pack 62 files 151,487/688,343 at PR #205 head;
+  `docs.schemas` failure cases/file+reason messages/truncation/10 negative cases verified, no
+  false positives, docs counts accurate).
+- **DeepSeek (freepi) review attempts:** independent Codex-provider review attempts on PR #204 and
+  PR #205 failed HTTP 429 rate limits (provider retry limits; retry after 2027-01-02 06:22:57 UTC
+  and 06:33:25 UTC respectively) — **no DeepSeek verdict claimed for v0.14.0**.
+- **Capy:** paired-device delegation continues to time out — no Capy verdict claimed for v0.14.0.
+  **CodeRabbit:** skips PRs to `dev` by config; release PR review/triage is recorded on the
+  release PR.
+
 ## [0.13.0] — 2027-01-02
 
 Thirteenth preview: publishes checked JSON Schema contracts for the remaining machine-readable CLI

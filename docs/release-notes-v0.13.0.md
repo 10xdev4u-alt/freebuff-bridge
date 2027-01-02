@@ -104,6 +104,41 @@ node dist/cli.js doctor
   preserved; total tests remain 136; no runtime/emitted change). Verification record:
   [docs/verification/v0.13.0-json-schema-contracts.md](../docs/verification/v0.13.0-json-schema-contracts.md).
 
+## Release record and post-release independent verification (2027-01-02)
+
+- **Tag/release:** annotated tag `v0.13.0` (`8299d643cb99ffd16e16c148424ac64709430856`) peels to
+  release commit `43f2b72d8549b62299ec2a731cc3523d7b5dfb9c` (`Merge pull request #197 from
+  10xdev4u-alt/dev`); GitHub Release **v0.13.0 — JSON Schema contracts for doctor and AppImage
+  reports** is latest, non-draft and non-prerelease (published 2027-01-02T05:51:43Z).
+- **`main` push CI/CodeQL:** CI `53256324993` (Node 22/24/26) success; CodeQL `53256325047`
+  success, analysis `2529626847` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `43f2b72`; dev push CI `53256566849`
+  success, CodeQL `53256566845` success (analysis `2529633108` **0 results**); milestone #15
+  closed (4 closed / 0 open); 0 open issues/PRs; release comments posted on #195 and #197.
+- **Release PR #197 review resolution:** CodeRabbit's single valid test-only finding (schema
+  validator inherited-property lookup allowed extra own `constructor`/`toString`/`__proto__` to
+  bypass `additionalProperties: false`) was fixed in #198/PR #199 (`Object.hasOwn` guard +
+  root/nested regression samples; total tests remain 136; no runtime/emitted change; pack
+  remeasured from PR #196 head 148,028/671,264 to 148,264 B packed / 671,939 B unpacked).
+  Re-review on fix head `8b7c867` was rate-limited, so the stale `CHANGES_REQUESTED` review was
+  dismissed with recorded justification after fixes, regressions, full JSON gate (33/33),
+  136/136 tests and dev push CI/CodeQL were verified. This docs-only post-release PR updates
+  README status from pending-tag to released now that tag/release exist.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.13.0 in a clean `/tmp`
+  clone — **APPROVE**: tag object `8299d643cb99ffd16e16c148424ac64709430856` peels to
+  `43f2b72d8549b62299ec2a731cc3523d7b5dfb9c`, `main`/`dev` both at `43f2b72`, GitHub Release
+  latest/non-draft/non-prerelease (published 2027-01-02T05:51:43Z); `npm ci`, build/typecheck
+  clean, **136/136 tests**, **41/41 targeted**, **22/22 static** (52 markdown links), JSON
+  `--json --skip-commands` report `schemaVersion: 1`, `ok: true`, version `0.13.0`, 22 checks with
+  no preamble; full JSON `--appimage` gate **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp
+  leftovers); pack `freebuff-bridge-0.13.0.tgz` **62 files**, **148,264 B packed / 671,939 B
+  unpacked** (tagged artifact); docs consistent and tagged artifacts unchanged. At the tag, README
+  still read "release pending tag (prepared 2027-01-02)" as expected; this post-release docs-only
+  PR updates README status to released now that tag/release exist. Post-release docs head
+  remeasured pack: 62 files, 148,334 B packed / 672,787 B unpacked.
+- Details: [docs/verification/v0.13.0-json-schema-contracts.md](../docs/verification/v0.13.0-json-schema-contracts.md).
+
 ## Known limits
 
 - No live signed-in Freebuff turn or Freebuff Desktop launch was run; no Windows/macOS run.
