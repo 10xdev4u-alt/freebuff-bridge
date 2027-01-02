@@ -154,9 +154,12 @@ With `--json`, stdout is a single deterministic JSON document instead of the hum
 
 JSON report contracts are published as JSON Schema draft 2020-12 documents with
 `additionalProperties: false`: [verify-release.schema.json](verify-release.schema.json) for
-`verify:release --json` and [doctor.schema.json](doctor.schema.json) for `doctor --json`.
-Dependency-free tests validate emitted pass/fail/warn/skip/probe reports and reject malformed
-negative samples (`test/release-check.test.ts`, `test/doctor.test.ts`, `test/cli.test.ts`).
+`verify:release --json`, [doctor.schema.json](doctor.schema.json) for `doctor --json`,
+[appimage-inspect.schema.json](appimage-inspect.schema.json) for `appimage inspect --json`, and
+[appimage-diff.schema.json](appimage-diff.schema.json) for `appimage diff --json`. Dependency-free
+tests validate emitted pass/fail/warn/skip/probe, inspect, and diff reports (including saved-report
+round-trips) and reject malformed negative samples (`test/release-check.test.ts`,
+`test/doctor.test.ts`, `test/cli.test.ts`, `test/appimage.test.ts`).
 
 ```sh
 npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'

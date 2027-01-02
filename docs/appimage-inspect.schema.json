@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/10xdev4u-alt/freebuff-bridge/docs/appimage-inspect.schema.json",
+  "title": "Freebuff Bridge appimage inspect --json report",
+  "description": "JSON Schema contract for reports emitted by `freebuff-bridge appimage inspect --json` (live and saved-report round-trip).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ok", "kind", "source", "identity", "hashes", "sizes", "markers", "resources", "warnings"],
+  "properties": {
+    "ok": {
+      "type": "boolean",
+      "description": "True when no warning has level error."
+    },
+    "kind": {
+      "enum": ["appimage", "appdir"]
+    },
+    "source": {
+      "type": "string",
+      "description": "Sanitized input path or saved-report source."
+    },
+    "desktop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "exec": { "type": "string" },
+        "appImageVersion": { "type": "string" }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "main": { "type": "string" }
+      }
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appAsar": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "orchestrator": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "sizes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appAsar": { "type": "integer", "minimum": 0 },
+        "orchestrator": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "markers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "healthzRoute",
+        "launchTokenHeader",
+        "apiLaunchTokenGuard",
+        "orchestratorReadyLine",
+        "legacyLaunchIdEnvRead",
+        "localMcpBridge",
+        "harnessMcpServer",
+        "mcpConsentBridge",
+        "nativeAcpMarkers"
+      ],
+      "properties": {
+        "healthzRoute": { "type": "boolean" },
+        "launchTokenHeader": { "type": "boolean" },
+        "apiLaunchTokenGuard": { "type": "boolean" },
+        "orchestratorReadyLine": { "type": "boolean" },
+        "legacyLaunchIdEnvRead": { "type": "boolean" },
+        "localMcpBridge": { "type": "boolean" },
+        "harnessMcpServer": { "type": "boolean" },
+        "mcpConsentBridge": { "type": "boolean" },
+        "nativeAcpMarkers": { "type": "boolean" }
+      }
+    },
+    "buildInfo": {
+      "type": "object",
+      "description": "Optional sanitized build-info JSON object; keys and JSON values are arbitrary."
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["file", "dir"] },
+          "size": { "type": "integer", "minimum": 0 },
+          "entries": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["level", "message"],
+        "properties": {
+          "level": { "enum": ["warn", "error"] },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "appimage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "sha256", "elf", "appImageMagic"],
+      "properties": {
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "elf": { "type": "boolean" },
+        "appImageMagic": { "type": "boolean" },
+        "runtimeVersion": { "type": "string" }
+      }
+    },
+    "extractedDir": {
+      "type": "string",
+      "description": "Present only with --keep-extracted; dropped when a saved report is parsed."
+    }
+  }
+}

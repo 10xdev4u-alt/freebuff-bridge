@@ -109,7 +109,10 @@ result: OK
 ```
 
 Use `--json` for machine-readable output. Exact hashes for 0.0.213 and the architecture behind these
-markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md).
+markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md). The
+report contract is published as [appimage-inspect.schema.json](appimage-inspect.schema.json) (JSON
+Schema draft 2020-12, `additionalProperties: false`); `test/appimage.test.ts` validates live and
+saved-report round-trip reports and malformed negative samples against it.
 
 ### Markdown summaries (`inspect --markdown`)
 
@@ -192,7 +195,10 @@ Tag [expected] marks fields that commonly change on every build (version, hashes
 result: CHANGED
 ```
 
-`--json` returns a report:
+`--json` returns a report (contract:
+[appimage-diff.schema.json](appimage-diff.schema.json), JSON Schema draft 2020-12,
+`additionalProperties: false`; `test/appimage.test.ts` validates unchanged, changed, mixed-kind
+and failed reports plus negative samples against it):
 
 | Field | Meaning |
 | --- | --- |

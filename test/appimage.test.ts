@@ -23,6 +23,7 @@ import {
   type AppImageInspectReport,
 } from '../src/appimage.js';
 import { BridgeError } from '../src/errors.js';
+import { validateAgainstSchema, type JsonSchemaShape } from './schema-validator.js';
 
 const execFileAsync = promisify(execFile);
 const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
@@ -1250,4 +1251,77 @@ test('saved report round-trips long desktop.exec, long buildInfo strings, depth 
   assert.deepEqual(diff.changes, []);
   const serialized = JSON.stringify(diff);
   assert.doesNotMatch(serialized, /hunter2|abc123/);
+});
+
+test('appimage inspect and diff reports conform to published JSON Schema contracts', async () => {
+  const load = (name: string): JsonSchemaShape & { $schema: string; $id: string; title: string } =>
+    JSON.parse(fs.readFileSync(new URL(`../docs/${name}`, import.meta.url), 'utf8')) as JsonSchemaShape & { $schema: string; $id: string; title: string };
+  const inspectSchema = load('appimage-inspect.schema.json');
+  const diffSchema = load('appimage-diff.schema.json');
+  for (const [schema, title] of [[inspectSchema, /appimage inspect --json report/], [diffSchema, /appimage diff --json report/]] as const) {
+    assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+    assert.match(schema.title, title);
+    assert.equal(schema.additionalProperties, false);
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-schema-appimage-'));
+  const dirA = makeExtractedDir(root, { name: '@codebuff/freebuff-desktop', version: '1.1.1', main: 'electron/main.cjs' });
+  const reportA = await inspectAppDir(dirA);
+  assert.deepEqual(validateAgainstSchema(reportA, inspectSchema), []);
+
+  const badDir = makeExtractedDir(path.join(root, 'bad'));
+  fs.writeFileSync(path.join(badDir, 'resources', 'app.asar'), 'broken');
+  const badReport = await inspectAppDir(badDir);
+  assert.equal(badReport.ok, false);
+  assert.ok(badReport.warnings.length > 0);
+  assert.deepEqual(validateAgainstSchema(badReport, inspectSchema), []);
+
+  const fakeAppImage: AppImageInspectReport = {
+    ...reportA,
+    kind: 'appimage',
+    source: '/tmp/freebuff.AppImage',
+    appimage: { size: 1234, sha256: 'a'.repeat(64), elf: true, appImageMagic: true, runtimeVersion: 'Version: fake' },
+    extractedDir: '/tmp/extracted',
+  };
+  assert.deepEqual(validateAgainstSchema(fakeAppImage, inspectSchema), []);
+
+  // Saved-report parser output (drops extractedDir) also validates.
+  const reportPath = path.join(root, 'baseline.json');
+  fs.writeFileSync(reportPath, JSON.stringify(reportA));
+  const parsed = parseInspectReportJson(fs.readFileSync(reportPath, 'utf8'));
+  assert.deepEqual(validateAgainstSchema(parsed, inspectSchema), []);
+
+  const sameDiff = await diffAppImages(reportPath, dirA);
+  assert.equal(sameDiff.changed, false);
+  assert.deepEqual(validateAgainstSchema(sameDiff, diffSchema), []);
+
+  const dirB = makeExtractedDir(path.join(root, 'changed'), { name: '@codebuff/freebuff-desktop', version: '2.2.2', main: 'electron/main.cjs' });
+  const changedDiff = await diffAppImages(reportPath, dirB);
+  assert.equal(changedDiff.changed, true);
+  assert.deepEqual(validateAgainstSchema(changedDiff, diffSchema), []);
+
+  // Mixed-kind diff exercises notes; failed side exercises warnings.
+  const mixedDiff = diffAppImageReports(fakeAppImage, badReport);
+  assert.ok(mixedDiff.notes.length > 0);
+  assert.ok(mixedDiff.warnings.length > 0);
+  assert.deepEqual(validateAgainstSchema(mixedDiff, diffSchema), []);
+
+  // Negative samples: inspect schema rejects malformed or out-of-contract reports.
+  assert.ok(validateAgainstSchema({ ...reportA, extra: true }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, kind: 'zip' }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, hashes: { ...reportA.hashes, appAsar: 'A'.repeat(64) } }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, markers: { ...reportA.markers, nativeAcpMarkers: 'yes' } }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, resources: [{ path: '', kind: 'file' }] }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, resources: [{ path: 'x', kind: 'symlink' }] }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, warnings: [{ level: 'info', message: 'x' }] }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, appimage: { size: -1, sha256: 'a'.repeat(64), elf: true, appImageMagic: true } }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, appimage: { size: 1, sha256: 'not-a-hash', elf: true, appImageMagic: true } }, inspectSchema).length > 0);
+
+  // Negative samples: diff schema rejects malformed or out-of-contract reports.
+  assert.ok(validateAgainstSchema({ ...changedDiff, extra: true }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, kind: 'diff' }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, before: { ...changedDiff.before, extra: true } }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, changes: [{ path: 'x', before: {}, after: null, expected: false }] }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, changes: [{ path: '', before: null, after: null, expected: false }] }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, notes: [1] }, diffSchema).length > 0);
 });
