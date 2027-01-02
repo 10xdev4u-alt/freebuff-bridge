@@ -6,6 +6,18 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Checked JSON Schema contract for `doctor --json`** (`#190`): new `docs/doctor.schema.json`
+  (JSON Schema draft 2020-12, strict `additionalProperties: false`) documents the report shape:
+  required `ok`, `bridge`, `node`, `platform`, `workspace`, `flags` (`trustAgents`, `debug`,
+  optional non-negative `allowedRoots` count), deterministic `checks` (`name`/`status` enums,
+  `detail`, optional `hint`) and non-negative `summary` counts. Extracted the dependency-free
+  schema validator into shared `test/schema-validator.ts` (reused by the verify-release contract
+  test), added enum support, and added tests validating emitted pass/warn/fail/skip/`--probe`
+  reports plus real CLI `doctor --json` output with malformed negative samples. Docs: `docs/cli.md`,
+  `docs/ci.md`, README; no change to emitted report fields.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.12.0** (`#189`): a fresh Pi subagent on

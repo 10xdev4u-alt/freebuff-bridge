@@ -78,7 +78,10 @@ result: OK
 ```
 
 `ok` is true when no check has status `fail`. Warnings (missing config dir, failed optional probe)
-do not fail doctor. Checks may include a `hint` field.
+do not fail doctor. Checks may include a `hint` field. The report contract is published as
+[doctor.schema.json](doctor.schema.json) (JSON Schema draft 2020-12, `additionalProperties: false`);
+`test/doctor.test.ts` validates emitted pass/warn/fail/skip/`--probe` reports and
+`test/cli.test.ts` validates actual `doctor --json` CLI output against it.
 
 ### `--probe` warning
 
