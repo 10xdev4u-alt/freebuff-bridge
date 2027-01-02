@@ -43,6 +43,9 @@ const REQUIRED_PACK_FILES = [
   'package.json',
 ];
 const MARKDOWN_ROOTS = ['README.md', 'CHANGELOG.md', 'TEAM.md', 'AGENTS.md', 'SECURITY.md'];
+const REQUIRED_DOC_SCHEMAS = ['verify-release.schema.json', 'doctor.schema.json', 'appimage-inspect.schema.json', 'appimage-diff.schema.json'];
+const DOC_SCHEMA_BASE_URL = 'https://github.com/10xdev4u-alt/freebuff-bridge/docs/';
+const JSON_SCHEMA_DRAFT_2020_12 = 'https://json-schema.org/draft/2020-12/schema';
 
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -327,6 +330,58 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
     'docs.links',
     missingLinks.length === 0,
     missingLinks.length === 0 ? `${markdownFiles.length} markdown files checked` : `missing: ${missingLinks.slice(0, 8).join('; ')}${missingLinks.length > 8 ? ` (+${missingLinks.length - 8} more)` : ''}`,
+  );
+
+  // Published JSON Schema contracts: required files exist, are draft 2020-12 object
+  // schemas with strict additionalProperties and required properties declared.
+  const schemaIssues: string[] = [];
+  const validSchemas: string[] = [];
+  for (const file of REQUIRED_DOC_SCHEMAS) {
+    const rel = `docs/${file}`;
+    const raw = readText(path.join(root, 'docs', file));
+    if (raw === undefined) {
+      schemaIssues.push(`${rel}: missing`);
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      schemaIssues.push(`${rel}: invalid JSON`);
+      continue;
+    }
+    const schema = asRecord(parsed);
+    if (!schema) {
+      schemaIssues.push(`${rel}: root must be a JSON object`);
+      continue;
+    }
+    const issues: string[] = [];
+    if (schema.$schema !== JSON_SCHEMA_DRAFT_2020_12) issues.push('$schema must be draft 2020-12');
+    if (schema.$id !== `${DOC_SCHEMA_BASE_URL}${file}`) issues.push('$id must match repo docs URL');
+    if (typeof schema.title !== 'string' || schema.title.trim().length === 0) issues.push('missing title');
+    if (typeof schema.description !== 'string' || schema.description.trim().length === 0) issues.push('missing description');
+    if (schema.type !== 'object') issues.push('type must be object');
+    if (schema.additionalProperties !== false) issues.push('additionalProperties must be false');
+    const required = schema.required;
+    const props = asRecord(schema.properties);
+    const hasProps = Boolean(props && Object.keys(props).length > 0);
+    if (!hasProps) issues.push('properties must be a non-empty object');
+    if (!Array.isArray(required) || required.length === 0 || !required.every((key) => typeof key === 'string' && key.length > 0)) {
+      issues.push('required must be a non-empty string array');
+    } else if (hasProps) {
+      for (const key of required) {
+        if (typeof key === 'string' && props && !Object.hasOwn(props, key)) issues.push(`required property ${key} missing from properties`);
+      }
+    }
+    if (issues.length > 0) schemaIssues.push(`${rel}: ${issues.join(', ')}`);
+    else validSchemas.push(file);
+  }
+  add(
+    'docs.schemas',
+    schemaIssues.length === 0,
+    schemaIssues.length === 0
+      ? `${validSchemas.length} schema contract(s) valid: ${validSchemas.join(', ')}`
+      : `invalid: ${schemaIssues.slice(0, 8).join('; ')}${schemaIssues.length > 8 ? ` (+${schemaIssues.length - 8} more)` : ''}`,
   );
 
   // Workflow hygiene: every external action `uses:` must be pinned to a full
