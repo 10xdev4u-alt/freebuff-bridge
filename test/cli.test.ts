@@ -101,6 +101,7 @@ test('doctor --json returns a parseable healthy report, exit 0, with no secrets'
   assert.equal(run.stderr, '');
   const report = JSON.parse(run.stdout);
   assert.deepEqual(validateAgainstSchema(report, DOCTOR_SCHEMA), []);
+  assert.equal(report.schemaVersion, 1);
   assert.equal(report.ok, true);
   assert.equal(report.workspace, f.workspace);
   assert.equal(report.bridge.name, 'freebuff-bridge');
@@ -128,6 +129,7 @@ test('doctor without --json prints a human report; a failing environment exits 1
   assert.equal(broken.code, 1);
   const report = JSON.parse(broken.stdout);
   assert.deepEqual(validateAgainstSchema(report, DOCTOR_SCHEMA), []);
+  assert.equal(report.schemaVersion, 1);
   assert.equal(report.ok, false);
   assert.equal(report.checks.find((check: { name: string }) => check.name === 'freebuff_cli').status, 'fail');
   assert.equal(report.summary.fail, 1);

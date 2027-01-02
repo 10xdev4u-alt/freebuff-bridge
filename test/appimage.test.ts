@@ -1058,6 +1058,8 @@ test('parseInspectReportJson rejects malformed, wrong-shape, oversized or out-of
   reject(json({ ...base, buildInfo: { description: 'x'.repeat(4097) } }), /buildInfo string exceeds raw size limit of 4096 characters/);
   reject(json({ ...base, kind: 'zip' }), /kind must be "appimage" or "appdir"/);
   reject(json({ ...base, ok: 'yes' }), /ok must be a boolean/);
+  reject(json({ ...base, schemaVersion: 2 }), /schemaVersion must be 1/);
+  reject(json({ ...base, schemaVersion: '1' }), /schemaVersion must be 1/);
   reject(json({ ...base, identity: 'nope' }), /identity must be an object/);
   reject(json({ ...base, markers: { ...base.markers, healthzRoute: 'true' } }), /markers\.healthzRoute must be a boolean/);
   const { mcpConsentBridge: _dropped, ...partialMarkers } = base.markers;
@@ -1132,6 +1134,7 @@ test('parseInspectReportJson sanitizes untrusted fields, bounds buildInfo and dr
     warnings: [{ level: 'warn', message: 'warn\u001b[31m foo@example.com' }],
   };
   const parsed = parseInspectReportJson(JSON.stringify(raw), { source: '/reports/baseline.json' });
+  assert.equal(parsed.schemaVersion, 1, 'legacy reports without schemaVersion normalize to schemaVersion 1');
   assert.equal(parsed.source, '/reports/baseline.json');
   assert.equal('extractedDir' in parsed, false);
   assert.equal(({} as { polluted?: unknown }).polluted, undefined);
@@ -1267,6 +1270,7 @@ test('appimage inspect and diff reports conform to published JSON Schema contrac
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freebuff-schema-appimage-'));
   const dirA = makeExtractedDir(root, { name: '@codebuff/freebuff-desktop', version: '1.1.1', main: 'electron/main.cjs' });
   const reportA = await inspectAppDir(dirA);
+  assert.equal(reportA.schemaVersion, 1);
   assert.deepEqual(validateAgainstSchema(reportA, inspectSchema), []);
 
   const badDir = makeExtractedDir(path.join(root, 'bad'));
@@ -1289,10 +1293,12 @@ test('appimage inspect and diff reports conform to published JSON Schema contrac
   const reportPath = path.join(root, 'baseline.json');
   fs.writeFileSync(reportPath, JSON.stringify(reportA));
   const parsed = parseInspectReportJson(fs.readFileSync(reportPath, 'utf8'));
+  assert.equal(parsed.schemaVersion, 1);
   assert.deepEqual(validateAgainstSchema(parsed, inspectSchema), []);
 
   const sameDiff = await diffAppImages(reportPath, dirA);
   assert.equal(sameDiff.changed, false);
+  assert.equal(sameDiff.schemaVersion, 1);
   assert.deepEqual(validateAgainstSchema(sameDiff, diffSchema), []);
 
   const dirB = makeExtractedDir(path.join(root, 'changed'), { name: '@codebuff/freebuff-desktop', version: '2.2.2', main: 'electron/main.cjs' });
@@ -1308,6 +1314,17 @@ test('appimage inspect and diff reports conform to published JSON Schema contrac
 
   // Negative samples: inspect schema rejects malformed or out-of-contract reports.
   assert.ok(validateAgainstSchema({ ...reportA, extra: true }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, schemaVersion: 2 }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, schemaVersion: '1' }, inspectSchema).length > 0);
+  assert.ok(
+    validateAgainstSchema(
+      (() => {
+        const { schemaVersion: _dropped, ...withoutVersion } = reportA;
+        return withoutVersion;
+      })(),
+      inspectSchema,
+    ).length > 0,
+  );
   assert.ok(validateAgainstSchema({ ...reportA, constructor: 'x' }, inspectSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...reportA, toString: 'x' }, inspectSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...reportA, ['__proto__']: true }, inspectSchema).length > 0);
@@ -1323,6 +1340,16 @@ test('appimage inspect and diff reports conform to published JSON Schema contrac
 
   // Negative samples: diff schema rejects malformed or out-of-contract reports.
   assert.ok(validateAgainstSchema({ ...changedDiff, extra: true }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, schemaVersion: 2 }, diffSchema).length > 0);
+  assert.ok(
+    validateAgainstSchema(
+      (() => {
+        const { schemaVersion: _dropped, ...withoutVersion } = changedDiff;
+        return withoutVersion;
+      })(),
+      diffSchema,
+    ).length > 0,
+  );
   assert.ok(validateAgainstSchema({ ...changedDiff, constructor: 'x' }, diffSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...changedDiff, ['__proto__']: true }, diffSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...changedDiff, before: { ...changedDiff.before, toString: 'x' } }, diffSchema).length > 0);

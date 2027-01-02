@@ -172,7 +172,8 @@ JSON report contracts are published as JSON Schema draft 2020-12 documents with
 `additionalProperties: false`: [verify-release.schema.json](verify-release.schema.json) for
 `verify:release --json`, [doctor.schema.json](doctor.schema.json) for `doctor --json`,
 [appimage-inspect.schema.json](appimage-inspect.schema.json) for `appimage inspect --json`, and
-[appimage-diff.schema.json](appimage-diff.schema.json) for `appimage diff --json`. Dependency-free
+[appimage-diff.schema.json](appimage-diff.schema.json) for `appimage diff --json`. All four
+reports emit `schemaVersion: 1` (`const 1` in each schema). Dependency-free
 tests validate emitted pass/fail/warn/skip/probe, inspect, and diff reports (including saved-report
 round-trips) and reject malformed negative samples (`test/release-check.test.ts`,
 `test/doctor.test.ts`, `test/cli.test.ts`, `test/appimage.test.ts`). The `docs.schemas` static check

@@ -5,8 +5,12 @@
   "description": "JSON Schema contract for reports emitted by `freebuff-bridge appimage inspect --json` (live and saved-report round-trip).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["ok", "kind", "source", "identity", "hashes", "sizes", "markers", "resources", "warnings"],
+  "required": ["schemaVersion", "ok", "kind", "source", "identity", "hashes", "sizes", "markers", "resources", "warnings"],
   "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Report format version."
+    },
     "ok": {
       "type": "boolean",
       "description": "True when no warning has level error."

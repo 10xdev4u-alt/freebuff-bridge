@@ -5,8 +5,12 @@
   "description": "JSON Schema contract for reports emitted by `freebuff-bridge appimage diff --json`.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["ok", "kind", "before", "after", "changed", "changes", "notes", "warnings"],
+  "required": ["schemaVersion", "ok", "kind", "before", "after", "changed", "changes", "notes", "warnings"],
   "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Report format version."
+    },
     "ok": {
       "type": "boolean",
       "description": "True only when both inspections are ok."

@@ -22,6 +22,7 @@ export interface DoctorCheck {
 }
 
 export interface DoctorReport {
+  schemaVersion: 1;
   ok: boolean;
   bridge: { name: string; version: string };
   node: string;
@@ -173,6 +174,7 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorRepo
 
   const envRoots = env.FREEBUFF_BRIDGE_ALLOWED_ROOTS?.split(path.delimiter).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
   return {
+    schemaVersion: 1,
     ok: summary.fail === 0,
     bridge: { name: BRIDGE_NAME, version: VERSION },
     node: process.version,

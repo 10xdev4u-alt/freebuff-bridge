@@ -60,6 +60,7 @@ export interface AppImageFileInfo {
 }
 
 export interface AppImageInspectReport {
+  schemaVersion: 1;
   ok: boolean;
   kind: 'appimage' | 'appdir';
   source: string;
@@ -412,6 +413,7 @@ export async function inspectAppDir(inputDir: string, options: { source?: string
   }
 
   return {
+    schemaVersion: 1,
     ok: !warnings.some((warning) => warning.level === 'error'),
     kind: options.kind ?? 'appdir',
     source: sanitizeField(options.source ?? path.resolve(inputDir), 500),
@@ -781,6 +783,7 @@ export interface AppImageDiffSide {
 }
 
 export interface AppImageDiffReport {
+  schemaVersion: 1;
   ok: boolean;
   kind: 'appimage_diff';
   before: AppImageDiffSide;
@@ -929,6 +932,7 @@ export function diffAppImageReports(before: AppImageInspectReport, after: AppIma
   ];
 
   return {
+    schemaVersion: 1,
     ok: before.ok && after.ok,
     kind: 'appimage_diff',
     before: diffSide(before),
@@ -1045,6 +1049,9 @@ export function parseInspectReportJson(text: string, options: { source?: string 
     throw new BridgeError('invalid_input', 'Invalid inspection report JSON');
   }
   const root = reportRecord(parsed, 'root');
+  if (root.schemaVersion !== undefined && root.schemaVersion !== 1) {
+    throw new BridgeError('invalid_input', 'Invalid inspection report: schemaVersion must be 1');
+  }
   const kind = root.kind;
   if (kind !== 'appimage' && kind !== 'appdir') throw new BridgeError('invalid_input', 'Invalid inspection report: kind must be "appimage" or "appdir"');
   if (typeof root.ok !== 'boolean') throw new BridgeError('invalid_input', 'Invalid inspection report: ok must be a boolean');
@@ -1157,6 +1164,7 @@ export function parseInspectReportJson(text: string, options: { source?: string 
   const ok = root.ok && !warnings.some((warning) => warning.level === 'error');
 
   return {
+    schemaVersion: 1,
     ok,
     kind,
     source,
