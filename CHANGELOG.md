@@ -58,7 +58,7 @@ unchanged.
   typecheck/build clean.
 - `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
   (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks** (22 static, 3 commands,
-  4 pack, 4 AppImage); 50 markdown files link-checked; pack `freebuff-bridge-0.13.0.tgz` 62 files
+  4 pack, 4 AppImage); 52 markdown files link-checked; pack `freebuff-bridge-0.13.0.tgz` 62 files
   (~148 KB packed, ~671 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
   unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI

@@ -74,8 +74,8 @@ node dist/cli.js doctor
   clean.
 - **`npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks**
-  (22 static, 3 commands, 4 pack, 4 AppImage); 50 markdown files link-checked; pack
-  `freebuff-bridge-0.13.0.tgz`: **62 files**, 148,023 bytes packed (671,264 bytes
+  (22 static, 3 commands, 4 pack, 4 AppImage); 52 markdown files link-checked; pack
+  `freebuff-bridge-0.13.0.tgz`: **62 files**, 148,028 bytes packed (671,264 bytes
   unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 `2cc970a4…455884` unchanged, no temp
   leftovers.
 - **Hosted CI:** PR #193 `9783499` (CI `53248675545`) Node 22/24/26 green; merged dev `3d9c8ca`

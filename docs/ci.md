@@ -547,8 +547,8 @@ blocked:
   → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33 pass / 0
   fail** (22 static, 3 commands, 4 pack, 4 AppImage); tests **136/136** (release-check 11,
   audit-conformance 3, audit-fuzz 2, AppImage 24, markdown-fuzz 2, bridge 12, report-fuzz 3,
-  examples 3, plus remaining suites); 50 markdown files link-checked; pack
-  `freebuff-bridge-0.13.0.tgz` 62 files (148,023 B packed, 671,264 B
+  examples 3, plus remaining suites); 52 markdown files link-checked; pack
+  `freebuff-bridge-0.13.0.tgz` 62 files (148,028 B packed, 671,264 B
   unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
   `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
