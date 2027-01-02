@@ -87,10 +87,15 @@ node dist/cli.js doctor
   release-check, 138/138 tests, 23/23 static/52 md, JSON 23/23, pack 62 files
   151,487 B/688,343 B at PR #205 head; `docs.schemas` logic, failure messages, truncation and 10
   negative cases verified, no false positives). Independent DeepSeek
-  (`freepi/deepseek-v4.1-flash`) review attempts on PR #204 and PR #205 failed HTTP 429 rate
-  limits (retry after 2027-01-02 06:22:57 UTC / 06:33:25 UTC) — **no DeepSeek verdict claimed**.
-  Capy paired-device delegation still timed out — no Capy verdict claimed. CodeRabbit skips PRs
-  to `dev` by config; release-PR review/triage is recorded on the release PR. Verification record:
+  (`freepi/deepseek-v4.1-flash`) review attempts on PR #204, PR #205, PR #207 and PR #210 failed
+  HTTP 429 rate limits — **no DeepSeek verdict claimed for v0.14.0**. Pi also **APPROVE**d PR #207
+  (release prep: all version surfaces 0.14.0, 19/19 targeted, 138/138 tests, 23/23 static/54 md,
+  JSON 23/23, pack 62/152,237/691,840 at PR #207 head, README pending-tag honest) and PR #210
+  (review fix: both CodeRabbit doc findings fixed, 12/12 release-check, 138/138 tests, 23/23
+  static/54 md, JSON 23/23, pack 62/152,360/692,256 at PR #210 head). Capy paired-device
+  delegation still timed out — no Capy verdict claimed. CodeRabbit approved release PR #208 with
+  2 minor/low-value doc findings, both fixed in #209/PR #210; re-review on fix head `c536d06` was
+  rate-limited (neutral). Verification record:
   [docs/verification/v0.14.0-mcp-output-schemas.md](../docs/verification/v0.14.0-mcp-output-schemas.md).
 
 ## Release PR #208 review resolution (2027-01-02)
@@ -103,6 +108,40 @@ gate wording claimed pending `main` push CI/CodeQL results as "(0 results)" befo
 no code/schema/emitted change; total tests remain 138; pack remeasured to 152,360 B packed
 / 692,256 B unpacked (PR #207 head 152,237 B / 691,840 B scoped historically).
 Pi fix review requested on PR #210; verdict recorded on #210.
+
+## Release record and post-release independent verification (2027-01-02)
+
+- **Tag/release:** annotated tag `v0.14.0` (`e9bf6ea1ffb500079a21732a02b94272787f0a5f`) peels to
+  release commit `455adee487c9c6ac2e88cab714640810a97cf1a5` (`Merge pull request #208 from
+  10xdev4u-alt/dev`); GitHub Release **v0.14.0 — MCP output schemas + release-gate schema
+  contract check** is latest, non-draft and non-prerelease (published 2027-01-02T07:13:35Z).
+- **`main` push CI/CodeQL:** CI `53264576988` (Node 22/24/26) success; CodeQL `53264576905`
+  success, analysis `2529845797` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `455adee`; dev push CI `53264877636`
+  success, CodeQL `53264877564` success (analysis `2529853180` **0 results**); milestone #16
+  closed (4 closed / 0 open); 0 open issues/PRs; release comments posted on #206 and #208.
+- **Release PR #208 review resolution:** CodeRabbit's 2 minor/low-value doc findings (historical
+  `[0.13.0]` unpacked size drift to `~692 KB`; premature "(0 results)" wording for pending main
+  push checks) were fixed in #209/PR #210 (restored `~672 KB`; reworded to record results on the
+  release PR before tagging; docs-only; total tests remain 138; pack remeasured to 152,360 B
+  packed / 692,256 B unpacked). Re-review on fix head `c536d06` was rate-limited (neutral); the
+  approval had no blocking findings and both findings were verified fixed. This docs-only
+  post-release PR updates README status from pending-tag to released now that tag/release exist.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.14.0 in a clean `/tmp`
+  clone — **APPROVE**: tag object `e9bf6ea1ffb500079a21732a02b94272787f0a5f` peels to
+  `455adee487c9c6ac2e88cab714640810a97cf1a5`, `main`/`dev` both at `455adee`, GitHub Release
+  latest/non-draft/non-prerelease (published 2027-01-02T07:13:35Z); `npm ci`, build/typecheck
+  clean, **138/138 tests**, **19/19 targeted**, **23/23 static** (54 markdown links,
+  `docs.schemas` 4 contracts), JSON `--json --skip-commands` report `schemaVersion: 1`,
+  `ok: true`, version `0.14.0`, 23 checks with no preamble; full JSON `--appimage` gate
+  **34/34** (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers); pack
+  `freebuff-bridge-0.14.0.tgz` **62 files**, **152,360 B packed / 692,256 B unpacked** (tagged
+  artifact); docs consistent and tagged artifacts unchanged. At the tag, README still read
+  "release pending tag (prepared 2027-01-02)" as expected; this post-release docs-only PR updates
+  README status to released now that tag/release exist. Post-release docs head remeasured pack:
+  62 files, 152,433 B packed / 693,132 B unpacked.
+- Details: [docs/verification/v0.14.0-mcp-output-schemas.md](../docs/verification/v0.14.0-mcp-output-schemas.md).
 
 ## Known limits
 

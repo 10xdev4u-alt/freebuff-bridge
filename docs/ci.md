@@ -626,7 +626,21 @@ blocked:
   (restored to `~672 KB`, exact 671,939 B) and v0.14.0 gate wording claimed pending `main` push
   CI/CodeQL "(0 results)" before tagging (reworded). Fixed in #209/PR #210; docs-only, no
   code/schema/emitted change, total tests remain 138, pack remeasured (PR #207 head 152,237 B /
-  691,840 B scoped). Pi fix review requested on PR #210; verdict recorded on #210. Re-review status recorded on #208.
+  691,840 B scoped). Pi (beam) **APPROVE** PR #210 (both findings fixed, 12/12 release-check,
+  138/138 tests, 23/23 static/54 md, JSON 23/23, pack 62/152,360/692,256); DeepSeek review
+  attempt for #210 failed HTTP 429 (no verdict claimed). Re-review on #208 rate-limited neutral.
+- **Release record:** annotated tag `v0.14.0` (`e9bf6ea1…`) → `455adee`; GitHub Release latest
+  published 2027-01-02T07:13:35Z; `main` push CI `53264576988` + CodeQL `53264576905` green,
+  analysis `2529845797` 0 results, 0 open alerts; `dev` synced to `main` (`455adee`; dev push CI
+  `53264877636` + CodeQL `53264877564`, analysis `2529853180` 0 results); milestone #16 closed;
+  0 open issues/PRs. Release PR #208 review fixes in #209/PR #210 (historical [0.13.0] ~672 KB
+  restored; pending main-push "(0 results)" wording removed; pack remeasured 152,360 B / 692,256 B);
+  re-review rate-limited neutral. Post-release Pi clean-room verification in a fresh `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS, build/typecheck clean, 138/138 tests, 19/19
+  targeted, 23/23 static (54 markdown links, docs.schemas 4 contracts), JSON 23/23 schemaVersion 1
+  ok true version 0.14.0, full JSON `--appimage` 34/34 (SHA unchanged, no temp leftovers), pack
+  62 files 152,360 B / 692,256 B at tag v0.14.0 matching docs, tagged artifacts unchanged. Post-release docs head remeasured pack:
+  62 files, 152,433 B packed / 693,132 B unpacked.
 - **Pi + DeepSeek review attempts:** Pi (beam) **APPROVE** PRs #204 and #205 (output schemas match
   emitted `structuredContent` across all six tools/scenarios, no behavior change; `docs.schemas`
   failure cases/file+reason/truncation/10 negative cases verified, no false positives; 7/7 MCP &
