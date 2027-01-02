@@ -120,18 +120,22 @@ version/doc drift and package problems before a release PR:
    that mentions `v<version>`, and be linked from `README.md` as
    `docs/verification/<file>` (missing/empty/wrong-heading/multiple/unlinked records fail with
    file + reason; pass detail names the record and README link).
-4. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
+4. **Documented gate counts** — `docs.gate_counts` checks that `docs/ci.md` matches the actual
+   static check count (`Static checks now total **N**`) and full gate count (`full gate is **M**
+   checks.`, static + 3 commands + 4 pack + 4 AppImage); missing sentences or stale numbers fail
+   with documented vs actual counts.
+5. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
    `SECURITY.md`, `docs/**/*.md`, and `examples/**/*.md`; ignores `http(s)`/`mailto`/anchors and
    fails on missing local targets; inline destinations support `<angle brackets with spaces>` and
    balanced parentheses, plus reference definitions.
-5. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
+6. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
    `npm run build`, then `npm pack --dry-run --json` content checks (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
    `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no `src/`/`test/`/`node_modules`;
    pack version matches).
-6. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
+7. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
    `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
-7. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
+8. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
    - `ci.action_pins` — every external `uses:` action must be pinned to a full 40-hex lowercase
      commit SHA with a version comment (`# vX.Y.Z`; local `./` actions allowed; `docker://`
      actions must be digest-pinned); `ci.workflow_triggers` rejects `pull_request_target` in
@@ -156,8 +160,8 @@ and Dependabot configs, asserting no throws, deterministic results and fail-clos
 `test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
 permission, unsupported-construct, pin/trigger and Dependabot rules.
 
-Static checks now total **24**; with default gate commands, pack checks and AppImage checks the
-full gate is **35** checks.
+Static checks now total **25**; with default gate commands, pack checks and AppImage checks the
+full gate is **36** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:

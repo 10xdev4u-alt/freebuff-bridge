@@ -8,6 +8,13 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ### Added
 
+- **Documented gate counts check in `verify:release`** (`#214`): new `docs.gate_counts` static
+  check compares `docs/ci.md`'s documented static and full gate counts against the actual check
+  totals (static includes `docs.gate_counts` itself; full = static + 3 commands + 4 pack + 4
+  AppImage); missing count sentences or stale numbers fail with documented vs actual counts.
+  Static checks 24 → **25**; full gate 35 → **36**. Release-check suite 13 → **14**, total tests
+  139 → **140**. Docs: `docs/ci.md` release verification section (new item 4, renumbered items,
+  counts); no runtime/emitted behavior change.
 - **Verification-record check in `verify:release`** (`#213`): new `docs.verification` static check
   requires exactly one `docs/verification/v<version>-*.md` file for the current version, non-empty
   with a leading Markdown `#` heading mentioning `v<version>`, linked from `README.md` as

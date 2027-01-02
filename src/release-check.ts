@@ -471,6 +471,24 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
       : `${dependabotFile}: version 2, npm + github-actions entries target dev`,
   );
 
+  // Documented gate counts in docs/ci.md must match actual static + full gate totals.
+  const staticTotal = checks.length + 1;
+  const fullGateTotal = staticTotal + 3 + 4 + 4;
+  const ciDoc = readText(path.join(root, 'docs', 'ci.md')) ?? '';
+  const staticCountMatch = /Static checks now total \*\*(\d+)\*\*/.exec(ciDoc);
+  const fullGateMatch = /full gate is \*\*(\d+)\*\* checks\./.exec(ciDoc);
+  let gateCountsOk = false;
+  let gateCountsDetail = '';
+  if (!staticCountMatch || !fullGateMatch) {
+    gateCountsDetail = `docs/ci.md missing documented count sentence (expected Static checks now total **${staticTotal}** and full gate is **${fullGateTotal}** checks.)`;
+  } else if (Number(staticCountMatch[1]) !== staticTotal || Number(fullGateMatch[1]) !== fullGateTotal) {
+    gateCountsDetail = `docs/ci.md documents ${staticCountMatch[1]} static / ${fullGateMatch[1]} full; actual ${staticTotal} static / ${fullGateTotal} full`;
+  } else {
+    gateCountsOk = true;
+    gateCountsDetail = `documented gate counts match: ${staticTotal} static / ${fullGateTotal} full`;
+  }
+  add('docs.gate_counts', gateCountsOk, gateCountsDetail);
+
   return checks;
 }
 
