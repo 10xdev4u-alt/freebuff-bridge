@@ -64,9 +64,10 @@ node dist/cli.js doctor
 - **Hosted CI:** PR #182 `746dbe2` (CI `53129067506`) Node 22/24/26 green; merged dev `6a65142`
   (CI `53150682003`, CodeQL `53150682064`; analysis `2526839582` **0 results**, 0 open alerts).
   PR #183 `5458836` (CI `53150807927`) green; merged dev `0a776c0` (CI `53152878113`, CodeQL
-  `53152878171`; analysis `2526896143` **0 results**, 0 open alerts). Release-prep PR and release
-  PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs (0 results) recorded on the
-  release PR before tagging.
+  `53152878171`; analysis `2526896143` **0 results**, 0 open alerts). Release-prep PR #185 and
+  release-PR review-fix PR #188 gated the final dev head; release PR #186 merged as `4e16ca6`,
+  `main` push CI `53162249227` + CodeQL `53162249210` green (analysis `2527144677` **0 results**,
+  0 open alerts) before tagging `v0.12.0`.
 - **Reviews (honest):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` actively reviewed PR #182 (**APPROVE**:
   typecheck, 13/13 targeted, 133/133 tests, 22/22 static, tag/directive detection wired at
@@ -80,6 +81,37 @@ node dist/cli.js doctor
   gates with **APPROVE**; Codex beam provider attempt failed HTTP 400 `request_rejected` (no
   Codex verdict claimed). Verification record:
   [docs/verification/v0.12.0-yaml-tags-json-schema.md](../docs/verification/v0.12.0-yaml-tags-json-schema.md).
+
+## Release record and post-release independent verification (2027-01-01)
+
+- **Tag/release:** annotated tag `v0.12.0` (`c887b108…`) peels to release commit
+  `4e16ca6a72a62eb92ebe36c8996c917d4bfd7e2c` (`Merge pull request #186 from 10xdev4u-alt/dev`);
+  GitHub Release **v0.12.0 — Explicit YAML tags/directives + JSON schema contract** is latest,
+  non-draft and non-prerelease (published 2027-01-01T16:00:41Z).
+- **`main` push CI/CodeQL:** CI `53162249227` (Node 22/24/26) success; CodeQL `53162249210`
+  success, analysis `2527144677` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `4e16ca6`; dev push CI `53162804772`
+  success, CodeQL `53162804778` success (analysis `2527157921` **0 results**); milestone #14
+  closed (4 closed / 0 open); 0 open issues/PRs; release comments posted on #184 and #186.
+- **Release PR #186 review resolution:** CodeRabbit's 2 minor findings were fixed in #187/PR #188
+  (mapping separator + README pending-tag wording; pack sizes remeasured to 146,586 B packed /
+  664,992 B unpacked). Re-review on the fix head was rate-limited, so the stale `CHANGES_REQUESTED`
+  review was dismissed with recorded justification after fixes, regression tests, full JSON gate
+  (33/33), 134/134 tests and dev push CI/CodeQL were verified. This docs-only post-release PR
+  updates README status from pending-tag to released now that tag/release exist.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.12.0 in a clean `/tmp`
+  clone — **APPROVE**: tag object `c887b1080111…` peels to `4e16ca6a72a62eb92ebe36c8996c917d4bfd7e2c`,
+  `main`/`dev` both at `4e16ca6`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-01T16:00:41Z); `npm ci`, typecheck clean, **134/134 tests**, **14/14 targeted**,
+  **22/22 static** (50 markdown links), JSON `--json --skip-commands` report `schemaVersion: 1`,
+  `ok: true`, version `0.12.0`, 22 checks with no preamble; full JSON `--appimage` gate **33/33**
+  (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers); pack `freebuff-bridge-0.12.0.tgz`
+  **62 files**, **146,586 B packed / 664,992 B unpacked** (tagged artifact); docs consistent and
+  tagged artifacts unchanged. At the tag, README still read "release pending tag (prepared
+  2027-01-01)" as expected; this post-release docs-only PR updates README status to released now
+  that tag/release exist. Post-release docs head remeasured pack: 62 files, 146,718 B packed / 665,834 B unpacked.
+- Details: [docs/verification/v0.12.0-yaml-tags-json-schema.md](../docs/verification/v0.12.0-yaml-tags-json-schema.md).
 
 ## Known limits
 

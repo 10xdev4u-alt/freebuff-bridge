@@ -512,6 +512,18 @@ blocked:
   with regression tests; Pi reviewed; DeepSeek (`freepi/deepseek-v4.1-flash`) independently
   reproduced PR #185 gates incl. full AppImage 33/33 with APPROVE; Codex beam attempt failed HTTP
   400 `request_rejected` (no verdict). Hosted checks/dev push recorded on release PR #186.
+- **Release record:** annotated tag `v0.12.0` (`c887b108…`) → `4e16ca6`; GitHub Release latest
+  published 2027-01-01T16:00:41Z; `main` push CI `53162249227` + CodeQL `53162249210` green,
+  analysis `2527144677` 0 results, 0 open alerts; `dev` synced to `main` (`4e16ca6`; dev push CI
+  `53162804772` + CodeQL `53162804778`, analysis `2527157921` 0 results); milestone #14 closed;
+  0 open issues/PRs. Release PR #186 review fixes in #187/PR #188 (mapping separator + README
+  pending-tag wording; pack remeasured 146,586 B / 664,992 B); stale rate-limited CodeRabbit
+  review dismissed with recorded justification. Post-release Pi clean-room verification of tagged
+  v0.12.0: Post-release Pi clean-room verification in a fresh `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS, typecheck clean, 134/134 tests, 14/14 targeted,
+  22/22 static (50 markdown links), JSON 22/22 schemaVersion 1 ok true version 0.12.0, full JSON
+  `--appimage` 33/33 (SHA-256 unchanged, no temp leftovers), pack 62 files 146,586 B / 664,992 B
+  at tag v0.12.0 matching docs, tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #182 (APPROVE: typecheck, 13/13
   targeted, 133/133 tests, 22/22 static, tag/directive detection at block+flow boundaries, decoys
