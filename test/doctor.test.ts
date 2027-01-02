@@ -172,6 +172,7 @@ test('doctor --json report conforms to docs/doctor.schema.json contract', async 
     cwd: workspace,
   });
   assert.equal(healthy.ok, true);
+  assert.equal(healthy.schemaVersion, 1);
   assert.equal(healthy.flags.allowedRoots, 2);
   assert.deepEqual(validateAgainstSchema(healthy, schema), []);
 
@@ -212,6 +213,17 @@ test('doctor --json report conforms to docs/doctor.schema.json contract', async 
 
   // Negative samples: malformed or out-of-contract reports must fail validation.
   assert.ok(validateAgainstSchema({ ...healthy, extra: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, schemaVersion: 2 }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, schemaVersion: '1' }, schema).length > 0);
+  assert.ok(
+    validateAgainstSchema(
+      (() => {
+        const { schemaVersion: _dropped, ...withoutVersion } = healthy;
+        return withoutVersion;
+      })(),
+      schema,
+    ).length > 0,
+  );
   assert.ok(validateAgainstSchema({ ...healthy, constructor: 'x' }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...healthy, toString: 'x' }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...healthy, ['__proto__']: true }, schema).length > 0);

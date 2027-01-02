@@ -6,6 +6,17 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Added
+
+- **Versioned JSON report contracts** (`#224`): `doctor --json`, `appimage inspect --json` and
+  `appimage diff --json` reports now start with `schemaVersion: 1` (const in
+  `docs/doctor.schema.json`, `docs/appimage-inspect.schema.json`,
+  `docs/appimage-diff.schema.json`). `parseInspectReportJson` accepts saved reports with or without
+  `schemaVersion` (present value must be `1`; legacy reports normalize to `1`) and rejects other
+  values with `invalid_input`. Tests assert schemaVersion on emitted/live/saved/diff reports and
+  cover missing/wrong schemaVersion negative samples; docs/cli.md, docs/appimage.md updated; no
+  other fields or behavior changed. Total tests remain **140**.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.15.0** (`#222`): a fresh Pi subagent on

@@ -5,8 +5,12 @@
   "description": "JSON Schema contract for reports emitted by `freebuff-bridge doctor --json`.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["ok", "bridge", "node", "platform", "workspace", "flags", "checks", "summary"],
+  "required": ["schemaVersion", "ok", "bridge", "node", "platform", "workspace", "flags", "checks", "summary"],
   "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Report format version."
+    },
     "ok": {
       "type": "boolean",
       "description": "True when no check has status fail."

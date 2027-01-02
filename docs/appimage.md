@@ -110,9 +110,11 @@ result: OK
 
 Use `--json` for machine-readable output. Exact hashes for 0.0.213 and the architecture behind these
 markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md). The
-report contract is published as [appimage-inspect.schema.json](appimage-inspect.schema.json) (JSON
-Schema draft 2020-12, `additionalProperties: false`); `test/appimage.test.ts` validates live and
-saved-report round-trip reports and malformed negative samples against it.
+report starts with `schemaVersion: 1` and its contract is published as
+[appimage-inspect.schema.json](appimage-inspect.schema.json) (JSON Schema draft 2020-12,
+`schemaVersion` const `1`, `additionalProperties: false`); `test/appimage.test.ts` validates live
+and saved-report round-trip reports (legacy saved reports without `schemaVersion` normalize to 1)
+and malformed negative samples against it.
 
 ### Markdown summaries (`inspect --markdown`)
 
@@ -197,11 +199,12 @@ result: CHANGED
 
 `--json` returns a report (contract:
 [appimage-diff.schema.json](appimage-diff.schema.json), JSON Schema draft 2020-12,
-`additionalProperties: false`; `test/appimage.test.ts` validates unchanged, changed, mixed-kind
-and failed reports plus negative samples against it):
+`schemaVersion` const `1`, `additionalProperties: false`; `test/appimage.test.ts` validates
+unchanged, changed, mixed-kind and failed reports plus negative samples against it):
 
 | Field | Meaning |
 | --- | --- |
+| `schemaVersion` | Always `1`. |
 | `ok` | `true` only when **both** inspections are `ok` (`error` warnings make it `false`). |
 | `kind` | Always `appimage_diff`. |
 | `before` / `after` | `source` (sanitized path), `kind`, `ok`, and `identity` for each side. |
