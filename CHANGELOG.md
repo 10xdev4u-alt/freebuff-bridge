@@ -52,6 +52,14 @@ unchanged.
   post-release addendum recorded in verification record, `docs/ci.md`, release notes, TEAM and
   README (released status now that tag exists).
 
+### Fixed
+
+- **v0.14.0 release PR review fixes** (`#209`, PR #210): restored the historical v0.13.0
+  Verification unpacked pack size to `~672 KB` (exact 671,939 B at tag `v0.13.0`; had drifted to
+  `~692 KB`) and reworded v0.14.0 release-gate notes so pending `main` push CI/CodeQL results are
+  not claimed before tagging. Docs-only; no code/schema/emitted change; total tests remain 138;
+  pack sizes refreshed.
+
 ### Verification
 
 - **138 automated tests** at release (release-check 12, audit-conformance 3, audit-fuzz 2,
@@ -147,7 +155,7 @@ unchanged.
 - `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
   (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks** (22 static, 3 commands,
   4 pack, 4 AppImage); 52 markdown files link-checked; pack `freebuff-bridge-0.13.0.tgz` 62 files
-  (~148 KB packed, ~692 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  (~148 KB packed, ~672 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
   unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
   `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis

@@ -69,15 +69,16 @@ node dist/cli.js doctor
 - **`npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`:**
   exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.14.0`), **34/34 checks**
   (23 static incl. `docs.schemas`, 3 commands, 4 pack, 4 AppImage); 54 markdown files
-  link-checked; pack `freebuff-bridge-0.14.0.tgz`: **62 files**, 152,237 bytes packed
-  (691,840 bytes unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
-  `2cc970a4…455884` unchanged, no temp leftovers.
+  link-checked; pack `freebuff-bridge-0.14.0.tgz`: **62 files**, 152,360 bytes packed
+  (692,256 bytes unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  `2cc970a4…455884` unchanged, no temp leftovers. (PR #207 head `5ce5349` measured 152,237 B /
+  691,840 B before the #210 review-fix remeasurement.)
 - **Hosted CI:** PR #204 `4d5e7c5` (CI `53258989291`) Node 22/24/26 green; merged dev `6de14b7`
   (CI `53259618589`, CodeQL `53259618590`; analysis `2529713803` **0 results**, 0 open alerts).
   PR #205 `b85debf` (CI `53260161667`) green; merged dev `b0f053b` (CI `53260673138`, CodeQL
-  `53260673124`; analysis `2529742432` **0 results**, 0 open alerts). Release-prep PR and release
-  PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs (0 results) recorded on
-  the release PR before tagging.
+  `53260673124`; analysis `2529742432` **0 results**, 0 open alerts). Release-prep PR #207 and
+  release PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs and results are
+  recorded on the release PR before tagging `v0.14.0`.
 - **Reviews (honest):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` actively reviewed PR #204 (**APPROVE**:
   outputSchema definitions match emitted `structuredContent` for all six tools and scenarios, 7/7
@@ -91,6 +92,17 @@ node dist/cli.js doctor
   Capy paired-device delegation still timed out — no Capy verdict claimed. CodeRabbit skips PRs
   to `dev` by config; release-PR review/triage is recorded on the release PR. Verification record:
   [docs/verification/v0.14.0-mcp-output-schemas.md](../docs/verification/v0.14.0-mcp-output-schemas.md).
+
+## Release PR #208 review resolution (2027-01-02)
+
+CodeRabbit reviewed release PR #208 and approved with 2 minor/low-value doc findings (both valid,
+fixed in #209/PR #210): the historical v0.13.0 Verification unpacked pack size in `CHANGELOG.md`
+had drifted to `~692 KB` (restored to `~672 KB`, exact tagged artifact 671,939 B); and v0.14.0
+gate wording claimed pending `main` push CI/CodeQL results as "(0 results)" before tagging
+(reworded to record run IDs and results on the release PR before tagging `v0.14.0`). Docs-only;
+no code/schema/emitted change; total tests remain 138; pack remeasured to 152,360 B packed
+/ 692,256 B unpacked (PR #207 head 152,237 B / 691,840 B scoped historically).
+Pi fix review requested on PR #210; verdict recorded on #210.
 
 ## Known limits
 

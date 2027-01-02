@@ -605,8 +605,9 @@ blocked:
   fail** (23 static incl. `docs.schemas`, 3 commands, 4 pack, 4 AppImage); tests **138/138**
   (release-check 12, audit-conformance 3, audit-fuzz 2, AppImage 24, markdown-fuzz 2, MCP 7,
   bridge 12, report-fuzz 3, examples 3, plus remaining suites); 54 markdown files link-checked;
-  pack `freebuff-bridge-0.14.0.tgz` 62 files (152,237 B packed, 691,840 B
-  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+  pack `freebuff-bridge-0.14.0.tgz` 62 files (152,360 B packed, 692,256 B
+  unpacked; PR #207 head `5ce5349` measured 152,237 B / 691,840 B before the #210 fix
+  remeasurement); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #204 head `4d5e7c5` (CI
   `53258989291`), dev push `6de14b7` (CI `53259618589`, CodeQL `53259618590`; analysis
   `2529713803` 0 results), PR #205 head `b85debf` (CI `53260161667`) and dev push `b0f053b` (CI
@@ -620,6 +621,12 @@ blocked:
   exist, parse, be draft 2020-12 object schemas with matching repo `$id`, non-empty
   `title`/`description`, `additionalProperties: false`, non-empty `properties`, and required
   entries declared in `properties`; 10 negative fixture cases tested. Static 23 / full 34.
+- **Release PR #208 review fixes:** CodeRabbit approved with 2 minor/low-value doc findings (both
+  valid) — historical v0.13.0 unpacked pack size in `CHANGELOG.md` had drifted to `~692 KB`
+  (restored to `~672 KB`, exact 671,939 B) and v0.14.0 gate wording claimed pending `main` push
+  CI/CodeQL "(0 results)" before tagging (reworded). Fixed in #209/PR #210; docs-only, no
+  code/schema/emitted change, total tests remain 138, pack remeasured (PR #207 head 152,237 B /
+  691,840 B scoped). Pi fix review requested on PR #210; verdict recorded on #210. Re-review status recorded on #208.
 - **Pi + DeepSeek review attempts:** Pi (beam) **APPROVE** PRs #204 and #205 (output schemas match
   emitted `structuredContent` across all six tools/scenarios, no behavior change; `docs.schemas`
   failure cases/file+reason/truncation/10 negative cases verified, no false positives; 7/7 MCP &
