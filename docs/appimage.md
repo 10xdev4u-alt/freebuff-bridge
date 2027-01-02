@@ -281,7 +281,7 @@ rendered text stays literal:
   values are already redacted by `redactString`.
 - **`@` / mailto:** every `@` becomes `&#64;<wbr>` — an entity plus a static word-break element —
   so GFM's email autolink rule cannot turn identity cells such as
-  `@codebuff/freebuff-desktop@0.13.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
+  `@codebuff/freebuff-desktop@0.14.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
   rendered text still shows `@`.
 - **Whitespace/escapes in change values:** strings are double-quoted and encoded injectively:
   space → visible open-box `␣` (`&#9251;`), a literal U+2423 `␣` → `\␣`, and a literal backslash

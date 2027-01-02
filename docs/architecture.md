@@ -236,6 +236,9 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - [v0.13.0 JSON Schema contracts verification](verification/v0.13.0-json-schema-contracts.md) —
   lead + Pi active review record for the checked `doctor --json` and AppImage `inspect`/`diff`
   JSON Schema contracts and shared dependency-free contract validator.
+- [v0.14.0 MCP output schemas verification](verification/v0.14.0-mcp-output-schemas.md) —
+  lead + Pi active review record for MCP tool output schemas and the `docs.schemas` release-gate
+  check.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).
