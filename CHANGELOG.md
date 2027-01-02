@@ -18,6 +18,16 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   `docs/mcp.md` output schemas section, README MCP row; no tool input, annotation or behavior
   changes.
 
+- **Published JSON Schema contracts enforced in `verify:release`** (`#203`): new `docs.schemas`
+  static check requires `docs/verify-release.schema.json`, `docs/doctor.schema.json`,
+  `docs/appimage-inspect.schema.json` and `docs/appimage-diff.schema.json` to exist, parse as JSON,
+  and be draft 2020-12 object schemas with matching repo `$id`, non-empty `title`/`description`,
+  `additionalProperties: false`, non-empty `properties`, and non-empty `required` entries declared
+  in `properties`; failures name file + reason. Static checks 22 → **23**; full gate 33 → **34**
+  with commands/pack/AppImage. Added fixture + negative tests for `docs.schemas`; release-check
+  suite 11 → 12, total tests 137 → **138**. Docs: `docs/ci.md` release verification section and
+  counts; no emitted behavior change.
+
 ### Changed
 
 - **Post-release Pi clean-room verification of v0.13.0** (`#200`): a fresh Pi subagent on
