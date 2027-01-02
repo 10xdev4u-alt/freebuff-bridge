@@ -1192,6 +1192,16 @@ test('docs.verification requires one non-empty versioned record linked from READ
       expect: /first heading must be a '#' heading mentioning v1\.2\.3/,
     },
     {
+      name: 'heading with longer version',
+      mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-test.md', '# v1.2.31 — verification record\n\nText.'),
+      expect: /first heading must be a '#' heading mentioning v1\.2\.3/,
+    },
+    {
+      name: 'heading with prerelease suffix',
+      mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-test.md', '# v1.2.3-rc.1 — verification record\n\nText.'),
+      expect: /first heading must be a '#' heading mentioning v1\.2\.3/,
+    },
+    {
       name: 'multiple records',
       mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-extra.md', '# v1.2.3 — extra verification record'),
       expect: /multiple verification records: docs\/verification\/v1\.2\.3-extra\.md, docs\/verification\/v1\.2\.3-test\.md/,
@@ -1201,6 +1211,25 @@ test('docs.verification requires one non-empty versioned record linked from READ
       mutate: (root) => {
         const readmePath = path.join(root, 'README.md');
         fs.writeFileSync(readmePath, fs.readFileSync(readmePath, 'utf8').replace(' and [verification](docs/verification/v1.2.3-test.md)', ''));
+      },
+      expect: /v1\.2\.3-test\.md: not linked from README\.md/,
+    },
+    {
+      name: 'README plain code path is not a link',
+      mutate: (root) => {
+        const readmePath = path.join(root, 'README.md');
+        fs.writeFileSync(readmePath, fs.readFileSync(readmePath, 'utf8').replace('[verification](docs/verification/v1.2.3-test.md)', '`docs/verification/v1.2.3-test.md`'));
+      },
+      expect: /v1\.2\.3-test\.md: not linked from README\.md/,
+    },
+    {
+      name: 'README external URL containing path is not a link to the record',
+      mutate: (root) => {
+        const readmePath = path.join(root, 'README.md');
+        fs.writeFileSync(
+          readmePath,
+          fs.readFileSync(readmePath, 'utf8').replace('[verification](docs/verification/v1.2.3-test.md)', '[verification](https://example.test/docs/verification/v1.2.3-test.md)'),
+        );
       },
       expect: /v1\.2\.3-test\.md: not linked from README\.md/,
     },

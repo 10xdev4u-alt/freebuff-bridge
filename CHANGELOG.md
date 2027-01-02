@@ -47,6 +47,16 @@ bridge/MCP/ACP behavior, emitted report fields and guardrails are unchanged.
   synced, milestone #16 closed) and post-release addendum recorded in verification record,
   `docs/ci.md`, release notes, TEAM and README (released status now that tag exists).
 
+### Fixed
+
+- **v0.15.0 release PR review fixes** (`#220`, PR #221): `docs.verification` now requires the
+  complete current version token in the record heading (rejecting longer versions such as
+  `v0.15.01` and prerelease suffixes) and a Markdown link destination in `README.md` resolving to
+  the record (plain code paths and external URLs no longer pass); root/nested-style negative cases
+  added. v0.15.0 release-gate notes no longer claim pending main-push CodeQL "(0 results)" before
+  tagging; TEAM pattern formatted as inline code. Docs/tests only; no runtime/emitted change;
+  total tests remain 140; pack sizes refreshed.
+
 ### Verification
 
 - **140 automated tests** at release (release-check 14, audit-conformance 3, audit-fuzz 2,
@@ -56,14 +66,14 @@ bridge/MCP/ACP behavior, emitted report fields and guardrails are unchanged.
   (`schemaVersion: 1`, `ok: true`, version `0.15.0`), **36/36 checks** (25 static incl.
   `docs.verification`, `docs.gate_counts`, `docs.schemas` = 4 schema contracts valid, 3 commands,
   4 pack, 4 AppImage); 56 markdown files link-checked; pack `freebuff-bridge-0.15.0.tgz` 62 files
-  (~155 KB packed, ~703 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  (~155 KB packed, ~706 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
   unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #215 head `2b6ee90` (CI
   `53266945322`), dev push `785e679` (CI `53267527116`, CodeQL `53267527144`; analysis
   `2529920432` 0 results, 0 open alerts), PR #216 head `c73153a` (CI `53267926683`) and dev push
   `73133c8` (CI `53268230637`, CodeQL `53268230623`; analysis `2529939741` 0 results, 0 open
   alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
-  CodeQL run IDs (0 results) recorded on the release PR before tagging.
+  CodeQL run IDs and results are recorded on the release PR before tagging.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #215 (APPROVE: `docs.verification`
   logic handles missing/multiple/empty/whitespace/first-heading/README-link cases, multiple sorted,
