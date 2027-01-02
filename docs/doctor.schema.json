@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/10xdev4u-alt/freebuff-bridge/docs/doctor.schema.json",
+  "title": "Freebuff Bridge doctor --json report",
+  "description": "JSON Schema contract for reports emitted by `freebuff-bridge doctor --json`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ok", "bridge", "node", "platform", "workspace", "flags", "checks", "summary"],
+  "properties": {
+    "ok": {
+      "type": "boolean",
+      "description": "True when no check has status fail."
+    },
+    "bridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "node": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Node.js version string."
+    },
+    "platform": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Operating system platform."
+    },
+    "workspace": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Resolved default workspace directory."
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trustAgents", "debug"],
+      "properties": {
+        "trustAgents": { "type": "boolean" },
+        "debug": { "type": "boolean" },
+        "allowedRoots": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Count of configured allowed roots; values are never reported."
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "Checks in deterministic execution order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "detail"],
+        "properties": {
+          "name": {
+            "enum": ["node", "native_pty", "freebuff_cli", "freebuff_version", "config_dir", "workspace", "bridge"]
+          },
+          "status": {
+            "enum": ["pass", "warn", "fail", "skip"]
+          },
+          "detail": { "type": "string", "minLength": 1 },
+          "hint": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pass", "warn", "fail", "skip"],
+      "properties": {
+        "pass": { "type": "integer", "minimum": 0 },
+        "warn": { "type": "integer", "minimum": 0 },
+        "fail": { "type": "integer", "minimum": 0 },
+        "skip": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

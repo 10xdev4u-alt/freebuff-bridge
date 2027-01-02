@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.12.0` release pending tag (prepared 2027-01-01); tagged on `main` only after the release PR and main push CI/CodeQL pass. See [GitHub Releases](https://github.com/10xdev4u-alt/freebuff-bridge/releases) for the latest tagged release.** The upstream CLI
+> **Status: `v0.13.0` release pending tag (prepared 2027-01-02); tagged on `main` only after the release PR and main push CI/CodeQL pass. See [GitHub Releases](https://github.com/10xdev4u-alt/freebuff-bridge/releases) for the latest tagged release.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.12.0` is prepared for release; the latest tagged release is the one published on [GitHub Releases](https://github.com/10xdev4u-alt/freebuff-bridge/releases).
+- **`main`** — production only: verified, tagged releases. Currently `v0.13.0` is prepared for release; the latest tagged release is the one published on [GitHub Releases](https://github.com/10xdev4u-alt/freebuff-bridge/releases).
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -82,6 +82,8 @@ noise, and optional `--fail-on-change` / `--fail-on-signal` exit-3 gating for CI
 Electron or the orchestrator, reading Desktop userData/launch tokens, or
 calling Desktop `/api/*`. For untrusted files, extract in a throwaway VM/container and use `--app-dir`
 for zero execution. See [docs/appimage.md](docs/appimage.md),
+[appimage-inspect.schema.json](docs/appimage-inspect.schema.json),
+[appimage-diff.schema.json](docs/appimage-diff.schema.json),
 [docs/research/appimage-change-tracking.md](docs/research/appimage-change-tracking.md), and
 [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md).
 
@@ -113,7 +115,7 @@ Copy an example and replace placeholder paths:
 | --- | --- |
 | MCP tools | `freebuff_status`, `freebuff_run`, `freebuff_start`, `freebuff_turn`, `freebuff_cancel`, `freebuff_sessions` — progress notifications, MCP cancellation, session reuse, explicit `confirmAdmission`, structured errors. See [docs/mcp.md](docs/mcp.md). |
 | ACP methods | `initialize`, `session/new`, `session/prompt`, `session/cancel`, `session/close` — streamed `agent_message_chunk` updates; admission/retry via `session/request_permission`; `end_turn` / `cancelled` / `refusal` stop reasons; classified JSON-RPC errors. See [docs/acp.md](docs/acp.md). |
-| Doctor | Node, `node-pty`, CLI resolution, optional bounded `--version` probe, config-dir presence, workspace/git state, bridge version. See [docs/cli.md](docs/cli.md). |
+| Doctor | Node, `node-pty`, CLI resolution, optional bounded `--version` probe, config-dir presence, workspace/git state, bridge version. See [docs/cli.md](docs/cli.md) and [doctor.schema.json](docs/doctor.schema.json). |
 
 ## Non-negotiables
 
@@ -193,7 +195,10 @@ Copy an example and replace placeholder paths:
   (lead-run + Pi active and post-release clean-room reviews; hosted CI).
 - [docs/verification/v0.12.0-yaml-tags-json-schema.md](docs/verification/v0.12.0-yaml-tags-json-schema.md) —
   verification record for explicit YAML tag/directive rejection and the checked `verify:release
-  --json` JSON Schema contract (lead-run + Pi active reviews; hosted CI).
+  --json` JSON Schema contract (lead-run + Pi active and post-release clean-room reviews; hosted CI).
+- [docs/verification/v0.13.0-json-schema-contracts.md](docs/verification/v0.13.0-json-schema-contracts.md) —
+  verification record for the checked JSON Schema contracts for `doctor --json` and AppImage
+  `inspect`/`diff` JSON reports (lead-run + Pi active reviews; hosted CI).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.
@@ -201,6 +206,7 @@ Copy an example and replace placeholder paths:
 - [docs/research/](docs/research/README.md) — upstream protocol, client integration, and landscape
   surveys.
 - [CHANGELOG.md](CHANGELOG.md) ·
+  [docs/release-notes-v0.13.0.md](docs/release-notes-v0.13.0.md) ·
   [docs/release-notes-v0.12.0.md](docs/release-notes-v0.12.0.md) ·
   [docs/release-notes-v0.11.0.md](docs/release-notes-v0.11.0.md) ·
   [docs/release-notes-v0.10.0.md](docs/release-notes-v0.10.0.md) ·

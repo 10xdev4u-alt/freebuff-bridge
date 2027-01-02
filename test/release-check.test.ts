@@ -14,6 +14,7 @@ import {
   validatePackJson,
   type ReleaseCheck,
 } from '../src/release-check.js';
+import { validateAgainstSchema, type JsonSchemaShape } from './schema-validator.js';
 
 function writeFile(root: string, rel: string, content: string): void {
   const target = path.join(root, rel);
@@ -1014,58 +1015,6 @@ test('runReleaseVerifyCli --json emits deterministic machine-readable reports', 
   assert.match(bad.stderr, /unknown verify:release option/);
 });
 
-interface JsonSchemaShape {
-  type?: string | string[];
-  const?: unknown;
-  required?: string[];
-  properties?: Record<string, JsonSchemaShape>;
-  additionalProperties?: boolean;
-  items?: JsonSchemaShape;
-  minimum?: number;
-  minLength?: number;
-}
-
-function schemaTypeMatches(value: unknown, type: string): boolean {
-  if (type === 'object') return typeof value === 'object' && value !== null && !Array.isArray(value);
-  if (type === 'array') return Array.isArray(value);
-  if (type === 'integer') return typeof value === 'number' && Number.isInteger(value);
-  if (type === 'null') return value === null;
-  return typeof value === type;
-}
-
-function validateAgainstSchema(value: unknown, schema: JsonSchemaShape, at = '$'): string[] {
-  const errors: string[] = [];
-  if (schema.const !== undefined && value !== schema.const) errors.push(`${at}: expected const ${JSON.stringify(schema.const)}`);
-  if (schema.type !== undefined) {
-    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-    if (!types.some((type) => schemaTypeMatches(value, type))) {
-      errors.push(`${at}: expected type ${types.join('|')}`);
-      return errors;
-    }
-  }
-  if (typeof value === 'string' && schema.minLength !== undefined && value.length < schema.minLength) {
-    errors.push(`${at}: string shorter than minLength ${schema.minLength}`);
-  }
-  if (typeof value === 'number' && schema.minimum !== undefined && value < schema.minimum) {
-    errors.push(`${at}: number below minimum ${schema.minimum}`);
-  }
-  if (Array.isArray(value) && schema.items) {
-    for (const [index, item] of value.entries()) errors.push(...validateAgainstSchema(item, schema.items, `${at}[${index}]`));
-  }
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>;
-    for (const key of schema.required ?? []) {
-      if (!Object.prototype.hasOwnProperty.call(record, key)) errors.push(`${at}: missing required ${key}`);
-    }
-    for (const [key, child] of Object.entries(record)) {
-      const childSchema = schema.properties?.[key];
-      if (childSchema) errors.push(...validateAgainstSchema(child, childSchema, `${at}.${key}`));
-      else if (schema.additionalProperties === false) errors.push(`${at}: unexpected property ${key}`);
-    }
-  }
-  return errors;
-}
-
 test('verify-release JSON Schema contract matches emitted reports', () => {
   const schema = JSON.parse(fs.readFileSync(new URL('../docs/verify-release.schema.json', import.meta.url), 'utf8')) as JsonSchemaShape & {
     $schema: string;
@@ -1105,6 +1054,12 @@ test('verify-release JSON Schema contract matches emitted reports', () => {
 
   assert.ok(validateAgainstSchema({ ...passReport, schemaVersion: 2 }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, extra: true }, schema).length > 0);
+  // Inherited property names are not schema properties: extra own constructor/toString/__proto__ must fail.
+  assert.ok(validateAgainstSchema({ ...passReport, constructor: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, toString: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, ['__proto__']: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: 'x', ok: true, detail: 'x', constructor: 'x' }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: 'x', ok: true, detail: 'x', ['__proto__']: true }] }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, summary: { total: 1, passed: 1 } }, schema).length > 0);
   assert.ok(validateAgainstSchema({ ...passReport, checks: [{ name: '', ok: true, detail: 'x' }] }, schema).length > 0);
 });

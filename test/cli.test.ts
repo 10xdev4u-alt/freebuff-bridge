@@ -7,9 +7,12 @@ import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { validateAgainstSchema, type JsonSchemaShape } from './schema-validator.js';
+
 const execFileAsync = promisify(execFile);
 const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const FAKE_BIN = fileURLToPath(new URL('./fixtures/fake-freebuff.mjs', import.meta.url));
+const DOCTOR_SCHEMA = JSON.parse(fs.readFileSync(new URL('../docs/doctor.schema.json', import.meta.url), 'utf8')) as JsonSchemaShape;
 if (process.platform !== 'win32') fs.chmodSync(FAKE_BIN, 0o755);
 
 interface CliRun {
@@ -51,7 +54,7 @@ function fixture(): { root: string; workspace: string; configDir: string; env: R
 test('--version, --help, and no-args print clean text and exit 0', async () => {
   const version = await cli(['--version']);
   assert.equal(version.code, 0);
-  assert.equal(version.stdout, '0.12.0\n');
+  assert.equal(version.stdout, '0.13.0\n');
   assert.equal(version.stderr, '');
 
   for (const args of [['--help'], ['-h'], ['help'], []]) {
@@ -97,10 +100,11 @@ test('doctor --json returns a parseable healthy report, exit 0, with no secrets'
   assert.equal(run.code, 0, run.stderr);
   assert.equal(run.stderr, '');
   const report = JSON.parse(run.stdout);
+  assert.deepEqual(validateAgainstSchema(report, DOCTOR_SCHEMA), []);
   assert.equal(report.ok, true);
   assert.equal(report.workspace, f.workspace);
   assert.equal(report.bridge.name, 'freebuff-bridge');
-  assert.equal(report.bridge.version, '0.12.0');
+  assert.equal(report.bridge.version, '0.13.0');
   assert.ok(Array.isArray(report.checks));
   assert.equal(report.checks.find((check: { name: string }) => check.name === 'freebuff_cli').status, 'pass');
   assert.equal(report.summary.fail, 0);
@@ -123,6 +127,7 @@ test('doctor without --json prints a human report; a failing environment exits 1
   );
   assert.equal(broken.code, 1);
   const report = JSON.parse(broken.stdout);
+  assert.deepEqual(validateAgainstSchema(report, DOCTOR_SCHEMA), []);
   assert.equal(report.ok, false);
   assert.equal(report.checks.find((check: { name: string }) => check.name === 'freebuff_cli').status, 'fail');
   assert.equal(report.summary.fail, 1);

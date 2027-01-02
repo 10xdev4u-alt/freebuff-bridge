@@ -109,7 +109,10 @@ result: OK
 ```
 
 Use `--json` for machine-readable output. Exact hashes for 0.0.213 and the architecture behind these
-markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md).
+markers are documented in [docs/research/appimage-0.0.213.md](research/appimage-0.0.213.md). The
+report contract is published as [appimage-inspect.schema.json](appimage-inspect.schema.json) (JSON
+Schema draft 2020-12, `additionalProperties: false`); `test/appimage.test.ts` validates live and
+saved-report round-trip reports and malformed negative samples against it.
 
 ### Markdown summaries (`inspect --markdown`)
 
@@ -192,7 +195,10 @@ Tag [expected] marks fields that commonly change on every build (version, hashes
 result: CHANGED
 ```
 
-`--json` returns a report:
+`--json` returns a report (contract:
+[appimage-diff.schema.json](appimage-diff.schema.json), JSON Schema draft 2020-12,
+`additionalProperties: false`; `test/appimage.test.ts` validates unchanged, changed, mixed-kind
+and failed reports plus negative samples against it):
 
 | Field | Meaning |
 | --- | --- |
@@ -275,7 +281,7 @@ rendered text stays literal:
   values are already redacted by `redactString`.
 - **`@` / mailto:** every `@` becomes `&#64;<wbr>` — an entity plus a static word-break element —
   so GFM's email autolink rule cannot turn identity cells such as
-  `@codebuff/freebuff-desktop@0.12.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
+  `@codebuff/freebuff-desktop@0.13.0-beta` or arbitrary `foo@1.2.3-beta` values into `mailto:` links;
   rendered text still shows `@`.
 - **Whitespace/escapes in change values:** strings are double-quoted and encoded injectively:
   space → visible open-box `␣` (`&#9251;`), a literal U+2423 `␣` → `\␣`, and a literal backslash

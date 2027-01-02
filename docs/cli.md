@@ -44,7 +44,7 @@ Flags reported (values are not printed except counts): `trustAgents`, `debug`, a
 ### Human output
 
 ```text
-freebuff-bridge 0.12.0 doctor
+freebuff-bridge 0.13.0 doctor
 platform: linux · node: v26.12.0
 workspace: /home/me/project
 
@@ -54,7 +54,7 @@ workspace: /home/me/project
 [SKIP] freebuff_version: not probed (pass --probe to run `freebuff --version`; the npm launcher may download a binary)
 [PASS] config_dir: /home/me/.config/manicode (exists; contents not inspected)
 [PASS] workspace: /home/me/project (existing directory, inside a git worktree)
-[PASS] bridge: freebuff-bridge 0.12.0
+[PASS] bridge: freebuff-bridge 0.13.0
 
 summary: 6 pass, 0 warn, 0 fail, 1 skip
 result: OK
@@ -67,7 +67,7 @@ result: OK
 ```json
 {
   "ok": true,
-  "bridge": { "name": "freebuff-bridge", "version": "0.12.0" },
+  "bridge": { "name": "freebuff-bridge", "version": "0.13.0" },
   "node": "v26.12.0",
   "platform": "linux",
   "workspace": "/home/me/project",
@@ -78,7 +78,10 @@ result: OK
 ```
 
 `ok` is true when no check has status `fail`. Warnings (missing config dir, failed optional probe)
-do not fail doctor. Checks may include a `hint` field.
+do not fail doctor. Checks may include a `hint` field. The report contract is published as
+[doctor.schema.json](doctor.schema.json) (JSON Schema draft 2020-12, `additionalProperties: false`);
+`test/doctor.test.ts` validates emitted pass/warn/fail/skip/`--probe` reports and
+`test/cli.test.ts` validates actual `doctor --json` CLI output against it.
 
 ### `--probe` warning
 
@@ -97,7 +100,9 @@ exclusive with `--json` (exit 2). Reports identity, hashes, runtime version, bun
 without starting the Electron app or orchestrator. File inputs run only the AppImage runtime's
 `--appimage-extract` (and `--appimage-version`) inside a private temp dir; directory inputs execute
 nothing. Exit 0 = inspected (`ok: true`), 1 = invalid input/extraction failure/`ok: false`,
-2 = usage error. Full details, safety model, and limits: [appimage.md](appimage.md).
+2 = usage error. The JSON report contract is [appimage-inspect.schema.json](appimage-inspect.schema.json)
+(JSON Schema draft 2020-12, strict `additionalProperties: false`). Full details, safety model, and
+limits: [appimage.md](appimage.md).
 
 ## `appimage diff`
 
@@ -116,7 +121,9 @@ stderr, no stdout report) **or** a completed inspection with `ok: false` (report
 `result: FAILED`), taking precedence over exit 3; 2 = usage error (including both policy flags or
 both `--json` and `--markdown`); 3 = policy triggered (`--fail-on-change` for any change,
 `--fail-on-signal` for any `expected: false` change; report still printed, one-line diagnostic on
-stderr). Full details: [appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
+stderr). The JSON report contract is [appimage-diff.schema.json](appimage-diff.schema.json)
+(JSON Schema draft 2020-12, strict `additionalProperties: false`). Full details:
+[appimage.md](appimage.md#comparing-two-artifacts-appimage-diff).
 
 ## Protocol modes
 
@@ -142,4 +149,4 @@ redacted stderr lines.
 
 `package.json` exposes `bin.freebuff-bridge → dist/cli.js` and limits published files to `dist`,
 `README.md`, `LICENSE`, `CHANGELOG.md`, and `SECURITY.md` (plus `package.json`). `npm pack --dry-run`
-is the sanity check; v0.12.0 is not published to npm.
+is the sanity check; v0.13.0 is not published to npm.

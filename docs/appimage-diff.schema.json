@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/10xdev4u-alt/freebuff-bridge/docs/appimage-diff.schema.json",
+  "title": "Freebuff Bridge appimage diff --json report",
+  "description": "JSON Schema contract for reports emitted by `freebuff-bridge appimage diff --json`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ok", "kind", "before", "after", "changed", "changes", "notes", "warnings"],
+  "properties": {
+    "ok": {
+      "type": "boolean",
+      "description": "True only when both inspections are ok."
+    },
+    "kind": {
+      "const": "appimage_diff"
+    },
+    "before": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "kind", "ok", "identity"],
+      "properties": {
+        "source": { "type": "string" },
+        "kind": { "enum": ["appimage", "appdir"] },
+        "ok": { "type": "boolean" },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" },
+            "main": { "type": "string" }
+          }
+        }
+      }
+    },
+    "after": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "kind", "ok", "identity"],
+      "properties": {
+        "source": { "type": "string" },
+        "kind": { "enum": ["appimage", "appdir"] },
+        "ok": { "type": "boolean" },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" },
+            "main": { "type": "string" }
+          }
+        }
+      }
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "changes": {
+      "type": "array",
+      "description": "Deterministically sorted by path.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "before", "after", "expected"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "before": { "type": ["string", "number", "boolean", "null"] },
+          "after": { "type": ["string", "number", "boolean", "null"] },
+          "expected": { "type": "boolean" }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["level", "message"],
+        "properties": {
+          "level": { "enum": ["warn", "error"] },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}

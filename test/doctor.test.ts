@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { formatDoctorReport, runDoctor } from '../src/doctor.js';
 import { redactedTail } from '../src/redact.js';
+import { validateAgainstSchema, type JsonSchemaShape } from './schema-validator.js';
 
 const FAKE_BIN = fileURLToPath(new URL('./fixtures/fake-freebuff.mjs', import.meta.url));
 if (process.platform !== 'win32') fs.chmodSync(FAKE_BIN, 0o755);
@@ -146,4 +147,84 @@ test('flags reflect trust-agents/debug/allowed-roots without printing values', a
   assert.deepEqual(Object.keys(report.flags).sort(), ['allowedRoots', 'debug', 'trustAgents']);
   assert.equal(JSON.stringify(report).includes(secretRoot), false, 'allowed-root values must not be echoed');
   assert.equal(redactedTail('Authorization: Bearer abcdefghijklmnop'), 'Authorization: Bearer [redacted]');
+});
+
+test('doctor --json report conforms to docs/doctor.schema.json contract', async () => {
+  const schema = JSON.parse(fs.readFileSync(new URL('../docs/doctor.schema.json', import.meta.url), 'utf8')) as JsonSchemaShape & {
+    $schema: string;
+    $id: string;
+    title: string;
+  };
+  assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.match(schema.title, /doctor --json report/);
+  assert.equal(schema.additionalProperties, false);
+
+  const { root, workspace, configDir } = fixture();
+  const healthy = await runDoctor({
+    env: cleanEnv({
+      FREEBUFF_BIN: FAKE_BIN,
+      FREEBUFF_CONFIG_DIR: configDir,
+      FREEBUFF_BRIDGE_WORKSPACE: workspace,
+      FREEBUFF_BRIDGE_ALLOWED_ROOTS: `${root}${path.delimiter}${workspace}`,
+    }),
+    home: root,
+    platform: 'linux',
+    cwd: workspace,
+  });
+  assert.equal(healthy.ok, true);
+  assert.equal(healthy.flags.allowedRoots, 2);
+  assert.deepEqual(validateAgainstSchema(healthy, schema), []);
+
+  const missingWorkspace = path.join(root, 'does-not-exist');
+  const failing = await runDoctor({
+    env: cleanEnv({ FREEBUFF_BIN: path.join(root, 'missing-bin'), FREEBUFF_CONFIG_DIR: 'relative/config', FREEBUFF_BRIDGE_WORKSPACE: missingWorkspace }),
+    home: root,
+    platform: 'linux',
+    cwd: workspace,
+  });
+  assert.equal(failing.ok, false);
+  assert.deepEqual(validateAgainstSchema(failing, schema), []);
+
+  const warnBin = script(path.join(root, 'bin', 'freebuff-bad-schema'), '#!/bin/sh\necho "boom" >&2\nexit 3\n');
+  const probingWarn = await runDoctor({
+    env: cleanEnv({ FREEBUFF_BIN: warnBin, FREEBUFF_CONFIG_DIR: configDir, FREEBUFF_BRIDGE_WORKSPACE: workspace }),
+    home: root,
+    platform: 'linux',
+    cwd: workspace,
+    probe: true,
+    probeTimeoutMs: 3_000,
+  });
+  assert.equal(probingWarn.ok, true);
+  assert.equal(probingWarn.checks.find((check) => check.name === 'freebuff_version')?.status, 'warn');
+  assert.deepEqual(validateAgainstSchema(probingWarn, schema), []);
+
+  const okBin = script(path.join(root, 'bin', 'freebuff-ok-schema'), '#!/bin/sh\necho "9.9.9"\n');
+  const probingPass = await runDoctor({
+    env: cleanEnv({ FREEBUFF_BIN: okBin, FREEBUFF_CONFIG_DIR: configDir, FREEBUFF_BRIDGE_WORKSPACE: workspace }),
+    home: root,
+    platform: 'linux',
+    cwd: workspace,
+    probe: true,
+    probeTimeoutMs: 3_000,
+  });
+  assert.equal(probingPass.checks.find((check) => check.name === 'freebuff_version')?.status, 'pass');
+  assert.deepEqual(validateAgainstSchema(probingPass, schema), []);
+
+  // Negative samples: malformed or out-of-contract reports must fail validation.
+  assert.ok(validateAgainstSchema({ ...healthy, extra: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, constructor: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, toString: 'x' }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, ['__proto__']: true }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, flags: { ...healthy.flags, toString: 'x' } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, flags: { ...healthy.flags, ['__proto__']: true } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'node', status: 'pass', detail: 'x', constructor: 'x' }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, summary: { ...healthy.summary, pass: -1 } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, summary: { pass: 6, warn: 0, fail: 0 } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'unknown', status: 'pass', detail: 'x' }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'node', status: 'ok', detail: 'x' }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'node', status: 'pass', detail: '' }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, checks: [{ name: 'node', status: 'pass', detail: 'x', extra: 1 }] }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, flags: { trustAgents: false, debug: false, allowedRoots: -1 } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, flags: { trustAgents: false, debug: false, secret: true } }, schema).length > 0);
+  assert.ok(validateAgainstSchema({ ...healthy, bridge: { name: 'freebuff-bridge' } }, schema).length > 0);
 });

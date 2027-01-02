@@ -152,6 +152,15 @@ Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (fai
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:
 `{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). The report contract is published as [verify-release.schema.json](verify-release.schema.json) (JSON Schema draft 2020-12, `additionalProperties: false`); `test/release-check.test.ts` validates emitted pass/fail/`version: null` reports against it. Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
 
+JSON report contracts are published as JSON Schema draft 2020-12 documents with
+`additionalProperties: false`: [verify-release.schema.json](verify-release.schema.json) for
+`verify:release --json`, [doctor.schema.json](doctor.schema.json) for `doctor --json`,
+[appimage-inspect.schema.json](appimage-inspect.schema.json) for `appimage inspect --json`, and
+[appimage-diff.schema.json](appimage-diff.schema.json) for `appimage diff --json`. Dependency-free
+tests validate emitted pass/fail/warn/skip/probe, inspect, and diff reports (including saved-report
+round-trips) and reject malformed negative samples (`test/release-check.test.ts`,
+`test/doctor.test.ts`, `test/cli.test.ts`, `test/appimage.test.ts`).
+
 ```sh
 npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'
 ```
@@ -512,6 +521,17 @@ blocked:
   with regression tests; Pi reviewed; DeepSeek (`freepi/deepseek-v4.1-flash`) independently
   reproduced PR #185 gates incl. full AppImage 33/33 with APPROVE; Codex beam attempt failed HTTP
   400 `request_rejected` (no verdict). Hosted checks/dev push recorded on release PR #186.
+- **Release record:** annotated tag `v0.12.0` (`c887b108…`) → `4e16ca6`; GitHub Release latest
+  published 2027-01-01T16:00:41Z; `main` push CI `53162249227` + CodeQL `53162249210` green,
+  analysis `2527144677` 0 results, 0 open alerts; `dev` synced to `main` (`4e16ca6`; dev push CI
+  `53162804772` + CodeQL `53162804778`, analysis `2527157921` 0 results); milestone #14 closed;
+  0 open issues/PRs. Release PR #186 review fixes in #187/PR #188 (mapping separator + README
+  pending-tag wording; pack remeasured 146,586 B / 664,992 B); stale rate-limited CodeRabbit
+  review dismissed with recorded justification. Post-release Pi clean-room verification of tagged
+  v0.12.0 in a fresh `/tmp` clone — **APPROVE**: tag/heads/release PASS, typecheck clean, 134/134 tests, 14/14 targeted,
+  22/22 static (50 markdown links), JSON 22/22 schemaVersion 1 ok true version 0.12.0, full JSON
+  `--appimage` 33/33 (SHA-256 unchanged, no temp leftovers), pack 62 files 146,586 B / 664,992 B
+  at tag v0.12.0 matching docs, tagged artifacts unchanged.
 - **Pi active reviews (beam):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #182 (APPROVE: typecheck, 13/13
   targeted, 133/133 tests, 22/22 static, tag/directive detection at block+flow boundaries, decoys
@@ -520,3 +540,40 @@ blocked:
   accurate). Capy delegation still timed out and Codex hit daily cap — no Capy/Codex verdict
   claimed. Verification record:
   [verification/v0.12.0-yaml-tags-json-schema.md](verification/v0.12.0-yaml-tags-json-schema.md).
+
+### v0.13.0 release gate (2027-01-02, JSON Schema contracts for doctor and AppImage reports)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33 pass / 0
+  fail** (22 static, 3 commands, 4 pack, 4 AppImage); tests **136/136** (release-check 11,
+  audit-conformance 3, audit-fuzz 2, AppImage 24, markdown-fuzz 2, bridge 12, report-fuzz 3,
+  examples 3, plus remaining suites); 52 markdown files link-checked; pack
+  `freebuff-bridge-0.13.0.tgz` 62 files (148,264 B packed, 671,939 B
+  unpacked; PR #196 head `a724755` measured 148,028 B / 671,264 B before the #199 fix
+  remeasurement); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
+  `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
+  `2529436088` 0 results), PR #194 head `5ad2f94` (CI `53249820775`) and dev push `b3a33d6` (CI
+  `53250756286`, CodeQL `53250756219`; analysis `2529475460` 0 results, 0 open alerts);
+  release-prep PR #196 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
+  evidence recorded on the release PR before tagging.
+- **JSON report contracts:** `docs/doctor.schema.json`, `docs/appimage-inspect.schema.json` and
+  `docs/appimage-diff.schema.json` (draft 2020-12, strict) join `docs/verify-release.schema.json`;
+  shared dependency-free validator `test/schema-validator.ts` (enum + pattern support) validates
+  emitted doctor (pass/warn/fail/skip/probe + real CLI), inspect (live/failed/saved-roundtrip) and
+  diff (unchanged/changed/mixed-kind/failed) reports plus negative samples.
+- **Release PR #197 review fix:** CodeRabbit requested changes with 1 valid test-only finding —
+  `test/schema-validator.ts` used inherited-property lookup (`schema.properties?.[key]`) so extra
+  own `constructor`/`toString`/`__proto__` fields bypassed `additionalProperties: false` at root
+  and nested objects; fixed in #198/PR #199 with `Object.hasOwn` guard and root/nested regression
+  samples in verify-release, doctor and AppImage schema tests (valid controls preserved; total
+  tests remain 136; no runtime/emitted change); pack remeasured (PR #196 head `a724755` measured
+  148,028 B / 671,264 B). Pi/DeepSeek fix reviews recorded on #199; stale rate-limited CodeRabbit
+  review dismissed with recorded justification after fixes/gates verified.
+- **Pi + DeepSeek active reviews:** Pi (beam) **APPROVE** PRs #193 and #194 (schemas match TS
+  interfaces, validator correct, 21/21 & 45/45 targeted, 135/135 & 136/136 tests, 22/22 static/50
+  md, JSON 22/22, no `src` changes); DeepSeek (`freepi/deepseek-v4.1-flash`) **APPROVE** PRs #193
+  and #194 (field-for-field schema matches, 9/9 mutation probes rejected, 15 negative samples,
+  live CLI doctor JSON validated, saved-report round-trip validated, no blockers/nits). Capy
+  delegation still timed out — no Capy verdict claimed. Verification record:
+  [verification/v0.13.0-json-schema-contracts.md](verification/v0.13.0-json-schema-contracts.md).

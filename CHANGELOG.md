@@ -6,6 +6,94 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.13.0] — 2027-01-02
+
+Thirteenth preview: publishes checked JSON Schema contracts for the remaining machine-readable CLI
+reports (`doctor --json`, `appimage inspect --json`, `appimage diff --json`) and reuses a shared
+dependency-free contract validator in tests, with no CLI/runtime behavior changes. Core
+bridge/MCP/ACP behavior, defaults, existing command JSON outputs and Freebuff guardrails remain
+unchanged.
+
+### Added
+
+- **Checked JSON Schema contract for `doctor --json`** (`#190`): new `docs/doctor.schema.json`
+  (JSON Schema draft 2020-12, strict `additionalProperties: false`) documents the report shape:
+  required `ok`, `bridge`, `node`, `platform`, `workspace`, `flags` (`trustAgents`, `debug`,
+  optional non-negative `allowedRoots` count), deterministic `checks` (`name`/`status` enums,
+  `detail`, optional `hint`) and non-negative `summary` counts. Extracted the dependency-free
+  schema validator into shared `test/schema-validator.ts` (reused by the verify-release contract
+  test), added enum support, and added tests validating emitted pass/warn/fail/skip/`--probe`
+  reports plus real CLI `doctor --json` output with malformed negative samples. Docs: `docs/cli.md`,
+  `docs/ci.md`, README; no change to emitted report fields.
+- **Checked JSON Schema contracts for `appimage inspect` and `appimage diff` reports** (`#191`):
+  new `docs/appimage-inspect.schema.json` and `docs/appimage-diff.schema.json` (JSON Schema draft
+  2020-12, strict `additionalProperties: false`) document every field of the `--json` reports:
+  inspect result/kind/source, optional desktop/identity/hashes (64-hex SHA-256 pattern)/sizes/
+  markers (all 9 booleans)/buildInfo/resources/warnings/appimage metadata/extractedDir; diff
+  result/kind `appimage_diff`/before-after sides/changed/changes (path, scalar or null values,
+  expected)/notes/warnings. Extended the shared `test/schema-validator.ts` with `pattern` support
+  and added tests validating live inspect, saved-report round-trip, unchanged/changed/mixed-kind/
+  failed diff reports and malformed negative samples. Docs: `docs/appimage.md`, `docs/cli.md`,
+  `docs/ci.md`, README; no change to emitted report fields.
+
+### Changed
+
+- **Post-release Pi clean-room verification of v0.12.0** (`#189`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.12.0 in
+  a clean `/tmp` clone — **APPROVE**: annotated tag `v0.12.0` (`c887b108…`) peels to `4e16ca6…`,
+  `main`/`dev` both `4e16ca6…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-01T16:00:41Z); typecheck clean, **134/134 tests**, 14/14 targeted, **22/22 static**
+  (50 markdown links), JSON `--json` report `schemaVersion: 1`, `ok: true`, version `0.12.0`,
+  full JSON `--appimage` gate **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers),
+  pack 62 files **146,586 B packed / 664,992 B unpacked** at tag v0.12.0 matching docs; tagged
+  artifacts unchanged. Release record (tag/release, main push CI `53162249227` + CodeQL
+  `53162249210`, analysis `2527144677` 0 results / 0 open alerts, dev synced, milestone #14
+  closed) and post-release addendum recorded in verification record, `docs/ci.md`, release notes,
+  TEAM and README (released status now that tag exists).
+
+### Fixed
+
+- **v0.13.0 release PR review fix** (`#198`, PR #199): shared schema validator
+  (`test/schema-validator.ts`) now checks `Object.hasOwn(schema.properties, key)` before selecting
+  a child schema, so extra own `constructor`, `toString` or `__proto__` properties are rejected by
+  `additionalProperties: false` instead of selecting inherited `Object.prototype` members as
+  schemas. Root and nested regression samples added to the verify-release, doctor and AppImage
+  schema contract tests with valid controls preserved. Test-only validator bug; no runtime
+  behavior or emitted report change; total tests remain 136. Docs/triage updated; pack sizes
+  remeasured.
+
+### Verification
+
+- **136 automated tests** at release (release-check 11, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites);
+  typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks** (22 static, 3 commands,
+  4 pack, 4 AppImage); 52 markdown files link-checked; pack `freebuff-bridge-0.13.0.tgz` 62 files
+  (~148 KB packed, ~672 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
+  `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
+  `2529436088` 0 results, 0 open alerts), PR #194 head `5ad2f94` (CI `53249820775`) and dev push
+  `b3a33d6` (CI `53250756286`, CodeQL `53250756219`; analysis `2529475460` 0 results, 0 open
+  alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
+  CodeQL run IDs (0 results) recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #193 (APPROVE: schema matches
+  `DoctorReport`, validator handles enum/type/const/required/additionalProperties/items/minimum/
+  minLength, 21/21 targeted, 135/135 tests, 22/22 static/50 md, JSON 22/22, no `src` behavior
+  change) and PR #194 (APPROVE: inspect/diff schemas match TS interfaces, `pattern` support
+  correct, 45/45 targeted, 136/136 tests, 22/22 static/50 md, JSON 22/22, no findings).
+- **DeepSeek (freepi) active reviews:** independent Codex-provider subagents on
+  `freepi/deepseek-v4.1-flash` reviewed PR #193 (APPROVE: schema field-for-field match, faithful
+  validator extraction + enum, 9/9 mutation probes rejected, live CLI `doctor --json` validated,
+  21/21 targeted, 135/135 tests, 22/22 static/50 md, JSON 22/22) and PR #194 (APPROVE: both
+  schemas match report types, pattern guard additive, 24/24 AppImage, 136/136 tests, 22/22 static/
+  50 md, JSON 22/22, 15 negative samples; no blockers/nits).
+- **Capy:** paired-device delegation continues to time out — no Capy verdict claimed for v0.13.0.
+  **CodeRabbit:** skips PRs to `dev` by config; release PR review/triage is recorded on the
+  release PR.
+
 ## [0.12.0] — 2027-01-01
 
 Twelfth preview: closes the last documented YAML-audit residual and publishes a checked JSON
