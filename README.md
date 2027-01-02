@@ -113,7 +113,7 @@ Copy an example and replace placeholder paths:
 
 | Surface | Details |
 | --- | --- |
-| MCP tools | `freebuff_status`, `freebuff_run`, `freebuff_start`, `freebuff_turn`, `freebuff_cancel`, `freebuff_sessions` — progress notifications, MCP cancellation, session reuse, explicit `confirmAdmission`, structured errors. See [docs/mcp.md](docs/mcp.md). |
+| MCP tools | `freebuff_status`, `freebuff_run`, `freebuff_start`, `freebuff_turn`, `freebuff_cancel`, `freebuff_sessions` — progress notifications, MCP cancellation, session reuse, explicit `confirmAdmission`, structured errors, advertised JSON Schema output schemas for structuredContent. See [docs/mcp.md](docs/mcp.md). |
 | ACP methods | `initialize`, `session/new`, `session/prompt`, `session/cancel`, `session/close` — streamed `agent_message_chunk` updates; admission/retry via `session/request_permission`; `end_turn` / `cancelled` / `refusal` stop reasons; classified JSON-RPC errors. See [docs/acp.md](docs/acp.md). |
 | Doctor | Node, `node-pty`, CLI resolution, optional bounded `--version` probe, config-dir presence, workspace/git state, bridge version. See [docs/cli.md](docs/cli.md) and [doctor.schema.json](docs/doctor.schema.json). |
 
