@@ -6,7 +6,7 @@
 tools and ACP hosts such as [T3 Code](https://t3.codes), Zed, Codex, Claude Code, and OpenCode —
 without touching Freebuff's credentials, ads, session limits, or backend endpoints.
 
-> **Status: `v0.15.0` release pending tag (prepared 2027-01-02); tagged on `main` only after the release PR and main push CI/CodeQL pass. See [GitHub Releases](https://github.com/10xdev4u-alt/freebuff-bridge/releases) for the latest tagged release.** The upstream CLI
+> **Status: `v0.15.0` released (2027-01-02); `dev` is synced with `main` between release batches.** The upstream CLI
 > has no official `--acp` or headless mode as of `freebuff@0.2.39`
 > ([upstream #1799](https://github.com/CodebuffAI/freebuff/issues/1799)). This bridge drives the
 > installed official CLI through a PTY. Tests use a deterministic fake CLI plus the official MCP/ACP
@@ -15,7 +15,7 @@ without touching Freebuff's credentials, ads, session limits, or backend endpoin
 
 ## Branching and releases
 
-- **`main`** — production only: verified, tagged releases. Currently `v0.15.0` is prepared for release; the latest tagged release is the one published on [GitHub Releases](https://github.com/10xdev4u-alt/freebuff-bridge/releases).
+- **`main`** — production only: verified, tagged releases. Currently `v0.15.0`.
 - **`dev`** — active development. Feature/docs/research branches open PRs to `dev`, are reviewed,
   and merge with merge commits.
 - After a batch of merges and full local verification, a release PR moves `dev → main` and is tagged
@@ -204,7 +204,7 @@ Copy an example and replace placeholder paths:
   (lead-run + Pi active and post-release clean-room reviews; hosted CI).
 - [docs/verification/v0.15.0-release-doc-contract-checks.md](docs/verification/v0.15.0-release-doc-contract-checks.md) —
   verification record for the `docs.verification` and `docs.gate_counts` release-gate checks
-  (lead-run + Pi active reviews; hosted CI).
+  (lead-run + Pi active and post-release clean-room reviews; hosted CI).
 - [docs/runbooks/appimage-inspect.md](docs/runbooks/appimage-inspect.md) — safe AppImage inspection
   runbook.
 - [docs/runbooks/live-smoke.md](docs/runbooks/live-smoke.md) — maintainer live smoke procedure.

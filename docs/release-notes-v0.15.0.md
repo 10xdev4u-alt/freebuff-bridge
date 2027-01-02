@@ -108,6 +108,42 @@ runtime/emitted change; total tests remain 140; pack remeasured to 155,282 B pac
 706,097 B unpacked (PR #218 head 154,811 B / 703,397 B scoped historically).
 Pi (beam) fix review requested on PR #221; verdict recorded on #221. DeepSeek unavailable (provider daily cap, no verdict claimed).
 
+## Release record and post-release independent verification (2027-01-02)
+
+- **Tag/release:** annotated tag `v0.15.0` (`e777112b095e3161948c95c11a35821fd8d2a74e`) peels to
+  release commit `1f20421163a81d0220b5ee33090bd2d6fbed28ec` (`Merge pull request #219 from
+  10xdev4u-alt/dev`); GitHub Release **v0.15.0 — Release documentation contract checks** is
+  latest, non-draft and non-prerelease (published 2027-01-02T09:41:43Z).
+- **`main` push CI/CodeQL:** CI `53279642263` (Node 22/24/26) success; CodeQL `53279642260`
+  success, analysis `2530251116` **0 results**, **0 open alerts**.
+- **Sync/closeout:** `dev` fast-forwarded to `main` at `1f20421`; dev push CI `53279890748`
+  success, CodeQL `53279890815` success (analysis `2530256756` **0 results**); milestone #17
+  closed (4 closed / 0 open); 0 open issues/PRs; release comments posted on #217 and #219.
+- **Release PR #219 review resolution:** CodeRabbit's 2 actionable + 3 minor docs findings were
+  fixed in #220/PR #221 (complete version token heading check, Markdown link destination README
+  check with regressions, pending main-push CodeQL wording removed, TEAM pattern inline-coded;
+  docs/tests only; total tests remain 140; pack remeasured after build to 155,282 B packed /
+  706,097 B unpacked). Re-review on fix head `01a8e7b` was rate-limited (neutral); the stale
+  `CHANGES_REQUESTED` review was dismissed with recorded justification after fixes, regressions,
+  full JSON gate (36/36), 140/140 tests and dev push CI/CodeQL were verified. This docs-only
+  post-release PR updates README status from pending-tag to released now that tag/release exist.
+- **Post-release Pi clean-room verification:** a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` verified the tagged v0.15.0 in a clean `/tmp`
+  clone — **APPROVE**: tag object `e777112b095e3161948c95c11a35821fd8d2a74e` peels to
+  `1f20421163a81d0220b5ee33090bd2d6fbed28ec`, `main`/`dev` both at `1f20421`, GitHub Release
+  latest/non-draft/non-prerelease (published 2027-01-02T09:41:43Z); `npm ci`, build/typecheck
+  clean, **140/140 tests**, **21/21 targeted**, **25/25 static** (56 markdown links,
+  `docs.verification` v0.15.0 record linked, `docs.gate_counts` 25 static / 36 full,
+  `docs.schemas` 4 contracts), JSON `--json --skip-commands` report `schemaVersion: 1`,
+  `ok: true`, version `0.15.0`, 25 checks with no preamble; full JSON `--appimage` gate
+  **36/36** (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers); pack
+  `freebuff-bridge-0.15.0.tgz` **62 files**, **155,282 B packed / 706,097 B unpacked** (tagged
+  artifact); docs consistent and tagged artifacts unchanged. At the tag, README still read
+  "release pending tag (prepared 2027-01-02)" as expected; this post-release docs-only PR updates
+  README status to released now that tag/release exist. Post-release docs head remeasured pack:
+  62 files, 155,345 B packed / 707,056 B unpacked.
+- Details: [docs/verification/v0.15.0-release-doc-contract-checks.md](../docs/verification/v0.15.0-release-doc-contract-checks.md).
+
 ## Known limits
 
 - No live signed-in Freebuff turn or Freebuff Desktop launch was run; no Windows/macOS run.

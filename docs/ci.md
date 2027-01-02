@@ -675,8 +675,23 @@ blocked:
   `53266945322`), dev push `785e679` (CI `53267527116`, CodeQL `53267527144`; analysis
   `2529920432` 0 results), PR #216 head `c73153a` (CI `53267926683`) and dev push `73133c8` (CI
   `53268230637`, CodeQL `53268230623`; analysis `2529939741` 0 results, 0 open alerts);
-  release-prep PR #218 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
-  evidence recorded on the release PR before tagging.
+  release-prep PR #218, fix PR #221 and release PR `dev → main` gate the final head; `main` push
+  CI + CodeQL evidence recorded on the release PR before tagging.
+- **Release record:** annotated tag `v0.15.0` (`e777112b…`) → `1f20421`; GitHub Release latest
+  published 2027-01-02T09:41:43Z; `main` push CI `53279642263` + CodeQL `53279642260` green,
+  analysis `2530251116` 0 results, 0 open alerts; `dev` synced to `main` (`1f20421`; dev push CI
+  `53279890748` + CodeQL `53279890815`, analysis `2530256756` 0 results); milestone #17 closed;
+  0 open issues/PRs. Release PR #219 review fixes in #220/PR #221 (complete version token heading,
+  Markdown link destination README check, pending main-push CodeQL wording removed, TEAM pattern
+  inline-coded; pack remeasured after build 155,282 B / 706,097 B); stale rate-limited CodeRabbit
+  review dismissed with recorded justification. Post-release Pi clean-room verification in a fresh
+  `/tmp` clone — **APPROVE**: tag/heads/release PASS, build/typecheck clean, 140/140 tests, 21/21
+  targeted, 25/25 static (56 markdown links, docs.verification v0.15.0 record linked,
+  docs.gate_counts 25 static/36 full, docs.schemas 4 contracts), JSON 25/25 schemaVersion 1 ok
+  true version 0.15.0, full JSON `--appimage` 36/36 (SHA unchanged, no temp leftovers), pack
+  62 files 155,282 B / 706,097 B at tag v0.15.0 matching docs, tagged artifacts unchanged.
+  Post-release docs head
+  remeasured pack: 62 files, 155,345 B packed / 707,056 B unpacked.
 - **Verification-record check (`docs.verification`):** requires exactly one
   `docs/verification/v<version>-*.md`, non-empty, first heading a `#` heading mentioning the
   version, linked from README; 6 negative tests cover missing/multiple/empty/wrong-heading/
@@ -691,8 +706,11 @@ blocked:
   release notes and CHANGELOG; TEAM pattern lacked inline code. Fixed in #220/PR #221 with
   complete-version token + Markdown link destination checks, negative tests, and reworded docs;
   docs/tests only, total tests remain 140, pack remeasured (PR #218 head measured 154,811 B /
-  703,397 B). Pi (beam) fix review requested on PR #221; verdict recorded on #221. DeepSeek unavailable (daily cap, no verdict claimed).
-  Re-review status recorded on #219.
+  703,397 B). Pi (beam) **APPROVE** PR #221 (both checks verified with regressions, pending
+  wording removed, TEAM formatted; 25/25 static, 140/140 tests, JSON 25/25, pack
+  62/155,282/706,097). DeepSeek unavailable rest of UTC day (per-user daily cap, no verdict
+  claimed). Re-review on #219 rate-limited neutral; stale review dismissed with recorded
+  justification.
 - **Pi + DeepSeek review records:** Pi (beam) **APPROVE** PRs #215 and #216 (`docs.verification`
   edge cases/messages/6 negatives verified, no false positive; `docs.gate_counts` staticTotal
   includes itself, full +11, regex/missing/mismatch messages, placed last, no off-by-one; 13/13 &
