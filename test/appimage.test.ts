@@ -1308,6 +1308,10 @@ test('appimage inspect and diff reports conform to published JSON Schema contrac
 
   // Negative samples: inspect schema rejects malformed or out-of-contract reports.
   assert.ok(validateAgainstSchema({ ...reportA, extra: true }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, constructor: 'x' }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, toString: 'x' }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, ['__proto__']: true }, inspectSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...reportA, markers: { ...reportA.markers, ['__proto__']: true } }, inspectSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...reportA, kind: 'zip' }, inspectSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...reportA, hashes: { ...reportA.hashes, appAsar: 'A'.repeat(64) } }, inspectSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...reportA, markers: { ...reportA.markers, nativeAcpMarkers: 'yes' } }, inspectSchema).length > 0);
@@ -1319,6 +1323,9 @@ test('appimage inspect and diff reports conform to published JSON Schema contrac
 
   // Negative samples: diff schema rejects malformed or out-of-contract reports.
   assert.ok(validateAgainstSchema({ ...changedDiff, extra: true }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, constructor: 'x' }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, ['__proto__']: true }, diffSchema).length > 0);
+  assert.ok(validateAgainstSchema({ ...changedDiff, before: { ...changedDiff.before, toString: 'x' } }, diffSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...changedDiff, kind: 'diff' }, diffSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...changedDiff, before: { ...changedDiff.before, extra: true } }, diffSchema).length > 0);
   assert.ok(validateAgainstSchema({ ...changedDiff, changes: [{ path: 'x', before: {}, after: null, expected: false }] }, diffSchema).length > 0);
