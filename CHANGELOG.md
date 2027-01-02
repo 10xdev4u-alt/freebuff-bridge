@@ -6,6 +6,91 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.15.0] — 2027-01-02
+
+Fifteenth preview: extends the release gate with documentation contract checks, with no CLI/tool
+runtime behavior changes. `verify:release` now requires exactly one versioned verification record
+linked from README (`docs.verification`) and fails when `docs/ci.md` documents stale static/full
+gate counts (`docs.gate_counts`); static checks total **25** and the full gate **36**. Core
+bridge/MCP/ACP behavior, emitted report fields and guardrails are unchanged.
+
+### Added
+
+- **Documented gate counts check in `verify:release`** (`#214`): new `docs.gate_counts` static
+  check compares `docs/ci.md`'s documented static and full gate counts against the actual check
+  totals (static includes `docs.gate_counts` itself; full = static + 3 commands + 4 pack + 4
+  AppImage); missing count sentences or stale numbers fail with documented vs actual counts.
+  Static checks 24 → **25**; full gate 35 → **36**. Release-check suite 13 → **14**, total tests
+  139 → **140**. Docs: `docs/ci.md` release verification section (new item 4, renumbered items,
+  counts); no runtime/emitted behavior change.
+- **Verification-record check in `verify:release`** (`#213`): new `docs.verification` static check
+  requires exactly one `docs/verification/v<version>-*.md` file for the current version, non-empty
+  with a leading Markdown `#` heading mentioning `v<version>`, linked from `README.md` as
+  `docs/verification/<file>`; failures name the file and reason, missing, empty, wrong-heading,
+  multiple and unlinked records are covered by negative tests. Static checks 23 → **24**; full
+  gate 34 → **35** with commands/pack/AppImage. Release-check suite 12 → **13**, total tests 138 →
+  **139**. Docs: `docs/ci.md` release verification section (new item 3, renumbered items, counts);
+  no runtime/emitted behavior change.
+
+### Changed
+
+- **Post-release Pi clean-room verification of v0.14.0** (`#211`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.14.0 in
+  a clean `/tmp` clone — **APPROVE**: annotated tag `v0.14.0` (`e9bf6ea1…`) peels to `455adee…`,
+  `main`/`dev` both `455adee…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-02T07:13:35Z); build/typecheck clean, **138/138 tests**, 19/19 targeted, **23/23 static**
+  (54 markdown links, `docs.schemas` 4 contracts), JSON `--json` report `schemaVersion: 1`,
+  `ok: true`, version `0.14.0`, full JSON `--appimage` gate **34/34** (SHA-256 `2cc970a4…455884`
+  unchanged, no temp leftovers), pack 62 files **152,360 B packed / 692,256 B unpacked** at tag
+  v0.14.0 matching docs; tagged artifacts unchanged. Release record (tag/release, main push CI
+  `53264576988` + CodeQL `53264576905`, analysis `2529845797` 0 results / 0 open alerts, dev
+  synced, milestone #16 closed) and post-release addendum recorded in verification record,
+  `docs/ci.md`, release notes, TEAM and README (released status now that tag exists).
+
+### Fixed
+
+- **v0.15.0 release PR review fixes** (`#220`, PR #221): `docs.verification` now requires the
+  complete current version token in the record heading (rejecting longer versions such as
+  `v0.15.01` and prerelease suffixes) and a Markdown link destination in `README.md` resolving to
+  the record (plain code paths and external URLs no longer pass); root/nested-style negative cases
+  added. v0.15.0 release-gate notes no longer claim pending main-push CodeQL "(0 results)" before
+  tagging; TEAM pattern formatted as inline code. Docs/tests only; no runtime/emitted change;
+  total tests remain 140; pack sizes refreshed.
+
+### Verification
+
+- **140 automated tests** at release (release-check 14, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.15.0`), **36/36 checks** (25 static incl.
+  `docs.verification`, `docs.gate_counts`, `docs.schemas` = 4 schema contracts valid, 3 commands,
+  4 pack, 4 AppImage); 56 markdown files link-checked; pack `freebuff-bridge-0.15.0.tgz` 62 files
+  (~155 KB packed, ~706 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #215 head `2b6ee90` (CI
+  `53266945322`), dev push `785e679` (CI `53267527116`, CodeQL `53267527144`; analysis
+  `2529920432` 0 results, 0 open alerts), PR #216 head `c73153a` (CI `53267926683`) and dev push
+  `73133c8` (CI `53268230637`, CodeQL `53268230623`; analysis `2529939741` 0 results, 0 open
+  alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
+  CodeQL run IDs and results are recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #215 (APPROVE: `docs.verification`
+  logic handles missing/multiple/empty/whitespace/first-heading/README-link cases, multiple sorted,
+  actionable messages, no false positive on real repo; 6 negative tests, 13/13 release-check,
+  139/139 tests at PR head, 24/24 static/54 md, JSON 24/24, pack 62 files 153,255/696,991 at PR
+  #215 head, no runtime change) and PR #216 (APPROVE: `docs.gate_counts` staticTotal includes
+  itself, full = static + 11, regex/missing/mismatch messages correct, placed last, no off-by-one;
+  fixture docs/ci + 5 negative tests, 14/14 release-check, 140/140 tests, 25/25 static/54 md, JSON
+  25/25, pack 62 files 154,069/699,703 at PR #216 head, docs counts/renumbering accurate, no
+  behavior change).
+- **DeepSeek (freepi):** review attempts were unavailable for the rest of the UTC day after the
+  provider per-user daily cap ($0.50, HTTP 429 `daily_cap`) was reached following earlier rate
+  limits — **no DeepSeek verdict claimed for v0.15.0**.
+- **Capy:** paired-device delegation continues to time out — no Capy verdict claimed for v0.15.0.
+  **CodeRabbit:** skips PRs to `dev` by config; release PR review/triage is recorded on the
+  release PR.
+
 ## [0.14.0] — 2027-01-02
 
 Fourteenth preview: advertises JSON Schema output contracts for all MCP tools and enforces the

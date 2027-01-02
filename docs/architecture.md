@@ -239,6 +239,9 @@ No test reads the real config dir or needs a signed-in Freebuff account.
 - [v0.14.0 MCP output schemas verification](verification/v0.14.0-mcp-output-schemas.md) —
   lead + Pi active review record for MCP tool output schemas and the `docs.schemas` release-gate
   check.
+- [v0.15.0 release doc contract checks verification](verification/v0.15.0-release-doc-contract-checks.md) —
+  lead + Pi active review record for the `docs.verification` and `docs.gate_counts` release-gate
+  checks.
 - [Release runbook](runbooks/release.md) — end-to-end release procedure.
 - [CI](ci.md) — workflow, local equivalent, branch protection and release gate.
 - [MCP](mcp.md) · [ACP](acp.md) · [CLI](cli.md) · [Research](research/README.md).

@@ -384,6 +384,48 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
       : `invalid: ${schemaIssues.slice(0, 8).join('; ')}${schemaIssues.length > 8 ? ` (+${schemaIssues.length - 8} more)` : ''}`,
   );
 
+  // Current-version verification record: exactly one docs/verification/v<version>-*.md,
+  // non-empty, headed with a Markdown heading mentioning the version, linked from README.
+  const verificationPattern = new RegExp(`^v${escapeRegex(version)}-.+\\.md$`);
+  const verificationRecords = listFilesRecursive(path.join(root, 'docs', 'verification'), (file) => verificationPattern.test(path.basename(file)), root);
+  let verificationOk = false;
+  let verificationDetail = '';
+  if (verificationRecords.length === 0) verificationDetail = `missing docs/verification/v${version}-*.md`;
+  else if (verificationRecords.length > 1) verificationDetail = `multiple verification records: ${verificationRecords.join(', ')}`;
+  else {
+    const rel = verificationRecords[0]!;
+    const text = readText(path.join(root, rel));
+    if (!text || text.trim().length === 0) verificationDetail = `${rel}: empty`;
+    else {
+      const firstLine = text.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
+      const versionTokenPattern = new RegExp(`(?:^|[^0-9A-Za-z._-])v${escapeRegex(version)}(?![0-9A-Za-z._-])`);
+      const linkedFromReadme = extractMarkdownLinkTargets(readme).some((raw) => {
+        let target = raw.trim();
+        if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+        if (!target || target.startsWith('#') || target.startsWith('/') || target.startsWith('//')) return false;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) return false;
+        const withoutFragment = target.split('#')[0]!.split('?')[0]!;
+        if (!withoutFragment) return false;
+        let decoded = withoutFragment;
+        try {
+          decoded = decodeURIComponent(withoutFragment);
+        } catch {
+          // keep raw target for comparison
+        }
+        return path.relative(root, path.resolve(root, decoded)).split(path.sep).join('/') === rel;
+      });
+      if (!/^#\s+/.test(firstLine.trim()) || !versionTokenPattern.test(firstLine)) {
+        verificationDetail = `${rel}: first heading must be a '#' heading mentioning v${version}`;
+      } else if (!linkedFromReadme) {
+        verificationDetail = `${rel}: not linked from README.md`;
+      } else {
+        verificationOk = true;
+        verificationDetail = `verification record: ${rel} (linked from README)`;
+      }
+    }
+  }
+  add('docs.verification', verificationOk, verificationDetail);
+
   // Workflow hygiene: every external action `uses:` must be pinned to a full
   // 40-hex commit SHA with a version comment, and pull_request_target is forbidden.
   const workflowDir = path.join(root, '.github', 'workflows');
@@ -444,6 +486,24 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
       ? dependabotIssues.slice(0, 6).join('; ')
       : `${dependabotFile}: version 2, npm + github-actions entries target dev`,
   );
+
+  // Documented gate counts in docs/ci.md must match actual static + full gate totals.
+  const staticTotal = checks.length + 1;
+  const fullGateTotal = staticTotal + 3 + 4 + 4;
+  const ciDoc = readText(path.join(root, 'docs', 'ci.md')) ?? '';
+  const staticCountMatch = /Static checks now total \*\*(\d+)\*\*/.exec(ciDoc);
+  const fullGateMatch = /full gate is \*\*(\d+)\*\* checks\./.exec(ciDoc);
+  let gateCountsOk = false;
+  let gateCountsDetail = '';
+  if (!staticCountMatch || !fullGateMatch) {
+    gateCountsDetail = `docs/ci.md missing documented count sentence (expected Static checks now total **${staticTotal}** and full gate is **${fullGateTotal}** checks.)`;
+  } else if (Number(staticCountMatch[1]) !== staticTotal || Number(fullGateMatch[1]) !== fullGateTotal) {
+    gateCountsDetail = `docs/ci.md documents ${staticCountMatch[1]} static / ${fullGateMatch[1]} full; actual ${staticTotal} static / ${fullGateTotal} full`;
+  } else {
+    gateCountsOk = true;
+    gateCountsDetail = `documented gate counts match: ${staticTotal} static / ${fullGateTotal} full`;
+  }
+  add('docs.gate_counts', gateCountsOk, gateCountsDetail);
 
   return checks;
 }

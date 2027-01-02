@@ -115,18 +115,28 @@ version/doc drift and package problems before a release PR:
    schemas with matching repo `$id`, non-empty `title`/`description`, `additionalProperties: false`,
    non-empty `properties`, and non-empty `required` entries declared in `properties`; failures
    name the file and reason.
-3. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
+3. **Verification record** — `docs.verification` requires exactly one file matching
+   `docs/verification/v<version>-*.md`; it must be non-empty, start with a `#` Markdown heading
+   containing the complete `v<version>` token (longer versions and prerelease suffixes do not
+   match), and have a Markdown link destination in `README.md` resolving to that file (plain text
+   paths and external URLs do not count); missing/empty/wrong-heading/multiple/unlinked records
+   fail with file + reason; pass detail names the record and README link).
+4. **Documented gate counts** — `docs.gate_counts` checks that `docs/ci.md` matches the actual
+   static check count (`Static checks now total **N**`) and full gate count (`full gate is **M**
+   checks.`, static + 3 commands + 4 pack + 4 AppImage); missing sentences or stale numbers fail
+   with documented vs actual counts.
+5. **Relative markdown links** — checks `README.md`, `CHANGELOG.md`, `TEAM.md`, `AGENTS.md`,
    `SECURITY.md`, `docs/**/*.md`, and `examples/**/*.md`; ignores `http(s)`/`mailto`/anchors and
    fails on missing local targets; inline destinations support `<angle brackets with spaces>` and
    balanced parentheses, plus reference definitions.
-4. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
+6. **Gate commands** (skipped with `--skip-commands`) — `npm run typecheck`, `npm test`,
    `npm run build`, then `npm pack --dry-run --json` content checks (required `dist/{cli,acp-server,mcp-server,doctor,appimage}.js`,
    `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `package.json`; no `src/`/`test/`/`node_modules`;
    pack version matches).
-5. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
+7. **Optional real artifact** (`--appimage <path>`) — runs built-CLI `appimage inspect --json` and
    `appimage diff <path> <path> --json`; asserts exit 0, `ok: true`, no warnings, `changed: false`,
    unchanged SHA-256, and no leftover `freebuff-bridge-appimage-*` temp dirs.
-6. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
+8. **Workflow hygiene** — scans `.github/workflows/*.(yml|yaml)`:
    - `ci.action_pins` — every external `uses:` action must be pinned to a full 40-hex lowercase
      commit SHA with a version comment (`# vX.Y.Z`; local `./` actions allowed; `docker://`
      actions must be digest-pinned); `ci.workflow_triggers` rejects `pull_request_target` in
@@ -151,8 +161,8 @@ and Dependabot configs, asserting no throws, deterministic results and fail-clos
 `test/audit-conformance.test.ts` is a table-driven corpus of accepted/rejected YAML cases for the
 permission, unsupported-construct, pin/trigger and Dependabot rules.
 
-Static checks now total **23**; with default gate commands, pack checks and AppImage checks the
-full gate is **34** checks.
+Static checks now total **25**; with default gate commands, pack checks and AppImage checks the
+full gate is **36** checks.
 
 Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (failures), 2 (usage).
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:
@@ -626,7 +636,21 @@ blocked:
   (restored to `~672 KB`, exact 671,939 B) and v0.14.0 gate wording claimed pending `main` push
   CI/CodeQL "(0 results)" before tagging (reworded). Fixed in #209/PR #210; docs-only, no
   code/schema/emitted change, total tests remain 138, pack remeasured (PR #207 head 152,237 B /
-  691,840 B scoped). Pi fix review requested on PR #210; verdict recorded on #210. Re-review status recorded on #208.
+  691,840 B scoped). Pi (beam) **APPROVE** PR #210 (both findings fixed, 12/12 release-check,
+  138/138 tests, 23/23 static/54 md, JSON 23/23, pack 62/152,360/692,256); DeepSeek review
+  attempt for #210 failed HTTP 429 (no verdict claimed). Re-review on #208 rate-limited neutral.
+- **Release record:** annotated tag `v0.14.0` (`e9bf6ea1…`) → `455adee`; GitHub Release latest
+  published 2027-01-02T07:13:35Z; `main` push CI `53264576988` + CodeQL `53264576905` green,
+  analysis `2529845797` 0 results, 0 open alerts; `dev` synced to `main` (`455adee`; dev push CI
+  `53264877636` + CodeQL `53264877564`, analysis `2529853180` 0 results); milestone #16 closed;
+  0 open issues/PRs. Release PR #208 review fixes in #209/PR #210 (historical [0.13.0] ~672 KB
+  restored; pending main-push "(0 results)" wording removed; pack remeasured 152,360 B / 692,256 B);
+  re-review rate-limited neutral. Post-release Pi clean-room verification in a fresh `/tmp`
+  clone — **APPROVE**: tag/heads/release PASS, build/typecheck clean, 138/138 tests, 19/19
+  targeted, 23/23 static (54 markdown links, docs.schemas 4 contracts), JSON 23/23 schemaVersion 1
+  ok true version 0.14.0, full JSON `--appimage` 34/34 (SHA unchanged, no temp leftovers), pack
+  62 files 152,360 B / 692,256 B at tag v0.14.0 matching docs, tagged artifacts unchanged. Post-release docs head remeasured pack:
+  62 files, 152,433 B packed / 693,132 B unpacked.
 - **Pi + DeepSeek review attempts:** Pi (beam) **APPROVE** PRs #204 and #205 (output schemas match
   emitted `structuredContent` across all six tools/scenarios, no behavior change; `docs.schemas`
   failure cases/file+reason/truncation/10 negative cases verified, no false positives; 7/7 MCP &
@@ -635,3 +659,46 @@ blocked:
   (`freepi/deepseek-v4.1-flash`) review attempts on #204 and #205 failed HTTP 429 rate limits (no
   verdict claimed). Capy delegation still timed out — no Capy verdict claimed. Verification
   record: [verification/v0.14.0-mcp-output-schemas.md](verification/v0.14.0-mcp-output-schemas.md).
+
+### v0.15.0 release gate (2027-01-02, release documentation contract checks)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.15.0`), **36 pass / 0
+  fail** (25 static incl. `docs.verification`, `docs.gate_counts`, `docs.schemas`, 3 commands,
+  4 pack, 4 AppImage); tests **140/140** (release-check 14, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); 56 markdown files link-checked; pack `freebuff-bridge-0.15.0.tgz` 62 files
+  (155,282 B packed, 706,097 B unpacked; PR #218 head `7cd5b7c` measured
+  154,811 B / 703,397 B before the #221 fix remeasurement); real 0.0.213 inspect/diff-vs-self
+  clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #215 head `2b6ee90` (CI
+  `53266945322`), dev push `785e679` (CI `53267527116`, CodeQL `53267527144`; analysis
+  `2529920432` 0 results), PR #216 head `c73153a` (CI `53267926683`) and dev push `73133c8` (CI
+  `53268230637`, CodeQL `53268230623`; analysis `2529939741` 0 results, 0 open alerts);
+  release-prep PR #218 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
+  evidence recorded on the release PR before tagging.
+- **Verification-record check (`docs.verification`):** requires exactly one
+  `docs/verification/v<version>-*.md`, non-empty, first heading a `#` heading mentioning the
+  version, linked from README; 6 negative tests cover missing/multiple/empty/wrong-heading/
+  unlinked records. Static 24 → 25 with `docs.gate_counts`.
+- **Documented gate counts (`docs.gate_counts`):** compares `docs/ci.md` current count sentence
+  with actual static total (including itself) and full = static + 3 commands + 4 pack + 4
+  AppImage; 5 negative tests cover stale/missing counts. Static 25 / full 36.
+- **Release PR #219 review fixes:** CodeRabbit requested changes with 2 actionable findings + 3
+  minor docs findings (all valid) — `docs.verification` heading used substring matching (longer
+  versions/prerelease suffixes passed) and README check used substring matching (plain text/external
+  URL passed); pending main-push CodeQL was claimed as "(0 results)" in v0.15.0 verification,
+  release notes and CHANGELOG; TEAM pattern lacked inline code. Fixed in #220/PR #221 with
+  complete-version token + Markdown link destination checks, negative tests, and reworded docs;
+  docs/tests only, total tests remain 140, pack remeasured (PR #218 head measured 154,811 B /
+  703,397 B). Pi (beam) fix review requested on PR #221; verdict recorded on #221. DeepSeek unavailable (daily cap, no verdict claimed).
+  Re-review status recorded on #219.
+- **Pi + DeepSeek review records:** Pi (beam) **APPROVE** PRs #215 and #216 (`docs.verification`
+  edge cases/messages/6 negatives verified, no false positive; `docs.gate_counts` staticTotal
+  includes itself, full +11, regex/missing/mismatch messages, placed last, no off-by-one; 13/13 &
+  14/14 release-check, 139/139 & 140/140 tests at PR heads, 24/24 & 25/25 static/54 md, JSON 24/24
+  & 25/25, pack 62/153,255/696,991 & 62/154,069/699,703 at PR heads; docs counts/renumbering
+  accurate). DeepSeek (`freepi/deepseek-v4.1-flash`) unavailable rest of UTC day — per-user daily
+  cap ($0.50, HTTP 429 `daily_cap`) after earlier rate limits (no verdict claimed). Capy
+  delegation still timed out — no Capy verdict claimed. Verification record:
+  [verification/v0.15.0-release-doc-contract-checks.md](verification/v0.15.0-release-doc-contract-checks.md).
