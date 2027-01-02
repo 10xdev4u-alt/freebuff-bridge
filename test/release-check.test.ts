@@ -54,11 +54,12 @@ function makeFixture(version = '1.2.3'): string {
   writeFile(root, 'src/app.ts', 'export const value = 1;');
   writeFile(root, 'CHANGELOG.md', `# Changelog\n\n## [Unreleased]\n\n## [${version}] — 2026-01-02\n\n- test entry`);
   writeFile(root, `docs/release-notes-v${version}.md`, `# Freebuff Bridge v${version} — test\n\nReleased 2026-01-02.`);
+  writeFile(root, `docs/verification/v${version}-test.md`, `# v${version} — verification record\n\nTest verification record.`);
   writeFile(root, 'docs/release-notes-v1.2.2.md', '# Freebuff Bridge v1.2.2 — previous\n');
   writeFile(
     root,
     'README.md',
-    `# Freebuff Bridge\n\n> **Status: \`v${version}\` released (2026-01-02).**\n\n- **\`main\`** — production only. Currently \`v${version}\`.\n\nSee [docs](docs/cli.md) and [release notes](docs/release-notes-v${version}.md).`,
+    `# Freebuff Bridge\n\n> **Status: \`v${version}\` released (2026-01-02).**\n\n- **\`main\`** — production only. Currently \`v${version}\`.\n\nSee [docs](docs/cli.md), [release notes](docs/release-notes-v${version}.md) and [verification](docs/verification/v${version}-test.md).`,
   );
   writeFile(
     root,
@@ -111,6 +112,8 @@ test('static release checks pass on a consistent fixture', () => {
     'all static checks should pass',
   );
   assert.equal(check(checks, 'version.package').detail, '1.2.3');
+  assert.equal(check(checks, 'docs.verification').ok, true);
+  assert.equal(check(checks, 'docs.verification').detail, 'verification record: docs/verification/v1.2.3-test.md (linked from README)');
   assert.equal(check(checks, 'docs.schemas').ok, true);
   assert.equal(
     check(checks, 'docs.schemas').detail,
@@ -1152,6 +1155,53 @@ test('docs.schemas enforces published JSON Schema contract metadata', () => {
     const root = makeFixture();
     item.mutate(root);
     const result = check(runStaticReleaseChecks(root), 'docs.schemas');
+    assert.equal(result.ok, false, item.name);
+    assert.match(result.detail, item.expect, item.name);
+  }
+});
+
+test('docs.verification requires one non-empty versioned record linked from README', () => {
+  const okDetail = 'verification record: docs/verification/v1.2.3-test.md (linked from README)';
+  assert.equal(check(runStaticReleaseChecks(makeFixture()), 'docs.verification').detail, okDetail);
+  const cases: Array<{ name: string; mutate: (root: string) => void; expect: RegExp }> = [
+    {
+      name: 'missing record',
+      mutate: (root) => fs.rmSync(path.join(root, 'docs', 'verification', 'v1.2.3-test.md')),
+      expect: /missing docs\/verification\/v1\.2\.3-\*\.md/,
+    },
+    {
+      name: 'empty record',
+      mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-test.md', '   '),
+      expect: /v1\.2\.3-test\.md: empty/,
+    },
+    {
+      name: 'heading without version',
+      mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-test.md', '# Release verification record\n\nText.'),
+      expect: /first heading must be a '#' heading mentioning v1\.2\.3/,
+    },
+    {
+      name: 'first line is not a heading',
+      mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-test.md', 'v1.2.3 verification record without heading.'),
+      expect: /first heading must be a '#' heading mentioning v1\.2\.3/,
+    },
+    {
+      name: 'multiple records',
+      mutate: (root) => writeFile(root, 'docs/verification/v1.2.3-extra.md', '# v1.2.3 — extra verification record'),
+      expect: /multiple verification records: docs\/verification\/v1\.2\.3-extra\.md, docs\/verification\/v1\.2\.3-test\.md/,
+    },
+    {
+      name: 'not linked from README',
+      mutate: (root) => {
+        const readmePath = path.join(root, 'README.md');
+        fs.writeFileSync(readmePath, fs.readFileSync(readmePath, 'utf8').replace(' and [verification](docs/verification/v1.2.3-test.md)', ''));
+      },
+      expect: /v1\.2\.3-test\.md: not linked from README\.md/,
+    },
+  ];
+  for (const item of cases) {
+    const root = makeFixture();
+    item.mutate(root);
+    const result = check(runStaticReleaseChecks(root), 'docs.verification');
     assert.equal(result.ok, false, item.name);
     assert.match(result.detail, item.expect, item.name);
   }
