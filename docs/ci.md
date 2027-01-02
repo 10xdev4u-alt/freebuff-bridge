@@ -152,6 +152,12 @@ Output is `[PASS]`/`[FAIL]` per check plus a summary; exits 0 (all pass), 1 (fai
 With `--json`, stdout is a single deterministic JSON document instead of the human lines:
 `{ "schemaVersion": 1, "ok": true, "version": "…", "summary": { "total": N, "passed": N, "failed": 0 }, "checks": [ { "name": "…", "ok": true, "detail": "…" } ] }` (no timestamps; check order fixed). The report contract is published as [verify-release.schema.json](verify-release.schema.json) (JSON Schema draft 2020-12, `additionalProperties: false`); `test/release-check.test.ts` validates emitted pass/fail/`version: null` reports against it. Gate-command stdio and progress lines go to stderr so stdout remains parseable; exit codes and the default human output are unchanged. Use `npm run --silent` when piping the report to `jq`/parsers on npm versions that print a run-script banner to stdout (e.g. npm 10.9.x).
 
+JSON report contracts are published as JSON Schema draft 2020-12 documents with
+`additionalProperties: false`: [verify-release.schema.json](verify-release.schema.json) for
+`verify:release --json` and [doctor.schema.json](doctor.schema.json) for `doctor --json`.
+Dependency-free tests validate emitted pass/fail/warn/skip/probe reports and reject malformed
+negative samples (`test/release-check.test.ts`, `test/doctor.test.ts`, `test/cli.test.ts`).
+
 ```sh
 npm run --silent verify:release -- --json --skip-commands | jq '.ok, .summary'
 ```
