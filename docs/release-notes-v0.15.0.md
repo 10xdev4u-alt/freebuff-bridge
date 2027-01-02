@@ -69,14 +69,16 @@ node dist/cli.js doctor
   exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.15.0`), **36/36 checks**
   (25 static incl. `docs.verification`, `docs.gate_counts`, `docs.schemas`, 3 commands, 4 pack,
   4 AppImage); 56 markdown files link-checked; pack `freebuff-bridge-0.15.0.tgz`: **62 files**,
-  154,811 bytes packed (703,397 bytes unpacked); real 0.0.213
+  155,282 bytes packed (706,097 bytes unpacked); real 0.0.213
   inspect/diff-vs-self clean, SHA-256 `2cc970a4…455884` unchanged, no temp leftovers.
+  (PR #218 head `7cd5b7c` measured 154,811 B / 703,397 B before the #221 review-fix
+  remeasurement.)
 - **Hosted CI:** PR #215 `2b6ee90` (CI `53266945322`) Node 22/24/26 green; merged dev `785e679`
   (CI `53267527116`, CodeQL `53267527144`; analysis `2529920432` **0 results**, 0 open alerts).
   PR #216 `c73153a` (CI `53267926683`) green; merged dev `73133c8` (CI `53268230637`, CodeQL
-  `53268230623`; analysis `2529939741` **0 results**, 0 open alerts). Release-prep PR and release
-  PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs (0 results) recorded on
-  the release PR before tagging.
+  `53268230623`; analysis `2529939741` **0 results**, 0 open alerts). Release-prep PR #218 and
+  release PR `dev → main` gate the final head; `main` push CI + CodeQL run IDs and results are
+  recorded on the release PR before tagging `v0.15.0`.
 - **Reviews (honest):** fresh Pi subagents on
   `magpie/freeai/cheaperinference/beam-contributor` actively reviewed PR #215 (**APPROVE**:
   `docs.verification` logic handles missing/multiple/empty/whitespace/heading/README-link cases,
@@ -93,6 +95,18 @@ node dist/cli.js doctor
   out — no Capy verdict claimed. CodeRabbit skips PRs to `dev` by config; release-PR review/triage
   is recorded on the release PR. Verification record:
   [docs/verification/v0.15.0-release-doc-contract-checks.md](../docs/verification/v0.15.0-release-doc-contract-checks.md).
+
+## Release PR #219 review resolution (2027-01-02)
+
+CodeRabbit reviewed release PR #219 and requested changes with 5 valid findings (fixed in
+#220/PR #221): `docs.verification` heading matching now requires the complete `v<version>` token
+(so `v0.15.01` and prerelease suffixes fail) and the README check inspects resolved Markdown link
+destinations targeting the record (plain code paths and external URLs no longer pass); pending
+`main` push CodeQL results are no longer claimed as "(0 results)" in release-verification wording;
+and the TEAM pattern is formatted as inline code. Regression cases added; docs/tests only; no
+runtime/emitted change; total tests remain 140; pack remeasured to 155,282 B packed /
+706,097 B unpacked (PR #218 head 154,811 B / 703,397 B scoped historically).
+Pi (beam) fix review requested on PR #221; verdict recorded on #221. DeepSeek unavailable (provider daily cap, no verdict claimed).
 
 ## Known limits
 

@@ -117,9 +117,10 @@ version/doc drift and package problems before a release PR:
    name the file and reason.
 3. **Verification record** — `docs.verification` requires exactly one file matching
    `docs/verification/v<version>-*.md`; it must be non-empty, start with a `#` Markdown heading
-   that mentions `v<version>`, and be linked from `README.md` as
-   `docs/verification/<file>` (missing/empty/wrong-heading/multiple/unlinked records fail with
-   file + reason; pass detail names the record and README link).
+   containing the complete `v<version>` token (longer versions and prerelease suffixes do not
+   match), and have a Markdown link destination in `README.md` resolving to that file (plain text
+   paths and external URLs do not count); missing/empty/wrong-heading/multiple/unlinked records
+   fail with file + reason; pass detail names the record and README link).
 4. **Documented gate counts** — `docs.gate_counts` checks that `docs/ci.md` matches the actual
    static check count (`Static checks now total **N**`) and full gate count (`full gate is **M**
    checks.`, static + 3 commands + 4 pack + 4 AppImage); missing sentences or stale numbers fail
@@ -667,7 +668,8 @@ blocked:
   4 pack, 4 AppImage); tests **140/140** (release-check 14, audit-conformance 3, audit-fuzz 2,
   AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
   suites); 56 markdown files link-checked; pack `freebuff-bridge-0.15.0.tgz` 62 files
-  (154,811 B packed, 703,397 B unpacked); real 0.0.213 inspect/diff-vs-self
+  (155,282 B packed, 706,097 B unpacked; PR #218 head `7cd5b7c` measured
+  154,811 B / 703,397 B before the #221 fix remeasurement); real 0.0.213 inspect/diff-vs-self
   clean, SHA-256 unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #215 head `2b6ee90` (CI
   `53266945322`), dev push `785e679` (CI `53267527116`, CodeQL `53267527144`; analysis
@@ -682,6 +684,15 @@ blocked:
 - **Documented gate counts (`docs.gate_counts`):** compares `docs/ci.md` current count sentence
   with actual static total (including itself) and full = static + 3 commands + 4 pack + 4
   AppImage; 5 negative tests cover stale/missing counts. Static 25 / full 36.
+- **Release PR #219 review fixes:** CodeRabbit requested changes with 2 actionable findings + 3
+  minor docs findings (all valid) — `docs.verification` heading used substring matching (longer
+  versions/prerelease suffixes passed) and README check used substring matching (plain text/external
+  URL passed); pending main-push CodeQL was claimed as "(0 results)" in v0.15.0 verification,
+  release notes and CHANGELOG; TEAM pattern lacked inline code. Fixed in #220/PR #221 with
+  complete-version token + Markdown link destination checks, negative tests, and reworded docs;
+  docs/tests only, total tests remain 140, pack remeasured (PR #218 head measured 154,811 B /
+  703,397 B). Pi (beam) fix review requested on PR #221; verdict recorded on #221. DeepSeek unavailable (daily cap, no verdict claimed).
+  Re-review status recorded on #219.
 - **Pi + DeepSeek review records:** Pi (beam) **APPROVE** PRs #215 and #216 (`docs.verification`
   edge cases/messages/6 negatives verified, no false positive; `docs.gate_counts` staticTotal
   includes itself, full +11, regex/missing/mismatch messages, placed last, no off-by-one; 13/13 &

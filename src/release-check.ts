@@ -398,9 +398,25 @@ export function runStaticReleaseChecks(rootInput: string): ReleaseCheck[] {
     if (!text || text.trim().length === 0) verificationDetail = `${rel}: empty`;
     else {
       const firstLine = text.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
-      if (!/^#\s+/.test(firstLine.trim()) || !firstLine.includes(`v${version}`)) {
+      const versionTokenPattern = new RegExp(`(?:^|[^0-9A-Za-z._-])v${escapeRegex(version)}(?![0-9A-Za-z._-])`);
+      const linkedFromReadme = extractMarkdownLinkTargets(readme).some((raw) => {
+        let target = raw.trim();
+        if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+        if (!target || target.startsWith('#') || target.startsWith('/') || target.startsWith('//')) return false;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) return false;
+        const withoutFragment = target.split('#')[0]!.split('?')[0]!;
+        if (!withoutFragment) return false;
+        let decoded = withoutFragment;
+        try {
+          decoded = decodeURIComponent(withoutFragment);
+        } catch {
+          // keep raw target for comparison
+        }
+        return path.relative(root, path.resolve(root, decoded)).split(path.sep).join('/') === rel;
+      });
+      if (!/^#\s+/.test(firstLine.trim()) || !versionTokenPattern.test(firstLine)) {
         verificationDetail = `${rel}: first heading must be a '#' heading mentioning v${version}`;
-      } else if (!readme.includes(`docs/verification/${path.basename(rel)}`)) {
+      } else if (!linkedFromReadme) {
         verificationDetail = `${rel}: not linked from README.md`;
       } else {
         verificationOk = true;
