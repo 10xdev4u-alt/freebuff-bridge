@@ -597,3 +597,34 @@ blocked:
   live CLI doctor JSON validated, saved-report round-trip validated, no blockers/nits). Capy
   delegation still timed out — no Capy verdict claimed. Verification record:
   [verification/v0.13.0-json-schema-contracts.md](verification/v0.13.0-json-schema-contracts.md).
+
+### v0.14.0 release gate (2027-01-02, MCP output schemas + schema contract check)
+
+- `npm run --silent verify:release -- --json --appimage ~/Downloads/Freebuff-0.0.213-linux-x86_64.AppImage`
+  → exit 0, stdout pure JSON (`schemaVersion: 1`, `ok: true`, version `0.14.0`), **34 pass / 0
+  fail** (23 static incl. `docs.schemas`, 3 commands, 4 pack, 4 AppImage); tests **138/138**
+  (release-check 12, audit-conformance 3, audit-fuzz 2, AppImage 24, markdown-fuzz 2, MCP 7,
+  bridge 12, report-fuzz 3, examples 3, plus remaining suites); 54 markdown files link-checked;
+  pack `freebuff-bridge-0.14.0.tgz` 62 files (152,237 B packed, 691,840 B
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #204 head `4d5e7c5` (CI
+  `53258989291`), dev push `6de14b7` (CI `53259618589`, CodeQL `53259618590`; analysis
+  `2529713803` 0 results), PR #205 head `b85debf` (CI `53260161667`) and dev push `b0f053b` (CI
+  `53260673138`, CodeQL `53260673124`; analysis `2529742432` 0 results, 0 open alerts);
+  release-prep PR #207 and release PR `dev → main` gate the final head; `main` push CI + CodeQL
+  evidence recorded on the release PR before tagging.
+- **MCP output schemas:** all six `freebuff_*` tools advertise JSON Schema `outputSchema` in
+  `tools/list`; MCP SDK validates successful `structuredContent`; tests assert required fields and
+  key constraints plus existing scenario coverage with validation active (MCP 7/7).
+- **`docs.schemas` gate:** new static check requires the four published schema documents to
+  exist, parse, be draft 2020-12 object schemas with matching repo `$id`, non-empty
+  `title`/`description`, `additionalProperties: false`, non-empty `properties`, and required
+  entries declared in `properties`; 10 negative fixture cases tested. Static 23 / full 34.
+- **Pi + DeepSeek review attempts:** Pi (beam) **APPROVE** PRs #204 and #205 (output schemas match
+  emitted `structuredContent` across all six tools/scenarios, no behavior change; `docs.schemas`
+  failure cases/file+reason/truncation/10 negative cases verified, no false positives; 7/7 MCP &
+  12/12 release-check, 137/137 & 138/138 tests at PR heads, 22/22 & 23/23 static/52 md, JSON 22/22
+  & 23/23, pack 62/150,056/681,696 & 62/151,487/688,343 at PR heads). DeepSeek
+  (`freepi/deepseek-v4.1-flash`) review attempts on #204 and #205 failed HTTP 429 rate limits (no
+  verdict claimed). Capy delegation still timed out — no Capy verdict claimed. Verification
+  record: [verification/v0.14.0-mcp-output-schemas.md](verification/v0.14.0-mcp-output-schemas.md).

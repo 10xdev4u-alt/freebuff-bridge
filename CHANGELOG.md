@@ -6,6 +6,15 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.14.0] — 2027-01-02
+
+Fourteenth preview: advertises JSON Schema output contracts for all MCP tools and enforces the
+published JSON Schema documents in the release gate, with no CLI/tool runtime behavior changes.
+The MCP SDK now validates successful tool `structuredContent` against each tool's advertised
+`outputSchema`; `verify:release` adds a `docs.schemas` static check (23 static / 34 full checks).
+Core bridge/MCP/ACP behavior, tool inputs, annotations, emitted report fields and guardrails are
+unchanged.
+
 ### Added
 
 - **MCP structured output schemas** (`#202`): all six `freebuff_*` tools now pass a zod
@@ -42,6 +51,37 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   analysis `2529626847` 0 results / 0 open alerts, dev synced, milestone #15 closed) and
   post-release addendum recorded in verification record, `docs/ci.md`, release notes, TEAM and
   README (released status now that tag exists).
+
+### Verification
+
+- **138 automated tests** at release (release-check 12, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, MCP 7, bridge 12, report-fuzz 3, examples 3, plus remaining
+  suites); typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.14.0`), **34/34 checks** (23 static incl.
+  `docs.schemas` = 4 schema contracts valid, 3 commands, 4 pack, 4 AppImage); 54 markdown files
+  link-checked; pack `freebuff-bridge-0.14.0.tgz` 62 files (~152 KB packed, ~692 KB
+  unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256 unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #204 head `4d5e7c5` (CI
+  `53258989291`), dev push `6de14b7` (CI `53259618589`, CodeQL `53259618590`; analysis
+  `2529713803` 0 results, 0 open alerts), PR #205 head `b85debf` (CI `53260161667`) and dev push
+  `b0f053b` (CI `53260673138`, CodeQL `53260673124`; analysis `2529742432` 0 results, 0 open
+  alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
+  CodeQL run IDs (0 results) recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #204 (APPROVE: 7/7 MCP,
+  137/137 tests at PR head, 22/22 static/52 md, JSON 22/22, pack 62 files 150,056/681,696 at PR
+  #204 head; outputSchema definitions match emitted `structuredContent` for all six tools and
+  scenarios, tests/docs accurate, no findings) and PR #205 (APPROVE: 12/12 release-check,
+  138/138 tests, 23/23 static/52 md, JSON 23/23, pack 62 files 151,487/688,343 at PR #205 head;
+  `docs.schemas` failure cases/file+reason messages/truncation/10 negative cases verified, no
+  false positives, docs counts accurate).
+- **DeepSeek (freepi) review attempts:** independent Codex-provider review attempts on PR #204 and
+  PR #205 failed HTTP 429 rate limits (provider retry limits; retry after 2027-01-02 06:22:57 UTC
+  and 06:33:25 UTC respectively) — **no DeepSeek verdict claimed for v0.14.0**.
+- **Capy:** paired-device delegation continues to time out — no Capy verdict claimed for v0.14.0.
+  **CodeRabbit:** skips PRs to `dev` by config; release PR review/triage is recorded on the
+  release PR.
 
 ## [0.13.0] — 2027-01-02
 
@@ -107,7 +147,7 @@ unchanged.
 - `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
   (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks** (22 static, 3 commands,
   4 pack, 4 AppImage); 52 markdown files link-checked; pack `freebuff-bridge-0.13.0.tgz` 62 files
-  (~148 KB packed, ~672 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  (~148 KB packed, ~692 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
   unchanged, no temp leftovers.
 - Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
   `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
