@@ -6,6 +6,14 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+## [0.13.0] — 2027-01-02
+
+Thirteenth preview: publishes checked JSON Schema contracts for the remaining machine-readable CLI
+reports (`doctor --json`, `appimage inspect --json`, `appimage diff --json`) and reuses a shared
+dependency-free contract validator in tests, with no CLI/runtime behavior changes. Core
+bridge/MCP/ACP behavior, defaults, existing command JSON outputs and Freebuff guardrails remain
+unchanged.
+
 ### Added
 
 - **Checked JSON Schema contract for `doctor --json`** (`#190`): new `docs/doctor.schema.json`
@@ -42,6 +50,38 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
   `53162249210`, analysis `2527144677` 0 results / 0 open alerts, dev synced, milestone #14
   closed) and post-release addendum recorded in verification record, `docs/ci.md`, release notes,
   TEAM and README (released status now that tag exists).
+
+### Verification
+
+- **136 automated tests** at release (release-check 11, audit-conformance 3, audit-fuzz 2,
+  AppImage 24, markdown-fuzz 2, bridge 12, report-fuzz 3, examples 3, plus remaining suites);
+  typecheck/build clean.
+- `npm run --silent verify:release -- --json --appimage <0.0.213>` → exit 0, stdout pure JSON
+  (`schemaVersion: 1`, `ok: true`, version `0.13.0`), **33/33 checks** (22 static, 3 commands,
+  4 pack, 4 AppImage); 52 markdown files link-checked; pack `freebuff-bridge-0.13.0.tgz` 62 files
+  (~148 KB packed, ~671 KB unpacked); real 0.0.213 inspect/diff-vs-self clean, SHA-256
+  unchanged, no temp leftovers.
+- Hosted required checks `Node 22`/`Node 24`/`Node 26` green on PR #193 head `9783499` (CI
+  `53248675545`), dev push `3d9c8ca` (CI `53249213093`, CodeQL `53249212964`; analysis
+  `2529436088` 0 results, 0 open alerts), PR #194 head `5ad2f94` (CI `53249820775`) and dev push
+  `b3a33d6` (CI `53250756286`, CodeQL `53250756219`; analysis `2529475460` 0 results, 0 open
+  alerts); release-prep PR and release PR `dev → main` gate the final head; `main` push CI +
+  CodeQL run IDs (0 results) recorded on the release PR before tagging.
+- **Pi active reviews (beam):** fresh Pi subagents on
+  `magpie/freeai/cheaperinference/beam-contributor` reviewed PR #193 (APPROVE: schema matches
+  `DoctorReport`, validator handles enum/type/const/required/additionalProperties/items/minimum/
+  minLength, 21/21 targeted, 135/135 tests, 22/22 static/50 md, JSON 22/22, no `src` behavior
+  change) and PR #194 (APPROVE: inspect/diff schemas match TS interfaces, `pattern` support
+  correct, 45/45 targeted, 136/136 tests, 22/22 static/50 md, JSON 22/22, no findings).
+- **DeepSeek (freepi) active reviews:** independent Codex-provider subagents on
+  `freepi/deepseek-v4.1-flash` reviewed PR #193 (APPROVE: schema field-for-field match, faithful
+  validator extraction + enum, 9/9 mutation probes rejected, live CLI `doctor --json` validated,
+  21/21 targeted, 135/135 tests, 22/22 static/50 md, JSON 22/22) and PR #194 (APPROVE: both
+  schemas match report types, pattern guard additive, 24/24 AppImage, 136/136 tests, 22/22 static/
+  50 md, JSON 22/22, 15 negative samples; no blockers/nits).
+- **Capy:** paired-device delegation continues to time out — no Capy verdict claimed for v0.13.0.
+  **CodeRabbit:** skips PRs to `dev` by config; release PR review/triage is recorded on the
+  release PR.
 
 ## [0.12.0] — 2027-01-01
 
