@@ -6,6 +6,21 @@ All notable changes to Freebuff Bridge are documented in this file. The format f
 
 ## [Unreleased]
 
+### Changed
+
+- **Post-release Pi clean-room verification of v0.13.0** (`#200`): a fresh Pi subagent on
+  `magpie/freeai/cheaperinference/beam-contributor` independently verified the released v0.13.0 in
+  a clean `/tmp` clone — **APPROVE**: annotated tag `v0.13.0` (`8299d643…`) peels to `43f2b72…`,
+  `main`/`dev` both `43f2b72…`, GitHub Release latest/non-draft/non-prerelease (published
+  2027-01-02T05:51:43Z); build/typecheck clean, **136/136 tests**, 41/41 targeted, **22/22 static**
+  (52 markdown links), JSON `--json` report `schemaVersion: 1`, `ok: true`, version `0.13.0`, full
+  JSON `--appimage` gate **33/33** (SHA-256 `2cc970a4…455884` unchanged, no temp leftovers), pack
+  62 files **148,264 B packed / 671,939 B unpacked** at tag v0.13.0 matching docs; tagged artifacts
+  unchanged. Release record (tag/release, main push CI `53256324993` + CodeQL `53256325047`,
+  analysis `2529626847` 0 results / 0 open alerts, dev synced, milestone #15 closed) and
+  post-release addendum recorded in verification record, `docs/ci.md`, release notes, TEAM and
+  README (released status now that tag exists).
+
 ## [0.13.0] — 2027-01-02
 
 Thirteenth preview: publishes checked JSON Schema contracts for the remaining machine-readable CLI
